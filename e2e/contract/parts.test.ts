@@ -39,6 +39,16 @@ describe.each(adapters)('Bauteile %s', (_, open) => {
     expect(next.revision).toMatchObject({ code: 'B', state: 'in_work', attrs: { masse: 0.25 } });
     expect(await problem(s.client.call('revisionCreate', { id: part.id, body: { fromRevisionId: revision.id, reason: 'Noch einmal' } }))).toMatchObject({ code: 'duplicate', current: { revision: { id: next.revision.id } } });
   });
+  it('bulkPreview, bulkExecute und bulkUndo', async () => {
+    const parts = [await create({ name: 'Reihe 1', attrs: { laenge: 1 } }), await create({ name: 'Reihe 2', attrs: { laenge: 2 } })], length = async () => Promise.all(parts.map(async p => (await s.client.call('partGet', { id: p.part.id, body: {} })).revision.attrs['laenge']));
+    const body = { selection: { revisionIds: parts.map(p => p.revision.id) }, set: { laenge: 2 }, onReleased: 'skip' as const }, shown = await s.client.call('bulkPreview', { body });
+    expect(shown).toMatchObject({ total: 2, direct: 1, newRevisions: 0, skipped: 1, skippedBy: { unchanged: 1 }, samples: [{ before: { laenge: 1 }, after: { laenge: 2 } }] });
+    expect(await s.client.call('bulkExecute', { body: { token: shown.token } })).toEqual({ changed: 1, newRevisions: 0, undoToken: shown.token });
+    expect(await length()).toEqual([2, 2]);
+    expect(await problem(s.client.call('bulkExecute', { body: { token: shown.token } }))).toMatchObject({ code: 'conflict', status: 409 });
+    expect(await s.client.call('bulkUndo', { body: { token: shown.token } })).toEqual({ changed: 1, newRevisions: 0, skipped: 0 });
+    expect(await length()).toEqual([1, 2]);
+  });
   it('attachmentAdd und attachmentRemove', async () => {
     const { revision } = await create({ name: 'Teil mit Zeichnung' }), file = await s.client.upload(new Blob(['%PDF-1.7']), 'Zeichnung.pdf');
     const added = await s.client.call('attachmentAdd', { id: revision.id, body: { fileId: file.id, kind: 'drawing', title: 'Zeichnung' } });

@@ -2,6 +2,7 @@
 import { normalizeAttrs } from '../config/attributes.ts';
 import { buildName } from '../config/naming.ts';
 import type { Handlers } from '../runtime.ts';
+import { bulkExecute, bulkPreview, bulkUndo } from './bulk.ts';
 import { createParts } from './create.ts';
 import { findDuplicates } from './duplicates.ts';
 import { addAttachment, deletePart, patchPart, patchRevision, removeAttachment } from './edit.ts';
@@ -15,6 +16,7 @@ export const handlers: Handlers = {
   partCreate: async (ctx, { body }) => { const [made] = await createParts(ctx, [body]); return readPartDetail(ctx, made!.partId); },
   partPatch: patchPart, partDelete: deletePart, partHistory, revisionPatch: patchRevision, attachmentAdd: addAttachment, attachmentRemove: removeAttachment,
   revisionCreate: createRevision, revisionTransition: transitionRevision,
+  bulkPreview, bulkExecute, bulkUndo,
   duplicates: (ctx, { body }) => findDuplicates(ctx, body),
   namePreview: async (ctx, { body }) => ({ name: buildName(ctx.config, body.classKey, normalizeAttrs(ctx.config, body.classKey, body.attrs), 'de') }),
 };
