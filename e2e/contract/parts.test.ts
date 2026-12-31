@@ -27,6 +27,18 @@ describe.each(adapters)('Bauteile %s', (_, open) => {
     expect((await s.client.call('duplicates', { body: { classKey: 'zylinderschraube', attrs } }))[0]).toMatchObject({ part: { number: '100212' }, reasons: ['standard_and_size'], score: 1 });
     expect(await problem(create({ classKey: 'zylinderschraube', attrs }))).toMatchObject({ code: 'duplicate', fields: [{ path: 'duplicateNote' }], current: [{ part: { number: '100212' } }] });
   });
+  it('revisionCreate und revisionTransition', async () => {
+    const reviewer = await s.as(s.system.user['dev:freigabe']), { part, revision } = await create({ name: 'Vertragswelle', attrs: { durchmesser: 20, laenge: 90, werkstoff: 'c45_c' } });
+    const to = (id: number, version: number, state: 'in_review' | 'released', client = s.client) => client.call('revisionTransition', { id, body: { version, to: state } });
+    expect(await problem(to(revision.id, 1, 'in_review'))).toMatchObject({ code: 'checks_failed', status: 422, current: { missing: [{ check: 'required_attributes', attributeKey: 'masse' }] } });
+    await s.client.call('revisionPatch', { id: revision.id, body: { version: 1, set: { masse: 0.25 } } });
+    await to(revision.id, 2, 'in_review');
+    expect(await problem(to(revision.id, 3, 'released'))).toMatchObject({ code: 'forbidden', status: 403 });
+    expect((await to(revision.id, 3, 'released', reviewer)).part.releasedRevisionId).toBe(revision.id);
+    const next = await s.client.call('revisionCreate', { id: part.id, body: { fromRevisionId: revision.id, reason: 'Länger' } });
+    expect(next.revision).toMatchObject({ code: 'B', state: 'in_work', attrs: { masse: 0.25 } });
+    expect(await problem(s.client.call('revisionCreate', { id: part.id, body: { fromRevisionId: revision.id, reason: 'Noch einmal' } }))).toMatchObject({ code: 'duplicate', current: { revision: { id: next.revision.id } } });
+  });
   it('attachmentAdd und attachmentRemove', async () => {
     const { revision } = await create({ name: 'Teil mit Zeichnung' }), file = await s.client.upload(new Blob(['%PDF-1.7']), 'Zeichnung.pdf');
     const added = await s.client.call('attachmentAdd', { id: revision.id, body: { fileId: file.id, kind: 'drawing', title: 'Zeichnung' } });

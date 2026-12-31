@@ -105,7 +105,7 @@ export async function createParts(ctx: Ctx, inputs: readonly NewPart[]): Promise
   })));
   await syncUnique(ctx, out.map(o => o.partId));
   await linkDesigns(ctx, plans.flatMap((p, i) => p.input.designRevisionId ? [{ ...out[i]!, designRevisionId: p.input.designRevisionId }] : []));
-  await copyLines(ctx, plans.flatMap((p, i) => p.source && p.input.copyFrom?.ebom ? [{ from: p.source.revision.id, to: out[i]!.revisionId }] : []));
+  await copyLines(ctx, plans.flatMap((p, i) => p.source && p.input.copyFrom?.ebom ? [{ from: p.source.revision.id, to: out[i]!.revisionId }] : []), false);
   return out;
 }
 

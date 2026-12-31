@@ -20,6 +20,9 @@ export { checkPattern, formatNumber, nextNumbers, revisionCode } from './numbers
 export { readPartDetail } from './parts/read.ts';
 export { dropModelStates, followPartState, openModelStates, type NewState } from './design/states.ts';
 export { createParts, planParts, type Created, type NewPart, type Plan } from './parts/create.ts';
+export { createRevisions, refreshPointers, type MadeRevision, type NewRevision } from './parts/revisions.ts';
+export { moveRevisions, type Move } from './parts/transition.ts';
+export { findMissing } from './parts/checks.ts';
 export { findDuplicates as findDuplicateValues, rebuildUnique } from './parts/unique.ts';
 export { parseRule, validOn } from './rules.ts';
 export { createSimplePartIndex, fold } from './index-parts/index.ts';
