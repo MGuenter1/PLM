@@ -9,8 +9,9 @@ export default defineConfig({
   testDir: 'e2e', timeout: 60_000, fullyParallel: true, workers: 3, forbidOnly: !!process.env.CI, reporter: process.env.CI ? [['list'], ['github']] : 'list',
   use: { locale: 'de-DE', viewport: { width: 1440, height: 900 }, launchOptions: existsSync(installed) ? { executablePath: installed } : {} },
   projects: [
-    { name: 'vorschau', testMatch: 'preview.spec.ts', use: { baseURL: previewUrl } },
+    { name: 'vorschau', testMatch: ['preview.spec.ts', 'bausteine.spec.ts'], use: { baseURL: previewUrl } },
     { name: 'server', testMatch: 'server.spec.ts', use: { baseURL: serverUrl } },
+    { name: 'tempo', testMatch: 'tempo.spec.ts', use: { baseURL: previewUrl }, dependencies: ['vorschau', 'server'] },
   ],
   webServer: [
     { command: 'node e2e/static.ts', url: previewUrl, env: { PORT: '4174' }, reuseExistingServer },

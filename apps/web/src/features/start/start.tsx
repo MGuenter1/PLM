@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
 import type { Output, PartsQuery } from '@plm/contracts';
-import { Icon, Meter, Notice, State } from '@plm/ui';
+import { Badge, Icon, Meter, Notice, State } from '@plm/ui';
 import { showCount, showSize } from '../../format.ts';
 import { Link, problemOf, useCall, useSession } from '../../session.tsx';
 import type { TextKey } from '../../texts/de.ts';
@@ -11,7 +11,7 @@ function PartsBox({ title, none, filters }: { title: TextKey; none: TextKey; fil
   const { label, locale, look, t } = useSession(), found = useCall('part', 'partsQuery', { body: { filters, sort: [{ key: '$updated_at', dir: 'desc' }], columns: [], facets: [], offset: 0, limit: 7 } });
   return <section className="box"><h2>{t(title)}{found.data && <span className="count">{showCount(found.data.total, locale)}</span>}</h2>
     {!found.data ? <Waiting error={found.error} retry={found.refetch} /> : found.data.total === 0 ? <p className="dim">{t(none)}</p> : <>
-      <ul className="links">{found.data.rows.map(r => <li key={r.id}><Link to={['bauteile', String(r.id)]}><span className="num dim">{r.number}</span><span className="grow cut strong">{r.name}</span><span className="dim cut">{label(look.classes.get(r.classKey)?.label)}</span>{r.missing > 0 && <span className="missing">{t('parts.missing', { n: r.missing })}</span>}</Link></li>)}</ul>
+      <ul className="links">{found.data.rows.map(r => <li key={r.id}><Link to={['bauteile', String(r.id)]}><span className="num dim">{r.number}</span><span className="grow cut strong">{r.name}</span><span className="dim cut">{label(look.classes.get(r.classKey)?.label)}</span>{r.missing > 0 && <Badge tone="warn">{t('parts.missing', { n: r.missing })}</Badge>}</Link></li>)}</ul>
       {found.data.total > 7 && <Link to={['bauteile']} query={{ filter: filterText(filters) }}>{t('start.all', { n: showCount(found.data.total, locale) })}</Link>}</>}
   </section>;
 }

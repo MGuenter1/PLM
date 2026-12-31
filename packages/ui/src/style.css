@@ -1,4 +1,5 @@
-/* Grundlagen des Aussehens. AP2 baut daraus das Design-System. */
+/* Grundlagen des Aussehens: Farben, Schrift, Abstände. Die Bausteine selbst stehen in components.css. */
+@import './components.css';
 @font-face { font-family: Figtree; font-style: normal; font-weight: 300 900; font-display: swap; src: url('@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: Figtree; font-style: normal; font-weight: 300 900; font-display: swap; src: url('@fontsource-variable/figtree/files/figtree-latin-ext-wght-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2113; }
 
@@ -6,30 +7,21 @@
   color-scheme: light dark;
   --bar: light-dark(#0b0c0e, #08090b); --bg: light-dark(#fff, #15171b); --ink: light-dark(#0b0c0e, #eceef1); --dim: light-dark(#5a5f68, #a3a9b4); --line: light-dark(#e3e4e6, #2b2f36); --edge: light-dark(#8b9099, #767d89);
   --soft: light-dark(#f6f6f4, #1c1f24); --stage: light-dark(#ebeae6, #22252b); --sel: light-dark(#e6eeff, #1b2c52); --selink: light-dark(#0742c4, #a9c3ff);
-  --blue: light-dark(#0a5cff, #3d7bff); --link: light-dark(#0a5cff, #8db1ff); --red: light-dark(#c81a14, #ff8178); --green: light-dark(#007a44, #3fc07f); --amber: #ffb400; --grey: light-dark(#a5a9b0, #737a86);
+  --blue: light-dark(#0a5cff, #2f6cf0); --link: light-dark(#0a5cff, #8db1ff); --red: light-dark(#c81a14, #ff8178); --green: light-dark(#007a44, #3fc07f); --amber: #ffb400; --grey: light-dark(#a5a9b0, #737a86);
+  --shadow: 0 1px 2px #0000000f, 0 12px 40px light-dark(#0b0c0e2b, #000a); --greensoft: light-dark(#e2f4ea, #143524);
+  /* Maße: Abstände in Schritten von 4, eine Höhe für alle Bedienelemente */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --control: 36px; --control-small: 30px; --radius: 7px; --radius-big: 10px; --small: 13px;
+  --danger: light-dark(#c81a14, #c62c25); --greenink: light-dark(#006a3b, #6fdca5); --tip: light-dark(#0b0c0e, #32363e); --off: light-dark(#80858e, #6b717c); --bar-off: light-dark(#cfd3d9, #434853);
   --amberink: light-dark(#7a4d00, #ffd27a); --ambersoft: light-dark(#fff5dc, #37290d); --amberline: light-dark(#d59a1a, #a87a1c); --redsoft: light-dark(#fdecea, #3d1a18);
 }
 :root[data-theme='light'] { color-scheme: light; } :root[data-theme='dark'] { color-scheme: dark; }
 *, ::before, ::after { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; margin: 0; }
 body { font: 14px/1.4 Figtree, system-ui, sans-serif; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
-button, input, select { font: inherit; color: inherit; } button { cursor: pointer; } a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+button, input, select, textarea { font: inherit; color: inherit; } button { cursor: pointer; } a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
 h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; } ul { list-style: none; } h1 { font-size: 22px; line-height: 1.2; font-weight: 800; } h2 { font-size: 15px; font-weight: 700; } h3 { font-size: 14px; font-weight: 700; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-svg.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+:where(svg.icon) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .dim { color: var(--dim); } .num { font-variant-numeric: tabular-nums; } .right { text-align: right; } .strong { font-weight: 600; } .row { display: flex; align-items: center; gap: 10px; } .grow { flex: 1; } .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.button { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--ink); font-weight: 600; white-space: nowrap; }
-.button:hover { background: var(--soft); text-decoration: none; } .button.main { background: var(--blue); border-color: var(--blue); color: #fff; } .button.main:hover { filter: brightness(1.08); } .button.plain { border-color: transparent; background: none; color: var(--link); padding: 0 6px; } .button.small { height: 30px; font-size: 13px; }
-.button:disabled { opacity: .5; cursor: default; }
-.field { height: 36px; border: 1px solid var(--edge); border-radius: 7px; background: var(--bg); padding: 0 10px; width: 100%; }
-.state { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; white-space: nowrap; } .state::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--grey); flex: none; }
-.state.in_work::before { background: var(--amber); } .state.in_review::before { background: var(--blue); } .state.released::before { background: var(--green); } .state.withdrawn::before { background: var(--red); }
-.notice { display: flex; gap: 9px; align-items: center; border-radius: 8px; padding: 8px 12px; background: var(--ambersoft); color: var(--amberink); font-weight: 600; font-size: 13.5px; } .notice.bad { background: var(--redsoft); color: var(--red); } .notice.calm { background: var(--soft); color: var(--ink); font-weight: 500; }
-.empty { display: grid; place-content: center; justify-items: center; gap: 8px; padding: 48px 20px; text-align: center; color: var(--dim); height: 100%; } .empty strong { color: var(--ink); font-size: 16px; } .empty p { max-width: 46ch; }
-/* Eine Ladeanzeige erscheint erst nach 200 ms, sonst flackert jede schnelle Antwort */
-.loading { display: grid; place-content: center; height: 100%; min-height: 120px; color: var(--dim); animation: appear .15s .2s both; } @keyframes appear { from { opacity: 0; } }
-.meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; } .meter i { display: block; height: 100%; background: var(--blue); transition: width .15s; }
-.rows { overflow: auto; position: relative; } .rows > div { position: relative; }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition: none !important; } }
