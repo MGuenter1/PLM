@@ -37,6 +37,20 @@ describe.each(adapters)('Zugang %s', (_, open) => {
     expect(Buffer.from((await s.read(s.client.fileUrl(coarse.sha256))).slice(0, 4)).toString()).toBe('glTF');
     expect(Buffer.from((await s.read(s.client.fileUrl(gear.revision.thumbnail!))).slice(1, 4)).toString()).toBe('PNG');
   });
+  it('bearbeitet eine Design-BOM von Hand und nimmt es zurück', async () => {
+    const { client } = s, areaId = (await client.call('configGet', { body: {} })).areas[0]!.id, screw = (await client.call('designList', { text: '100215', kind: 'part', limit: 5, body: {} })).rows[0]!;
+    const top = await client.call('designCreate', { body: { name: 'Vorrichtung', kind: 'assembly', areaId } }), id = top.latestRevisionId;
+    const { version, undo } = await client.call('designEdit', { id, body: { version: 1, ops: [{ op: 'add', designId: screw.id }] } });
+    expect((await client.call('scene', { id, body: {} })).nodes.designId).toEqual([top.id, screw.id]);
+    await client.call('designEdit', { id, body: { version, ops: undo } });
+    expect((await client.call('scene', { id, body: {} })).nodes.designId).toEqual([top.id]);
+    expect(await client.call('designReserve', { id: top.id, body: { reserve: true } })).toEqual({ reservedBy: s.system.user['dev:alle'] });
+    const linked = await client.call('designParts', { id: top.id, body: { version: top.version, parts: [{ partId: s.system.part['100110']!, role: 'primary' }] } });
+    expect(linked).toEqual(await client.call('designGet', { id: top.id, body: {} }));
+    expect(linked.parts).toEqual([{ partId: s.system.part['100110'], role: 'primary' }]);
+    const { shapes } = await client.call('scene', { id: screw.latestRevisionId, body: {} });
+    expect(await client.call('features', { id: shapes[0]!.geometryId, body: {} })).toMatchObject({ faces: expect.any(Array), edges: expect.any(Array) });
+  });
   it('lädt eine Datei in Teilen hoch und liest sie wieder', async () => {
     const bytes = new Uint8Array(9_500_000).map((_, i) => i * 13 % 253), shares: number[] = [];
     const file = await s.client.upload(new Blob([bytes]), 'Gehäuse, Stand 3.step', share => shares.push(share));

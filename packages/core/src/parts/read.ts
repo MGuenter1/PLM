@@ -36,7 +36,7 @@ export async function readPartDetail(ctx: Ctx, partId: number, choice: { revisio
   const r = choice.revision ? revisions.find(x => x.id === choice.revision) : await pickRevision(db, p, revisions, choice.rule);
   if (!r) throw new ProblemError('not_found', { text: { de: 'Für diese Auswahl gibt es keine gültige Revision.', en: 'There is no valid revision for this selection.' } });
   const designs = await db.query<Revision['designs'][number] & { thumbnail: string | null }>(
-    `select d.id as "designId", dr.id as "designRevisionId", dr.code || '.' || dr.iteration as label, d.kind, coalesce(pd.role, 'primary') as role, g.thumbnail_sha256 as thumbnail
+    `select d.id as "designId", dr.id as "designRevisionId", dr.code || '.' || dr.iteration as label, d.kind, coalesce(pd.role, 'primary') as role, coalesce(dr.thumbnail_sha256, g.thumbnail_sha256) as thumbnail
      from revision_design rd join design_revision dr on dr.id = rd.design_revision_id join design d on d.id = dr.design_id
      left join part_design pd on pd.design_id = d.id and pd.part_id = $2 left join geometry g on g.id = dr.geometry_id
      where rd.revision_id = $1 order by array_position(array['primary','alternative','simplified'], coalesce(pd.role, 'primary')), d.id`, [r.id, p.id]);

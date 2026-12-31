@@ -12,6 +12,7 @@ export { addFile, formatOf, readFile, CHUNK_SIZE } from './files/uploads.ts';
 export { createRunner, enqueue, readJob } from './jobs/runner.ts';
 export { checkPattern, formatNumber, nextNumbers, revisionCode } from './numbers.ts';
 export { readPartDetail } from './parts/read.ts';
+export { dropModelStates, followPartState, openModelStates, type NewState } from './design/states.ts';
 export { createParts, planParts, type Created, type NewPart, type Plan } from './parts/create.ts';
 export { findDuplicates as findDuplicateValues, rebuildUnique } from './parts/unique.ts';
 export { parseRule, validOn } from './rules.ts';

@@ -44,7 +44,10 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 
 ## Oberfläche
 
-- Bausteine und Farben liegen in `packages/ui`. Farben nur über die Variablen aus `style.css`, dort gibt es hell und dunkel zugleich.
+- Bausteine und Farben liegen in `packages/ui`. Die Seite `/bausteine` zeigt jeden in allen Zuständen, `e2e/bausteine.spec.ts` prüft sie auf Barrierefreiheit und Tastatur, `e2e/tempo.spec.ts` das Rollen. Ein neuer Baustein kommt auf die Seite und in den Test.
+- Listen und Bäume mit `Table`: `row(i)` liefert die Zeile oder undefined, solange sie lädt, `columns` immer mit `useMemo`. Attribute eingeben mit `AttributeField`, Rückmeldung mit Rückgängig über `useToasts().show({ text, undo })`, Spalten mit `Split`.
+- Texte, die ein Baustein selbst mitbringt, stehen in `packages/ui/src/texts.ts`.
+- Farben nur über die Variablen aus `style.css`, dort gibt es hell und dunkel zugleich.
 - Seiten liegen in `apps/web/src/features/<Bereich>`, eingetragen in `app.tsx`. Große Pakete wie den 3D-Viewer erst beim Öffnen der Seite nachladen (`lazy`).
 - Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`) sagt, welche Live-Meldung die Daten auffrischt.
 - Jeder Text steht in `src/texts/de.ts` und `en.ts`. Attribute, Klassen und Listen bringen ihre Namen aus der Konfiguration mit.
