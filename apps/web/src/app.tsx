@@ -1,8 +1,8 @@
-import { Component, StrictMode, useEffect, useState, type ReactNode } from 'react';
+import { Component, lazy, StrictMode, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { Client, Config, LiveEvent } from '@plm/contracts';
-import { Button, Empty, Loading } from '@plm/ui';
+import { Button, Empty, Loading, ToastProvider, UiLocale } from '@plm/ui';
 import '@plm/ui/style.css';
 import './app.css';
 import { ClientError } from './client/error.ts';
@@ -14,6 +14,8 @@ import { TreePage } from './features/structure/tree.tsx';
 import { Frame } from './frame.tsx';
 import type { Router } from './router.ts';
 import { problemOf, SessionProvider, translator, usePlace, useSession, type Auth, type Person, type Preview } from './session.tsx';
+
+const Gallery = lazy(() => import('@plm/ui/gallery'));
 
 export interface AppParts { client: Client; auth: Auth; router: Router; preview?: Preview }
 const browser = translator(typeof navigator !== 'undefined' && !navigator.language.startsWith('de') ? 'en' : 'de');
@@ -42,6 +44,7 @@ function Pages() {
     case 'struktur': return <TreePage key={id} id={id === undefined ? undefined : number} rule={query['ansicht'] ?? 'latest'} />;
     case 'verwaltung': return <ClassPage classKey={more && look.classes.has(more) ? more : 'bauteil'} />;
     case 'aenderungen': return <Empty title={t('soon.title')}><p>{t('soon.changes')}</p></Empty>;
+    case 'bausteine': return <Suspense fallback={<Loading>{t('loading')}</Loading>}><Gallery /></Suspense>;
     default: return <Empty title="404" />;
   }
 }
@@ -64,7 +67,7 @@ function Root({ client, auth, router, preview }: AppParts) {
   useEffect(() => signedIn ? client.live(queries) : undefined, [client, queries, signedIn, config.data?.me.id]);
   useEffect(() => { if (config.data) document.documentElement.lang = config.data.me.locale; }, [config.data]);
   if (problemOf(config.error)?.code === 'unauthenticated') return <SignIn auth={auth} done={() => { root!.clear(); void config.refetch(); }} />;
-  if (config.data) return <SessionProvider {...{ client, auth, router, preview }} config={config.data}><Frame><Guard reset={place.path.join('/')}><Pages /></Guard></Frame></SessionProvider>;
+  if (config.data) return <SessionProvider {...{ client, auth, router, preview }} config={config.data}><UiLocale value={config.data.me.locale}><ToastProvider><Frame><Guard reset={place.path.join('/')}><Pages /></Guard></Frame></ToastProvider></UiLocale></SessionProvider>;
   if (config.error) return <Empty title={browser('error.title')}><p>{config.error.problem.message.de}</p><Button onClick={() => void config.refetch()}>{browser('retry')}</Button></Empty>;
   return <Loading>{browser('loading')}</Loading>;
 }

@@ -3,9 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.tsx", "./style.css": "./src/style.css" },
+  "exports": {
+    ".": "./src/index.tsx",
+    "./style.css": "./src/style.css",
+    "./gallery": "./src/gallery/index.tsx"
+  },
   "dependencies": {
     "@fontsource-variable/figtree": "6.0.1",
-    "react": "19.3.1"
+    "@plm/contracts": "0.1.0",
+    "@plm/core": "0.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

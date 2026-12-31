@@ -22,8 +22,8 @@ function UserMenu() {
   const roles = new Map(config.roles.map(r => [r.key, label(r.label)]));
   const change = async (run: Promise<unknown>) => { await run; menu.current?.hidePopover(); await queries.resetQueries(); };
   return <>
-    <button type="button" className="face" popoverTarget="user-menu" aria-label={`${t('user.menu')}: ${config.me.displayName}`}>{initials(config.me.displayName)}</button>
-    <div id="user-menu" className="menu" popover="auto" ref={menu} onToggle={() => setSure(false)}>
+    <button type="button" className="face" data-initials={initials(config.me.displayName)} popoverTarget="user-menu" aria-label={`${t('user.menu')}: ${config.me.displayName}`}></button>
+    <div id="user-menu" className="usermenu" popover="auto" ref={menu} onToggle={() => setSure(false)}>
       <strong>{config.me.displayName}</strong>
       <h3>{t('user.switch')}</h3>
       {people.map(p => <button key={p.id} type="button" className="entry" aria-pressed={p.id === config.me.id} onClick={() => void change(auth.signIn(p.id))}><span className="grow">{p.name}</span><span className="dim cut">{p.roles.map(r => roles.get(r) ?? r).join(', ')}</span></button>)}

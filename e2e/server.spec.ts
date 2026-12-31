@@ -10,7 +10,7 @@ test('Anmelden, suchen, Datenblatt über die eigene Adresse, hochladen', async (
   await page.getByRole('button', { name: /Kim Lang/ }).click();
   await expect(page.getByRole('heading', { name: 'Übersicht' })).toBeVisible();
   await page.locator('#search').fill('zahnrad z54');
-  await page.getByRole('cell', { name: '100411', exact: true }).click();
+  await page.getByRole('gridcell', { name: '100411', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Zahnrad z54' })).toBeVisible();
   await expect(page).toHaveURL(/\/bauteile\/\d+/);
   await page.reload();   // die Adresse führt nach dem Neuladen wieder hierher
