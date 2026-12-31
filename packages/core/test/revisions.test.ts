@@ -171,3 +171,25 @@ describe('Neue Revision', () => {
     expect(await s.db.query('select action, from_revision_id as "from", to_revision_id as "to" from change_item where change_id = $1', [draft])).toEqual([{ action: 'revise', from: body.fromRevisionId, to: revision.id }]);
   });
 });
+
+describe('Zwei Revisionen vergleichen', () => {
+  it('nennt geänderte Angaben, Positionen und Geometrie', async () => {
+    const b = await workbench(s.db, w => { w.part('schraube', { state: 'released' }); w.assembly('gruppe', { state: 'released', places: ['schraube', 'schraube'], lines: [{ part: 'schraube', quantity: 2, paths: ['schraube#1', 'schraube#2'] }] }); });
+    const a = b.revision['gruppe']!, next = (await call('revisionCreate', { id: b.part['gruppe']!, body: { fromRevisionId: a, reason: 'Mehr' } })).revision, model = b.model['gruppe']!, own = next.designs[0]!.designRevisionId;
+    expect(own).not.toBe(model);   // eigener Modellstand, noch mit gleicher Form
+    const compare = (who: Subject = 'dev:alle', left = a, right = next.id) => call('revisionCompare', { id: left, other: right, body: {} }, who);
+    expect(await compare()).toEqual({ attributes: [], ebom: [], geometry: { changed: false, leftDesignRevisionId: model, rightDesignRevisionId: own } });
+
+    await call('revisionPatch', { id: next.id, body: { version: next.version, name: 'Gruppe neu' } });
+    await s.db.query('update ebom_line set quantity = 3 where revision_id = $1', [next.id]);
+    const c = await compare();
+    expect(c.attributes).toEqual([{ key: '$name', left: 'gruppe', right: 'Gruppe neu' }]);
+    expect(c.ebom).toMatchObject([{ change: 'changed', fields: ['quantity'], left: { quantity: 2 }, right: { quantity: 3 } }]);
+    expect(c.geometry).toEqual({ changed: false, leftDesignRevisionId: model, rightDesignRevisionId: own });
+    await s.db.query('update design_position set transform[4] = transform[4] + 5 where parent_revision_id = $1 and sort = 0', [own]);
+    expect((await compare()).geometry.changed).toBe(true);
+  });
+  it('zeigt gesperrte Bauteile nicht', async () => {
+    expect(await problem(call('revisionCompare', { id: s.revision['100700A']!, other: s.revision['100700A']!, body: {} }, 'dev:getriebe'))).toMatchObject({ code: 'not_found' });
+  });
+});

@@ -62,6 +62,13 @@ describe.each(adapters)('Bauteile %s', (_, open) => {
     expect(await child()).toEqual([[a.part.id, 3]]);
     expect(await problem(s.client.call('partMerge', { id: b.part.id, body: { intoPartId: a.part.id } }))).toMatchObject({ code: 'locked', status: 423 });
   });
+  it('revisionCompare', async () => {
+    const [a, b] = [await create({ name: 'Scheibe eins' }), await create({ name: 'Scheibe zwei' })];
+    const { attributes, ebom, geometry } = await s.client.call('revisionCompare', { id: a.revision.id, other: b.revision.id, body: {} });
+    expect(attributes).toEqual([{ key: '$name', left: 'Scheibe eins', right: 'Scheibe zwei' }]);
+    expect({ ebom, geometry }).toEqual({ ebom: [], geometry: { changed: false } });
+    expect(await problem(s.client.call('revisionCompare', { id: a.revision.id, other: 999_999_999, body: {} }))).toMatchObject({ code: 'not_found', status: 404 });
+  });
   it('attachmentAdd und attachmentRemove', async () => {
     const { revision } = await create({ name: 'Teil mit Zeichnung' }), file = await s.client.upload(new Blob(['%PDF-1.7']), 'Zeichnung.pdf');
     const added = await s.client.call('attachmentAdd', { id: revision.id, body: { fileId: file.id, kind: 'drawing', title: 'Zeichnung' } });
