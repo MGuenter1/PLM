@@ -47,5 +47,5 @@ export async function freezeEbom(db: Db, revisionIds: readonly number[], userId?
  * `version` weglassen, wenn der Aufrufer den Stand in derselben Transaktion gelesen hat.
  */
 export const editEbom = (ctx: Ctx, revisionId: number, ops: readonly EbomOp[], { version, ...options }: Omit<EditOptions, 'path'> & { version?: number } = {}): Promise<EditOutcome> => editSheets(ctx, [{ revisionId, version, ops }], options);
-export { alignmentService } from './alignment.ts';
+export { alignmentService, openDeviations } from './alignment.ts';
 export { compareEbom } from './compare.ts';

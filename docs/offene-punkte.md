@@ -20,3 +20,7 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Meterware leitet der Abgleich mit „nach Bedarf“ ab. Die Länge steht nicht verlässlich im 3D-Modell und wird von Hand eingetragen. | AP6 | AP17 |
 | Wandert eine Unterbaugruppe im 3D-Modell in eine andere Baugruppe, meldet der Abgleich dort „neu“ und hier „entfallen“. Übernehmen legt die Position neu an, Alternativteile und Attribute der alten gehen dabei verloren. Wer sie behalten will, verschiebt die Position von Hand. Die Oberfläche könnte das als einen Schritt anbieten. | AP6 | AP10 |
 | Eine Baseline der Art „Freigabe“ legt noch nichts von selbst an, `createBaseline(ctx, …, 'release')` in `bom/baseline.ts` ist dafür vorbereitet. | AP6 | AP12 |
+| Eine Freigabe zählt die laufende Anmeldung als Unterschrift. `access/signature.ts` ist die Stelle für den frischen Nachweis. | AP4 | AP14 |
+| 10.000 neue Revisionen mit zusammen 190.000 Positionen brauchen rund 9 s in einem Aufruf. Große Mengen gehören in einen Auftrag mit Fortschritt. | AP4 | AP12 |
+| Verweist ein Attribut auf ein Teil, das später zusammengeführt wird, zeigt es weiter auf die alte Nummer. Die Oberfläche sollte über `mergedInto` zum verbliebenen Teil führen. | AP4 | AP9 |
+| Beim Ersetzen bleiben Baugruppen in Bereichen, die man nicht sehen darf, unverändert und werden nicht genannt. | AP4 | AP9 |

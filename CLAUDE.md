@@ -36,6 +36,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Schreibende Routen laufen vollständig in einer Transaktion und sind über `X-Request-Id` wiederholbar. Immer `ctx.db` benutzen und jede Änderung mit `record(...)` und `requestId` festhalten: daraus frischt der Verteiler die Indizes auf, bevor die Antwort hinausgeht.
 - Fehler als `ProblemError('conflict', …)` werfen. Meldungen der Datenbank übersetzt `toProblem`, Einzelheiten gehören nie in die Antwort.
 - Gesperrte Bereiche: in Listen als `hidden` ohne Nummer und Namen, einzeln als `not_found`. Prüfen mit `canSee`.
+- Bauteile und Revisionen nur über `createParts`, `createRevisions`, `moveRevisions`, `writeParts` und `writeRevisions` ändern. Sie arbeiten mit Listen und führen Protokoll, eindeutige Werte und Zeiger mit.
 - `missing` zählt alles, was bis zur Freigabe fehlt. „Zur Prüfung geben“ verlangt dasselbe (`goalOf`).
 - Ein eigener Eintrag einer Klasse ersetzt den geerbten vollständig. Bei Fehlern in Attributen ist `path` der Schlüssel des Attributs.
 - Konfiguration ändern nur über Entwurf, Probelauf und Veröffentlichen (`packages/core/src/config`). Neue Prüfungen am Entwurf gehören in `lint.ts`, Auswirkungen auf vorhandene Werte in `dry-run.ts`. Beides nutzt die Verwaltung im Browser über `@plm/core/config-draft`, soweit es keine Datenbank braucht.

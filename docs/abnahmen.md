@@ -58,3 +58,16 @@ Gemessen mit `scripts/measure-bom.ts` auf PostgreSQL 19.0, 4 Kerne, nur Serverse
 | Vergleich EBOM gegen EBOM, alle Ebenen | 285 ms |
 | Mengenübersicht mit Masse, 7.020 verschiedene Teile | 99 ms |
 | Verwendung eines Teils bis zum Produkt | 9 ms |
+## AP4 Bauteile und Revisionen, 31.12.2026
+
+Gemessen mit `scripts/measure-parts.ts` an einem PostgreSQL 19 mit 100.038 Teilen, `fsync` an, 4 Kerne.
+
+| Abnahme | Beleg |
+| --- | --- |
+| Tests für jede Regel, auch gleichzeitige Änderung durch zwei Personen | `parts`, `revisions`, `bulk`, `combine` und `numbers` in `packages/core/test`, auf PGlite und PostgreSQL 19. Wer zu spät speichert, bekommt `conflict` mit dem aktuellen Stand |
+| 200 gleichzeitige Anlagen ergeben 200 verschiedene Nummern | 200 von 200, zusammen in 3,2 s. Auch dann, wenn von Hand vergebene Nummern dazwischenliegen |
+| Massenänderung über 10.000 Teile unter 2 s, mit vollständigem Protokoll | 1,7 s für Angaben am Bauteil, 1,8 s für Angaben an der Revision, je 10.000 Einträge im Protokoll. Vorschau 0,6 und 1,2 s, Rückgängig 1,8 und 2,1 s |
+
+| Weitere Zahlen | Wert |
+| --- | --- |
+| 10.000 neue Revisionen auf einmal, fast alle Baugruppen mit zusammen 189.747 Positionen | 9,1 s, Rückgängig 7,9 s. Das Ziel von 2 s gilt nur für direkte Änderungen |
