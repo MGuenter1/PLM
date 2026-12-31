@@ -1,13 +1,15 @@
 import type { TObject, TSchema } from '@sinclair/typebox';
 import { Value, ValueErrorType, type ValueError } from '@sinclair/typebox/value';
 import { routes, type Input, type Output, type RouteName } from '@plm/contracts';
-import { isRetryable, ProblemError, type Field, type Text } from './problem.ts';
+import { isRetryable, ProblemError, StaleConfig, type Field, type Text } from './problem.ts';
 import type { Ctx, Db, Handlers } from './runtime.ts';
 
 /** Lesende Aufrufe, die nur wegen der Größe ihrer Angaben POST verwenden. Sie laufen ohne Transaktion und ohne Kennung. */
 const READ_ONLY = new Set<RouteName>(['partsQuery', 'partsRows', 'partsMatch', 'partsValues', 'duplicates', 'namePreview', 'bomCompare', 'draftCheck', 'auditCheck']);
 /** Bewegt Dateien und führt seine kurze Transaktion selbst. Doppelt ausgeführt entsteht trotzdem nichts doppelt. */
 const OWN_TRANSACTION = new Set<RouteName>(['uploadFinish']);
+/** Hält den veröffentlichten Stand nicht fest, sondern ersetzt ihn, und prüft ihn selbst. */
+const CHANGES_CONFIG = new Set<RouteName>(['draftPublish']);
 export const isWrite = (name: RouteName): boolean => routes[name].method !== 'GET' && !READ_ONLY.has(name);
 
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -98,6 +100,8 @@ export function createDispatch({ handlers, checkOutput = false, onCommitted, onC
         if (known?.route !== name || known.input_print !== mark) throw new ProblemError('validation', { text: { de: 'Diese Kennung wurde schon für einen anderen Aufruf verwendet.', en: 'This request id has already been used for a different call.' } });
         return { out: known.response, parts: [] };
       }
+      // Bis zum Ende dieser Transaktion wird keine andere Konfiguration gültig. Geprüft und gespeichert wird also nach denselben Regeln.
+      if (!CHANGES_CONFIG.has(name)) { const [held] = await db.query<{ release: number }>('select hold_config() as release'); if (held!.release !== base.config.release) throw new StaleConfig(); }
       const out = finish(await handler({ ...base, db, requestId }, input));
       await db.query('update request_log set response = $3::jsonb where user_id = $1 and request_id = $2::uuid', [base.actor.id, requestId, JSON.stringify(out)]);
       const parts = onCommitted ? await db.query<{ part_id: number }>('select distinct part_id from event where request_id = $1::uuid and part_id is not null', [requestId]) : [];
@@ -117,7 +121,7 @@ export function createDispatch({ handlers, checkOutput = false, onCommitted, onC
   return async (name, input, base, requestId) => {
     const started = performance.now();
     try { const out = await execute(name, input, base, requestId); onCall?.({ route: name, ms: performance.now() - started }); return out; }
-    catch (error) { onCall?.({ route: name, ms: performance.now() - started, error }); throw error; }
+    catch (error) { if (!(error instanceof StaleConfig)) onCall?.({ route: name, ms: performance.now() - started, error }); throw error; }
   };
 }
 
