@@ -24,13 +24,14 @@ async function openDatabase(): Promise<DbHandle> {
 const db = await openDatabase(), done = await migrate(db, readMigrations());
 if (done.length) log('Migrationen eingespielt:', done.join(', '));
 if (await installCatalog(db)) log('Startkatalog eingerichtet');
+const files = diskFiles(dataDir);
 if (!production && !(await db.query('select 1 as ok from app_user limit 1')).length) {
-  const { installSg200 } = await import('@plm/testdata/sg200');
-  await installSg200(db);
+  const [{ installSg200 }, { diskAssets }] = await Promise.all([import('@plm/testdata/sg200'), import('@plm/testdata/disk-assets')]);
+  await installSg200(db, { assets: await diskAssets(), files });
   log('Beispielgetriebe SG-200 angelegt');
 }
 
-const files = diskFiles(dataDir), app = await createApp({ db, files, uploads: diskUploads(dataDir), checkOutput: !production, parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
+const app = await createApp({ db, files, uploads: diskUploads(dataDir), checkOutput: !production, parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
 const server = await buildServer({ app, db, files, auth: devAuth(db, env.PLM_SESSION_SECRET), web: env.PLM_WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url)) });
 log(`Bereit unter ${await server.listen({ port: Number(env.PORT ?? 3000), host: env.HOST ?? '127.0.0.1' })}`);
 // Aufräumen einmal am Tag. Laufen mehrere Server, erledigt es der erste, der den Auftrag holt.

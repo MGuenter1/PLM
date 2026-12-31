@@ -1,0 +1,2 @@
+# Prüfsummen hängen am genauen Inhalt: keine Umwandlung der Zeilenenden
+packages/testdata/assets/** -text -diff linguist-generated

@@ -6,18 +6,23 @@ import { migrate, type DbHandle } from '@plm/db';
 import { installCatalog } from '@plm/db/catalog';
 import { readMigrations } from '@plm/db/migrations';
 import { buildTemplate, openTemplate } from '@plm/db/testing';
+import { diskAssets } from './disk-assets.ts';
 import { installSg200 } from './sg200.ts';
 import type { Subject } from './people.ts';
 
+const assets = await diskAssets(), bundled = new Map(assets.index.files.map(f => [f.sha256, f.file]));
+/** Speicher im Arbeitsspeicher. Die 3D-Dateien des Getriebes sind schon da. */
 export function memoryFiles(): FileStore & { size(): number } {
   const all = new Map<string, Uint8Array>();
   return {
     async put(data) { const parts: Uint8Array[] = []; if (data instanceof Uint8Array) parts.push(data); else for await (const part of data) parts.push(part); const bytes = new Uint8Array(Buffer.concat(parts)), sha256 = createHash('sha256').update(bytes).digest('hex'); all.set(sha256, bytes); return { sha256, size: bytes.byteLength }; },
-    async get(sha256) { const bytes = all.get(sha256); if (!bytes) throw new ProblemError('not_found'); return new Blob([bytes as Uint8Array<ArrayBuffer>]).stream(); },
-    has: async sha256 => all.has(sha256),
+    async get(sha256) { const bytes = all.get(sha256) ?? (bundled.has(sha256) ? await assets.read(bundled.get(sha256)!) : undefined); if (!bytes) throw new ProblemError('not_found'); return new Blob([bytes as Uint8Array<ArrayBuffer>]).stream(); },
+    has: async sha256 => all.has(sha256) || bundled.has(sha256),
     size: () => all.size,
   };
 }
+/** Legt die 3D-Dateien des Getriebes in einen anderen Speicher, so wie es der Server beim ersten Start tut */
+export async function putSamples(files: FileStore): Promise<void> { for (const f of assets.index.files) await files.put(await assets.read(f.file)); }
 export function memoryUploads(): UploadStore & { count(): number } {
   const all = new Map<string, Map<number, Uint8Array>>();
   return {
@@ -32,7 +37,7 @@ export function memoryUploads(): UploadStore & { count(): number } {
 /** Vorlagen „schema“ (leer) und „demo“ (Startkatalog und Getriebe SG-200) */
 export async function buildTemplates(): Promise<void> {
   await buildTemplate('schema', async db => { await migrate(db, readMigrations()); });
-  await buildTemplate('demo', async db => { await migrate(db, readMigrations()); await installCatalog(db); await installSg200(db); });
+  await buildTemplate('demo', async db => { await migrate(db, readMigrations()); await installCatalog(db); await installSg200(db, { assets }); });
 }
 
 export interface TestSystem { app: App; db: DbHandle & { url?: string }; files: ReturnType<typeof memoryFiles>; uploads: ReturnType<typeof memoryUploads>; user: Record<Subject, number>; part: Record<string, number>; /** „100411C“ → Nummer der Revision */ revision: Record<string, number>; errors: unknown[]; stop(): Promise<void> }

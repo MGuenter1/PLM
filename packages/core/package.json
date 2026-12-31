@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./runtime": "./src/runtime.ts",
     "./attributes": "./src/config/attributes.ts",
-    "./naming": "./src/config/naming.ts"
+    "./naming": "./src/config/naming.ts",
+    "./scene": "./src/design/scene.ts"
   },
   "dependencies": {
     "@plm/contracts": "0.1.0",

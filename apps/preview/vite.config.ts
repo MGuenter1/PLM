@@ -28,5 +28,5 @@ export default defineConfig({
   base: './',   // läuft in jedem Ordner und ohne fremde Adressen
   plugins: [databaseFiles()],
   worker: { format: 'es', plugins: () => [databaseFiles()] },
-  build: { target: 'es2024', modulePreload: { polyfill: false }, chunkSizeWarningLimit: 4000, rolldownOptions: { onwarn: (warning, show) => { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') show(warning); } } },
+  build: { target: 'es2024', assetsInlineLimit: 0, modulePreload: { polyfill: false }, chunkSizeWarningLimit: 4000, rolldownOptions: { onwarn: (warning, show) => { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') show(warning); } } },
 });

@@ -7,12 +7,17 @@ import { migrate, type Migration } from '@plm/db';
 import { installCatalog } from '@plm/db/catalog';
 import { wrapPglite } from '@plm/db/pglite';
 import { generateParts } from '@plm/testdata/generator';
+import type { AssetIndex } from '@plm/testdata/assets';
+import assetList from '@plm/testdata/assets.json';
 import { installSg200 } from '@plm/testdata/sg200';
 import { serve, type Person, type Port } from './rpc.ts';
 import { browserFiles, memoryUploads } from './stores.ts';
 
 const FILES = 'plm-dateien', DATABASE = 'plm-vorschau', PARTS = 2000;
 const migrations: Migration[] = Object.entries(import.meta.glob<string>('../../../packages/db/migrations/*.sql', { query: '?raw', import: 'default', eager: true })).map(([path, sql]) => ({ id: path.split('/').at(-1)!.slice(0, -4), sql }));
+/** 3D-Dateien des Getriebes liegen neben der Seite und werden erst geholt, wenn jemand sie ansieht. Die STEP-Datei bleibt draußen, sie wäre das Größte an der Vorschau. */
+const urls = Object.fromEntries(Object.entries(import.meta.glob<string>('../../../packages/testdata/assets/*.{png,glb}', { query: '?url', import: 'default', eager: true })).map(([path, url]) => [path.split('/').at(-1)!, url]));
+const index: AssetIndex = { ...assetList as unknown as AssetIndex, files: (assetList as unknown as AssetIndex).files.filter(f => urls[f.file]) };
 const say = (step: string) => postMessage({ step });
 const bytes = (text: string) => Uint8Array.from(atob(text), c => c.charCodeAt(0));
 
@@ -55,9 +60,9 @@ async function start({ port, person, fresh }: Start): Promise<void> {
   if (kept) saveInPauses(lite);
   await migrate(db, migrations);
   if (await installCatalog(db)) say('Beispieldaten werden angelegt');
-  const files = await browserFiles(kept ? FILES : null, {}), uploads = memoryUploads();
+  const files = await browserFiles(kept ? FILES : null, Object.fromEntries(index.files.map(f => [f.sha256, new URL(urls[f.file]!, import.meta.url).href]))), uploads = memoryUploads();
   // Beides in einem Schritt: ein Abbruch mittendrin hinterlässt keinen halben Bestand
-  if (!(await db.query('select 1 as ok from part limit 1')).length) await db.tx(async tx => { await installSg200(tx); await generateParts(tx, { parts: PARTS }); });
+  if (!(await db.query('select 1 as ok from part limit 1')).length) await db.tx(async tx => { await installSg200(tx, { assets: { index, read: async file => new Uint8Array(await (await fetch(urls[file]!)).arrayBuffer()) } }); await generateParts(tx, { parts: PARTS }); });
   const app = await createApp({ db, files, uploads, checkOutput: true, log: (level, text, detail) => { if (level === 'error') console.error(text, detail); } });
   const users = await db.query<Person>(`select u.id, u.display_name as name, array_agg(distinct a.role_key) as roles from app_user u join role_assignment a on a.user_id = u.id where u.active group by u.id order by u.id`);
   const userId = users.find(u => u.id === person)?.id ?? users[0]!.id;
