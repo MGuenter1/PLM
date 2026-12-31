@@ -16,8 +16,9 @@ export type Handlers = { [N in RouteName]?: Handler<N> };
 export interface JobCtx { db: Db; files: FileStore; uploads: UploadStore; jobId: number; createdBy: number | null; now: Date; progress(share: number, step?: string): Promise<void> }
 export type JobHandler = (ctx: JobCtx, payload: unknown) => Promise<unknown>;
 export type JobHandlers = Record<string, JobHandler>;
+export interface RecordEntry { actorId: number; objectType: string; objectId: string | number; partId?: number; action: string; before?: unknown; after?: unknown; changeId?: number; note?: string; requestId: string }
 /** Schreibt eine Änderung mit Protokoll in derselben Transaktion. Kein Paket schreibt an "event" vorbei. */
-export type Record_ = (db: Db, e: { actorId: number; objectType: string; objectId: string | number; partId?: number; action: string; before?: unknown; after?: unknown; changeId?: number; note?: string; requestId: string }) => Promise<void>;
+export type Record_ = (db: Db, e: RecordEntry) => Promise<void>;
 
 /** Zustand eines Index. `checkedAt` und `checkOk` stammen vom nächtlichen Vergleich mit der Datenbank. */
 export interface IndexStatus { name: string; version: number; rows: number; checkedAt?: string; checkOk?: boolean }

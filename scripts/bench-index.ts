@@ -11,7 +11,7 @@ if (!url) throw new Error('PLM_DATABASE_URL fehlt');
 const db = openPg({ url }), failed: string[] = [];
 const p95 = (list: number[]) => list.sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * .95))]!;
 const report = (what: string, ms: number, target?: number, note = '') => { const bad = target !== undefined && ms > target * factor; if (bad) failed.push(what); console.log(`${bad ? '✗' : '✓'} ${what}: ${ms.toFixed(ms < 10 ? 1 : 0)} ms${target ? ` (Ziel ${target} ms)` : ''}${note && `, ${note}`}`); };
-const measure = (what: string, runs: number, target: number | undefined, run: (i: number) => string | void) => { const list: number[] = []; let note: string | void; for (let i = 0; i < runs + 5; i++) { const t = performance.now(); note = run(i); if (i >= 5) list.push(performance.now() - t); } report(what, p95(list), target, note ?? ''); };
+const measure = (what: string, runs: number, target: number | undefined, run: (i: number) => string | void) => { const list: number[] = []; let note: string | void = undefined; for (let i = 0; i < runs + 5; i++) { const t = performance.now(); note = run(i); if (i >= 5) list.push(performance.now() - t); } report(what, p95(list), target, note ?? ''); };
 
 let started = performance.now();
 const quiet = memoryFiles(), app = await createApp({ db, files: quiet, uploads: memoryUploads(), parallelJobs: 0, log: (level, text, detail) => { if (level === 'error') { failed.push(text); console.error(text, detail); } } });
@@ -52,6 +52,17 @@ measure('Filter „verbaut in“, 9 Trefferzahlen', 40, 20, () => `${parts.query
 // Eine 3D-Szene kennt jeden Einbauort: 10.000 Knoten, Filter und Farben in einem Zug
 const tree = structure.explode(scene.revision, 'latest', actor), nodes = Array.from({ length: 10_000 }, (_, i) => tree.parts.revisionId[tree.nodes.part[i % tree.nodes.part.length]!]!);
 measure('Szene mit 10.000 Teilen: Filter und Farben', 40, 50, () => { const hits = new Set(parts.match({ filters: [{ key: 'werkstoff', op: 'in', values: ['stahl', 's235jr'] }], within: { partId: scene.part, rule: 'latest' } }, actor)); parts.values(nodes, 'werkstoff', actor); return `${nodes.filter(id => hits.has(id)).length} hervorgehoben`; });
+
+// Zweiter Prozess mit eigenen Verbindungen: wie lange nach dem Speichern sehen beide die Änderung? Geändert wird am System vorbei, wie es ein anderer Server täte.
+const otherDb = openPg({ url }), other = await createApp({ db: otherDb, files: quiet, uploads: memoryUploads(), parallelJobs: 0 }), others = other.context(person!.id);
+const visible = async (seen: (index: typeof parts, who: typeof actor) => boolean) => { const t = performance.now(); while (!seen(parts, actor) || !seen(others.parts, others.actor)) { if (performance.now() - t > 20_000) throw new Error('Änderung kommt nicht an'); await new Promise(done => setImmediate(done)); } return performance.now() - t; };
+const single = await db.query<{ id: number; revision: number; usage: string }>("select id, latest_revision_id as revision, usage_state as usage from part where usage_state = 'active' order by id desc limit 30"), delays: number[] = [];
+for (const usage of ['blocked', 'active'] as const) for (const p of single) { await db.query('update part set usage_state = $2 where id = $1', [p.id, usage]); delays.push(await visible((index, who) => index.rows([p.revision], [], who)[0]!.usage === usage)); }
+report('Änderung in beiden Prozessen sichtbar', p95(delays), 50, `längstens ${Math.max(...delays).toFixed(0)} ms`);
+const many = await db.query<{ id: number; revision: number }>("select id, latest_revision_id as revision from part where usage_state = 'active' order by id limit 10000"), bulk: number[] = [];
+for (const usage of ['blocked', 'active'] as const) { await db.query('update part set usage_state = $2 where id = any($1::bigint[])', [many.map(p => p.id), usage]); bulk.push(await visible((index, who) => many.every(p => index.rows([p.revision], [], who)[0]!.usage === usage))); }
+report('10.000 Änderungen auf einmal in beiden Prozessen sichtbar', Math.max(...bulk));
+await other.stop(); await otherDb.close();
 
 started = performance.now();
 const check = await app.checkIndexes();

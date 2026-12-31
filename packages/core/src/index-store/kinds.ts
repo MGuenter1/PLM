@@ -20,6 +20,19 @@ export const SYSTEM_TEXT = ['$number', '$name', NAMES, OLD_NUMBERS];
 const SEARCHED = new Set<AttributeDef['dataType']>(['text', 'list', 'multilist']);
 export const isSearched = (def: AttributeDef): boolean => SEARCHED.has(def.dataType);
 
+/** Nach einem Typwechsel kann noch „Halle 3“ in einem Zahlenattribut stehen. `check.ts` prüft in SQL nach derselben Regel. */
+function fits(type: AttributeDef['dataType'], value: AttrValue): boolean {
+  switch (type) {
+    case 'number': case 'integer': return typeof value === 'number';
+    case 'boolean': return typeof value === 'boolean';
+    case 'date': return typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value);
+    case 'range': return typeof value === 'object' && value !== null && !Array.isArray(value);
+    case 'multilist': return Array.isArray(value) || typeof value === 'string';
+    case 'text': case 'longtext': case 'list': return typeof value === 'string';
+    default: return true;
+  }
+}
+
 function attributeKind(config: Config, def: AttributeDef): Kind {
   const show = (value: AttrValue) => displayValue(config, def, value, 'de'), number = def.dataType === 'date' ? dayNumber : plainNumber;
   return {
@@ -28,6 +41,7 @@ function attributeKind(config: Config, def: AttributeDef): Kind {
     number,
     order(value) { if (typeof value === 'object' && !Array.isArray(value)) return value.min ?? -Infinity; const n = typeof value === 'boolean' ? Number(value) : number(value); return Number.isNaN(n) ? sortKey(show(value)) : n; },
     spread: ['number', 'integer', 'date', 'range', 'computed'].includes(def.dataType),
+    fits: value => fits(def.dataType, value),
   };
 }
 

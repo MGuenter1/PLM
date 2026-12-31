@@ -10,6 +10,8 @@ export interface Kind {
   order(value: AttrValue): number | string;
   /** Trefferzahlen als Verteilung statt je Wert */
   spread: boolean;
+  /** false: der Wert passt nicht zum Typ des Attributs und zählt als leer */
+  fits?(value: AttrValue): boolean;
 }
 
 const keyOf = (value: AttrValue): unknown => typeof value === 'object' ? JSON.stringify(Array.isArray(value) ? value : [value.min ?? null, value.max ?? null, 'range']) : value;

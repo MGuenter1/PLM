@@ -15,7 +15,7 @@ import { handlers as io } from './io/index.ts';
 import { createRunner, enqueue, handlers as jobs } from './jobs/runner.ts';
 import { createHub, watchDatabase } from './live.ts';
 import { handlers as parts } from './parts/index.ts';
-import { toProblemError } from './problem.ts';
+import { StaleConfig, toProblemError } from './problem.ts';
 import type { Ctx, Db, FileStore, Handlers, JobHandlers, UploadStore } from './runtime.ts';
 import { handlers as views } from './views/index.ts';
 
@@ -56,15 +56,21 @@ function baselineRules(value: unknown, depth = 0): string[] {
 /** Setzt das System zusammen. Server, Vorschau und Tests starten genau hier und unterscheiden sich nur in Datenbank und Dateispeicher. */
 export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 1, checkOutput = false, log = () => {}, onCall }: AppOptions): Promise<App> {
   let snapshot: Snapshot, release: number, access: Access, bare: Config;
+  // Alles aus einem Guss: während des Lesens kann ein neuer Stand veröffentlicht werden
   const loadConfig = async () => {
-    const [row] = await db.query<{ id: number | null }>("select max(id) as id from config_release where state = 'published'");
-    snapshot = await readSnapshot(db); release = row?.id ?? 0;
+    [snapshot, release] = await db.tx(async tx => {
+      await tx.query('set transaction isolation level repeatable read');
+      const [row] = await tx.query<{ id: number | null }>("select max(id) as id from config_release where state = 'published'");
+      return [await readSnapshot(tx), row?.id ?? 0] as const;
+    });
   };
   // Ohne angemeldete Person, für Indizes und Hintergrund
   const compose = () => { bare = { ...snapshot, release, areas: access.areas, roles: access.roles, me: { id: 0, displayName: '', locale: 'de', settings: {}, grants: [] } }; };
   await loadConfig();
   access = await loadAccess(db);
   compose();
+  let loading: Promise<void> = Promise.resolve();
+  const reloadConfig = () => { const mine = loading.then(async () => { await loadConfig(); compose(); }); loading = mine.catch(() => {}); return mine; };
 
   const hub = createHub(), fail = (what: string) => (error: unknown) => log('error', what, error);
   const indexes = createIndexes({ db, config: () => bare, onError: fail('Index') }), { parts, structure, refresh } = indexes;
@@ -74,9 +80,9 @@ export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 
   const unwatch = await watchDatabase({
     db, hub, config: () => release, onError: fail('Meldung der Datenbank'), onJob: () => { if (parallelJobs > 0) runner.wake(); },
     onParts: async ids => { await refresh(ids); return parts.version; },
-    onConfig: async () => { await loadConfig(); compose(); return { ready: indexes.rebuild() }; },
+    onConfig: async () => { await reloadConfig(); return { ready: indexes.rebuild() }; },
     onAccess: async () => { access = await loadAccess(db); compose(); },
-    onResync: async () => { await loadConfig(); access = await loadAccess(db); compose(); if (parallelJobs > 0) runner.wake(); return { ready: indexes.rebuild() }; },
+    onResync: async () => { await reloadConfig(); access = await loadAccess(db); compose(); if (parallelJobs > 0) runner.wake(); return { ready: indexes.rebuild() }; },
   });
   await indexes.rebuild();
   if (parallelJobs > 0) runner.wake();
@@ -93,7 +99,12 @@ export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 
   const own = new Set<RouteName>(['mePatch', 'userCreate', 'userSave', 'roleSave', 'areaSave']);
   const callRaw = async (name: RouteName, input: unknown, { userId, requestId }: Caller) => {
     for (const rule of baselineRules(input)) await structure.prepare(rule);
-    const out = await dispatch(name, input, context(userId), requestId);
+    let out: unknown;
+    for (let round = 1; ; round++) {
+      try { out = await dispatch(name, input, context(userId), requestId); break; }
+      catch (error) { if (!(error instanceof StaleConfig) || round >= 5) throw error; await reloadConfig(); }   // die Meldung der Datenbank ist noch unterwegs
+    }
+    if (name === 'draftPublish') await reloadConfig();
     if (own.has(name)) { access = await loadAccess(db); compose(); }
     return out;
   };

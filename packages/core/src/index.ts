@@ -1,6 +1,6 @@
 export * from './runtime.ts';
 export * from './problem.ts';
-export { record } from './record.ts';
+export { record, recordAll } from './record.ts';
 export { createApp, allHandlers, coreJobs, type App, type AppOptions, type Caller } from './app.ts';
 export { createDispatch, isWrite, type CallRecord, type Dispatch } from './dispatch.ts';
 export { allowedIn, canSee, demand, loadAccess, type Access } from './access/actor.ts';

@@ -145,7 +145,7 @@ export class Store {
     set('$updated_at', dayText(Math.floor(h.updated[i]! / 86_400_000))); set('$created_by', h.author[i]!); set('$has_geometry', h.geometry[i]!); set('$open_change', h.change[i]!); set('$missing', 0);
     if (h.names[i]) set(NAMES, Object.values(h.names[i]!).join(' '));
     if (h.thumbnail[i]) set(THUMBNAIL, h.thumbnail[i]!);
-    for (const key in attrs) if (key[0] !== '$' && key[0] !== '~') this.columns.get(key)?.set(r, attrs[key]!);
+    for (const key in attrs) if (key[0] !== '$' && key[0] !== '~') { const c = this.columns.get(key), v = attrs[key]!; if (c && (c.dictionary.kind.fits?.(v) ?? true)) c.set(r, v); }
   }
 
   private putLines(r: number, lines: Lines, range: [number, number] | undefined): void {

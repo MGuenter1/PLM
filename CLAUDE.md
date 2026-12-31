@@ -7,6 +7,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `npm ci`, `npm run typecheck`, `npm test` (PGlite, ohne Docker), `npm run test:pg` (PostgreSQL 19 in Docker, vorher `dockerd` starten)
 - `npm run dev` startet den Server mit eingebetteter Datenbank und Beispielgetriebe, `npm run seed -- 100000` füllt eine PostgreSQL-Datenbank, `npm run licenses` prüft Lizenzen
 - `npm run build && npm run build:preview && npm run test:ui` prüft Server und Vorschau im echten Browser, `npm run size` die Größe beim Start (höchstens 250 kB gepackt)
+- `npm run bench:index` misst Filter- und Strukturindex an der Datenbank aus `PLM_DATABASE_URL` gegen die Zielwerte
 - Einzelner Test: `npx vitest run packages/db/test/regeln.test.ts`
 
 ## Grundsätze
@@ -41,6 +42,11 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Werte aus `attrs` nach Schlüssel nur mit `scopeOf` oder `Object.hasOwn` lesen.
 - 3D-Beispieldaten in `packages/testdata/assets` erzeugt `packages/testdata/scripts/sg200-assets.ts` aus einem Modell in OpenCASCADE: STEP, Anzeigepakete in drei Stufen, Vorschaubilder, eine Datei wie aus Blender. Nie von Hand ändern, die Prüfsummen stehen in `index.json`.
 - Tests: `startSystem()` aus `@plm/testdata/testing` liefert ein laufendes System mit dem Getriebe SG-200 auf beiden Datenbanken.
+
+## Indizes
+
+- Filter- und Strukturindex teilen sich einen Speicher (`packages/core/src/index-store`). Neue Angaben je Teil: Spalte in `kinds.ts`, Abfrage in `load.ts`, Auslöser für `plm_part` in einer Migration, Vergleich in `index-sql.test.ts`.
+- Baselines lädt `structure.prepare(rule)`. Für `rule` in der Eingabe einer Route geschieht das von selbst, sonst vorher aufrufen.
 
 ## Oberfläche
 
