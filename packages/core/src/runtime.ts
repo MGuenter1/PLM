@@ -16,8 +16,9 @@ export type Handlers = { [N in RouteName]?: Handler<N> };
 export interface JobCtx { db: Db; files: FileStore; uploads: UploadStore; jobId: number; createdBy: number | null; now: Date; progress(share: number, step?: string): Promise<void> }
 export type JobHandler = (ctx: JobCtx, payload: unknown) => Promise<unknown>;
 export type JobHandlers = Record<string, JobHandler>;
+export interface RecordEntry { actorId: number; objectType: string; objectId: string | number; partId?: number; action: string; before?: unknown; after?: unknown; changeId?: number; note?: string; requestId: string }
 /** Schreibt eine Änderung mit Protokoll in derselben Transaktion. Kein Paket schreibt an "event" vorbei. */
-export type Record_ = (db: Db, e: { actorId: number; objectType: string; objectId: string | number; partId?: number; action: string; before?: unknown; after?: unknown; changeId?: number; note?: string; requestId: string }) => Promise<void>;
+export type Record_ = (db: Db, e: RecordEntry) => Promise<void>;
 
 /** Spaltenindex (AP5). Antwortet nur aus dem Speicher und nur mit Teilen, die der Benutzer sehen darf. */
 export interface PartIndex { version: number; ready: Promise<void>; query(q: PartsQuery, actor: Actor): PartsResult; rows(revisionIds: number[], columns: string[], actor: Actor): PartRow[]; match(q: Pick<PartsQuery, 'text' | 'filters' | 'within' | 'rule'>, actor: Actor): Uint32Array; values(revisionIds: number[], key: string, actor: Actor): (AttrValue | null)[]; refresh(partIds: number[]): Promise<void>; rebuild(): Promise<void> }

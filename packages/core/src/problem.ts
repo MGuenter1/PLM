@@ -38,6 +38,9 @@ export class ProblemError extends Error {
   }
 }
 
+/** Die Konfiguration im Arbeitsspeicher ist älter als die in der Datenbank. `createApp` liest sie neu und wiederholt den Aufruf. */
+export class StaleConfig extends ProblemError { constructor() { super('unavailable'); this.name = 'StaleConfig'; } }
+
 const SQL: Record<string, ErrorCode> = { PL001: 'locked', PL002: 'transition', '23505': 'duplicate', '23514': 'validation', '23503': 'validation', '23502': 'validation', '22P02': 'validation', '22003': 'validation', '40001': 'conflict', '40P01': 'conflict', '57P01': 'unavailable', '57P03': 'unavailable', '53300': 'unavailable', ECONNREFUSED: 'unavailable', ECONNRESET: 'unavailable' };
 const sqlCode = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error ? String((error as { code: unknown }).code) : '';
 
