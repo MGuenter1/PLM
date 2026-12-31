@@ -70,7 +70,15 @@ export const ConfigSnapshot = T.Object({ units: T.Array(Unit), lists: T.Array(Va
 export const Me = T.Object({ id: Id, displayName: T.String(), locale: Enum('de', 'en'), settings: T.Record(T.String(), T.Unknown()), grants: T.Array(T.Object({ areaId: Null(Id), permissions: T.Array(Permission) }), { description: 'areaId null = alle Bereiche' }) });
 export const Config = T.Composite([ConfigSnapshot, T.Object({ release: T.Integer(), areas: T.Array(Area), roles: T.Array(Role), me: Me })]);
 export type Config = Static<typeof Config>;
-export const ConfigCheck = T.Object({ ok: T.Boolean(), findings: T.Array(T.Object({ severity: Enum('error', 'warning'), attributeKey: T.Optional(Key), classKey: T.Optional(Key), message: Label, count: T.Integer(), samplePartIds: T.Array(Id) })), added: T.Integer(), changed: T.Integer(), retired: T.Integer() });
+/**
+ * Ergebnis des Probelaufs. `error` verhindert das Veröffentlichen, `warning` muss vorher angezeigt worden sein. `code` ist stabil, zum Beispiel für ein Symbol.
+ * `count` zählt Bauteile (bei Positionen, Modellen und Änderungen diese), 0 = betrifft nur die Konfiguration. `values` ist der Umwandlungsbericht: häufigste Werte zuerst, `to` null = lässt sich nicht umwandeln und bleibt stehen.
+ */
+export const ConfigCheck = T.Object({
+  ok: T.Boolean(), checked: T.Integer({ description: 'geprüfte Bauteile, 0 = der Entwurf berührt keine vorhandenen Werte' }), added: T.Integer(), changed: T.Integer(), retired: T.Integer(),
+  findings: T.Array(T.Object({ severity: Enum('error', 'warning'), code: T.String(), attributeKey: T.Optional(Key), classKey: T.Optional(Key), message: Label, count: T.Integer(), samplePartIds: T.Array(Id), values: T.Optional(T.Array(T.Object({ from: AttrValue, to: Null(AttrValue), count: T.Integer() }))) })),
+});
+export type ConfigCheck = Static<typeof ConfigCheck>;
 export const ConfigRelease = T.Object({ id: Id, state: Enum('draft', 'published'), note: T.String(), publishedAt: T.Optional(Instant), publishedBy: T.Optional(Id) });
 
 // ---------- Bauteile und Revisionen ----------

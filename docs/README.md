@@ -5,6 +5,7 @@
 | [technische-vorgaben.md](technische-vorgaben.md) | Grundsätze, Aufbau des Repositorys, Fachregeln, Zielwerte. Zuerst lesen. |
 | [arbeitspakete.md](arbeitspakete.md) | 17 Pakete mit Inhalt, Abnahme und Abhängigkeiten |
 | [offene-punkte.md](offene-punkte.md) | Was bewusst offen blieb und wer es übernimmt |
+| [abnahmen.md](abnahmen.md) | Womit jede Abnahme belegt ist |
 | [messungen/](messungen/ergebnisse.md) | Messskripte und Ergebnisse aus der Konzeptphase |
 | `zielbilder/` | Vier Bildschirme als Bild und als HTML |
 
