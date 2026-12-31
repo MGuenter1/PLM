@@ -21,6 +21,7 @@
     "dev:web": "vite apps/web",
     "build": "vite build apps/web",
     "build:preview": "vite build apps/preview",
+    "build:demo": "vite build --config packages/viewer/demo/vite.config.ts",
     "size": "node scripts/bundle-size.ts",
     "test:ui": "playwright test"
   },

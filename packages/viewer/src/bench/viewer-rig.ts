@@ -30,8 +30,8 @@ export class ViewerRig {
   /** Stellt n Teile aus den 2.000 Formen auf, in derselben Anordnung wie der Prototyp. */
   arrange(n: number): void {
     if (n === this.#count || !this.#prepared) return;
-    const { shapes: s, data, used, frames, radii } = this.#prepared, shapes = Object.assign(new ShapeTable(0), s), store = new VertexStore(), parts = new PartTable(n), side = sideOf(n), count = Math.min(SHAPES, n);
-    store.data = data; store.used = used; store.forget();
+    const { shapes: s, data, frames, radii } = this.#prepared, shapes = Object.assign(new ShapeTable(0), s), store = new VertexStore(), parts = new PartTable(n), side = sideOf(n), count = Math.min(SHAPES, n);
+    store.add(data);
     let radius = 0;
     for (let i = 0; i < n; i++) {
       const k = i % count, f = frames[k * 4]!, [x, y, z] = placeOf(i, side), c = PALETTE[i % 7]!;

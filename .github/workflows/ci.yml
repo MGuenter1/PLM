@@ -58,6 +58,7 @@ jobs:
       - run: npm run build
       - run: npm run size
       - run: npm run build:preview
+      - run: npm run build:demo
       - run: npx playwright install --with-deps chromium-headless-shell
       - run: npm run test:ui -- --trace off
       - uses: actions/upload-artifact@v7

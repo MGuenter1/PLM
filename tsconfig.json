@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2024", "DOM", "DOM.Iterable"], "types": ["node"], "jsx": "react-jsx" },
-  "include": ["packages/*/src", "packages/*/test", "packages/*/scripts", "apps/*/src", "apps/*/test", "apps/*/*.ts", "e2e", "scripts", "*.ts"],
+  "include": ["packages/*/src", "packages/*/test", "packages/*/scripts", "packages/*/demo", "apps/*/src", "apps/*/test", "apps/*/*.ts", "e2e", "scripts", "*.ts"],
   "exclude": ["packages/core/src/platform.d.ts", "**/dist"]
 }

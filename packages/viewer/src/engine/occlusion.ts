@@ -5,7 +5,6 @@ import { DrawList, type View } from './draw-list.ts';
 import type { Engine } from './engine.ts';
 import { createTexture, type GL } from './gl.ts';
 import { lookAt, multiply, normalize, type Mat4, type Vec3 } from './math.ts';
-import { GHOST, HIDDEN } from './parts.ts';
 import { ID_FRAGMENT } from './shaders.ts';
 
 const SIZE = 512, CELLS = 32;
@@ -71,6 +70,8 @@ export class OcclusionMap {
   step(perCall = 2, explode = 0): boolean {
     if (explode !== this.#explode) { this.#explode = explode; this.reset(); }
     if (this.ready || !this.#count) return false;
+    // Erst zählen, wenn alle Netze auf der Grafikkarte liegen: Was fehlt, gälte sonst als verdeckt.
+    if (this.#engine.store.pending) { this.#engine.upload(); return true; }
     const gl = this.#engine.gl;
     for (const b of this.#pending) {
       if (!b.sync) continue;
@@ -111,7 +112,7 @@ export class OcclusionMap {
     lookAt(view, eye, c, Math.abs(d[2]) > 0.99 ? [0, 1, 0] : [0, 0, 1]);
     projection[0] = projection[5] = 1 / r; projection[10] = -1 / (1.05 * r); projection[14] = -2 / 1.05; projection[15] = 1;
     multiply(projection, projection, view);
-    if (!this.#listed) { this.#list.build(engine.parts, engine.shapes, engine.view, { maxError: 0, minSize: 0, explode: this.#explode, mask: HIDDEN | GHOST, want: 0, level: 2, cull: false }); this.#listed = true; }
+    if (!this.#listed) { this.#list.build(engine.parts, engine.shapes, engine.view, engine.parts.groups.shown, { maxError: 0, minSize: 0, explode: this.#explode, level: 2, cull: false }); this.#listed = true; }
     const p = engine.program('id', ID_FRAGMENT, { PART_ID: true });
     if (!engine.bind(p, projection, eye, this.#explode)) return false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.#target); gl.viewport(0, 0, SIZE, SIZE); gl.clearColor(1, 1, 1, 1); gl.clearDepth(1); gl.depthMask(true);

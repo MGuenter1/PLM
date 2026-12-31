@@ -58,7 +58,7 @@ export class PrototypeRig {
     cam.aspect = w / h; cam.far = this.#side * 400; cam.updateProjectionMatrix(); cam.position.set(...eye.position); cam.lookAt(0, 0, 0);
     r.render(this.#scene, cam);
     const info = r.info.render, n = this.#mesh._multiDrawCount;
-    return { drawCalls: n, triangles: info.triangles, vertices: o.indexed ? this.#mesh.geometry.attributes.position.count : info.triangles * 3, parts: n, width: r.domElement.width, height: r.domElement.height, listMs: 0 };
+    return { drawCalls: n, triangles: info.triangles, vertices: o.indexed ? this.#mesh.geometry.attributes.position.count : info.triangles * 3, parts: n, width: r.domElement.width, height: r.domElement.height, listMs: 0, level: 0 };
   }
   /** Wartet, bis die Grafikkarte fertig ist. */
   finish(): void { const gl = this.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }

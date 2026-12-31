@@ -6,7 +6,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 
 - `npm ci`, `npm run typecheck`, `npm test` (PGlite, ohne Docker), `npm run test:pg` (PostgreSQL 19 in Docker, vorher `dockerd` starten)
 - `npm run dev` startet den Server mit eingebetteter Datenbank und Beispielgetriebe, `npm run seed -- 100000` füllt eine PostgreSQL-Datenbank, `npm run licenses` prüft Lizenzen
-- `npm run build && npm run build:preview && npm run test:ui` prüft Server und Vorschau im echten Browser, `npm run size` die Größe beim Start (höchstens 250 kB gepackt)
+- `npm run build && npm run build:preview && npm run build:demo && npm run test:ui` prüft Server, Vorschau und 3D-Viewer im echten Browser, `npm run size` die Größe beim Start (höchstens 250 kB gepackt)
 - Einzelner Test: `npx vitest run packages/db/test/regeln.test.ts`
 
 ## Grundsätze
