@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Attrs, Input, RouteName } from '@plm/contracts';
 import { toProblem } from '@plm/core';
 import { startSystem, type TestSystem } from '@plm/testdata/testing';
+import { workbench } from '@plm/testdata/workbench';
 import type { Subject } from '../../testdata/src/people.ts';
 
 // Jeder Test beginnt mit dem unveränderten Getriebe, Freigaben lassen sich nicht zurücknehmen
@@ -124,6 +125,21 @@ describe('Baugruppen', () => {
     await line(top.revision.id, s.part['100700']!);
     const { missing } = (await call('partGet', { id: top.part.id, body: {} }, 'dev:getriebe')).revision;
     expect(missing).toEqual([{ check: 'children_released', message: expect.objectContaining({ de: expect.not.stringContaining('100700') }) }]);
+  });
+  it('verlangt einen sauberen Abgleich und hält bei der Freigabe die Einbauorte fest', async () => {
+    const b = await workbench(s.db, w => {
+      w.part('schraube', { state: 'released' }); w.part('scheibe', { state: 'released' });
+      w.assembly('gruppe', { places: ['schraube', 'schraube', 'schraube', 'scheibe'], lines: [{ part: 'schraube', quantity: 2 }, { part: 'scheibe' }] });
+    });
+    const id = b.revision['gruppe']!, open = [{ check: 'alignment_clean', message: { de: 'Eine Abweichung zwischen Design-BOM und EBOM ist offen.', en: expect.any(String) } }];
+    expect((await get(b.part['gruppe']!)).revision.missing).toEqual(open);
+    expect(await problem(move(id, 'in_review', 'dev:konstruktion'))).toMatchObject({ code: 'checks_failed', current: { missing: open } });
+    // Eine begründete Abweichung hält die Freigabe nicht mehr auf
+    const a = await call('alignmentGet', { id, body: {} }, 'dev:stueckliste');
+    await call('alignmentException', { id, body: { version: a.version, rowId: a.rows.find(r => r.deviation === 'quantity')!.rowId, reason: 'Dritte Schraube liegt lose bei' } }, 'dev:stueckliste');
+    expect((await get(b.part['gruppe']!)).revision.missing).toEqual([]);
+    await release(id);
+    expect(await s.db.query('select line_uid::text as line, created_by as by from alignment where revision_id = $1 and line_uid = $2::uuid', [id, b.line('gruppe', 'scheibe')])).toEqual([{ line: b.line('gruppe', 'scheibe'), by: s.user['dev:freigabe'] }]);
   });
 });
 

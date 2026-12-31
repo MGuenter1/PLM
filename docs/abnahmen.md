@@ -54,3 +54,17 @@ Gemessen mit `scripts/measure-config.ts`: zwei Serverprozesse an einem PostgreSQ
 | Neues Attribut an der Klasse Schraube, höchstens 5 s bis überall sichtbar, pflegbar und filterbar | An der Zylinderschraube: sichtbar in beiden Prozessen nach 0,1 s, im zweiten Prozess eingetragen und in beiden gefiltert nach 3,3 s, ohne Neustart. Fast die ganze Zeit braucht der Neuaufbau des Filterindex. Dazu ein Test mit zwei Prozessen in `packages/core/test/draft.test.ts` |
 | Probelauf über 100.000 Teile unter 10 s, gleich einer unabhängigen Abfrage | 2,8 bis 3,9 s für 8 Änderungen auf einmal. Alle 8 Befunde stimmen genau mit SQL überein, zum Beispiel 31.781 Teile über der neuen Höchstlänge. Dieselbe Prüfung mit 11 Befunden läuft als Test auf beiden Datenbanken |
 | Zurücknehmen stellt den vorigen Stand her, Werte bleiben | Konfiguration und Prüfsumme über alle Werte gleich wie vorher, der Wert des zurückgenommenen Attributs bleibt. Auch nach Typwechsel: aus „012“ wird 12 und wieder „012“, belegt in `draft.test.ts` |
+
+## AP4 Bauteile und Revisionen, 31.12.2026
+
+Gemessen mit `scripts/measure-parts.ts` an einem PostgreSQL 19 mit 100.038 Teilen, `fsync` an, 4 Kerne.
+
+| Abnahme | Beleg |
+| --- | --- |
+| Tests für jede Regel, auch gleichzeitige Änderung durch zwei Personen | `parts`, `revisions`, `bulk`, `combine` und `numbers` in `packages/core/test`, auf PGlite und PostgreSQL 19. Wer zu spät speichert, bekommt `conflict` mit dem aktuellen Stand |
+| 200 gleichzeitige Anlagen ergeben 200 verschiedene Nummern | 200 von 200, zusammen in 3,2 s. Auch dann, wenn von Hand vergebene Nummern dazwischenliegen |
+| Massenänderung über 10.000 Teile unter 2 s, mit vollständigem Protokoll | 1,7 s für Angaben am Bauteil, 1,8 s für Angaben an der Revision, je 10.000 Einträge im Protokoll. Vorschau 0,6 und 1,2 s, Rückgängig 1,8 und 2,1 s |
+
+| Weitere Zahlen | Wert |
+| --- | --- |
+| 10.000 neue Revisionen auf einmal, fast alle Baugruppen mit zusammen 189.747 Positionen | 9,1 s, Rückgängig 7,9 s. Das Ziel von 2 s gilt nur für direkte Änderungen |
