@@ -27,4 +27,4 @@ export { findDuplicates as findDuplicateValues, rebuildUnique } from './parts/un
 export { parseRule, validOn } from './rules.ts';
 export { createSimplePartIndex, fold } from './index-parts/index.ts';
 export { createSimpleStructureIndex } from './index-structure/index.ts';
-export { alignmentService, copyEbom, editEbom, freezeEbom, openChildren, type OpenChild } from './bom/service.ts';
+export { alignmentService, compareEbom, copyEbom, editEbom, freezeEbom, openChildren, type OpenChild } from './bom/service.ts';

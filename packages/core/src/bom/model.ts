@@ -7,6 +7,8 @@ export interface Place {
   readonly path: string; readonly name: string; readonly designId: number;
   /** Bauteile, zu denen das Modell gehört, das führende zuerst. Leer = noch kein Bauteil. */
   readonly parts: readonly number[];
+  /** Modellstand, den eine Freigabe an dieser Stelle festgehalten hat */
+  readonly fixed?: number | null;
 }
 export interface Design { id: number; name: string; kind: 'part' | 'assembly'; areaId: number; latest: number; parts: number[] }
 export interface Model { /** Modellstand, zu dem die Baugruppenrevision gehört */ id: number; places: Place[]; ignored: { path: string; name: string; designId: number }[] }
@@ -59,7 +61,7 @@ export class ModelReader {
         for (const p of this.positions.get(state) ?? []) {
           const path = prefix + p.uid;
           if (p.reference) model.ignored.push({ path, name: p.name, designId: p.design });
-          else if (!this.isGroup(p)) model.places.push({ path, name: p.name, designId: p.design, parts: this.designs.get(p.design)!.parts });
+          else if (!this.isGroup(p)) model.places.push({ path, name: p.name, designId: p.design, parts: this.designs.get(p.design)!.parts, fixed: p.fixed });
           else if (!above.includes(p.design) && above.length < DEPTH_LIMIT) walk(this.stateOf(p, locked), `${path}/`, [...above, p.design]);
         }
       };
