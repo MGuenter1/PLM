@@ -15,7 +15,7 @@ beforeAll(async () => {
     w.assembly('wagen', { lines: [{ part: 'achse', quantity: 2 }, { part: 'rohr', quantity: 1.5 }, { part: 'geheim' }] });
     w.assembly('leer'); w.assembly('fertig', { state: 'released', lines: [{ part: 'schraube' }] }); w.assembly('pruefung', { state: 'in_review', lines: [{ part: 'schraube' }] });
   });
-  await s.app.context(me.userId).parts.rebuild(); await s.app.context(me.userId).structure.rebuild();
+  await s.app.rebuildIndexes();
 });
 afterAll(() => s?.stop());
 
@@ -153,14 +153,14 @@ describe('Regeln', () => {
   });
   it('verhindert auch einen Kreis, den zwei Personen im selben Augenblick bauen', async () => {
     const c = await workbench(s.db, w => { for (const k of ['p', 'q', 'r', 't']) w.assembly(k); }, 'C'), id = (k: string) => c.revision[k]!;
-    await s.app.context(me.userId).parts.rebuild();
+    await s.app.rebuildIndexes();
     const add = (to: string, part: string) => s.app.call('ebomEdit', { id: id(to), body: { version: 1, ops: [{ op: 'add', partId: c.part[part]!, quantity: 1 }] } }, me);
     const both = async (...runs: Promise<unknown>[]) => (await Promise.allSettled(runs)).map(r => r.status === 'fulfilled' ? 'ok' : toProblem(r.reason, 'x').code).sort();
     expect(await both(add('p', 'q'), add('q', 'p'))).toEqual(['cycle', 'ok']);
     // Über vier Baugruppen: r und t enthalten schon etwas, die beiden neuen Verbindungen schließen erst zusammen den Kreis
     const d = await workbench(s.db, w => { w.assembly('b'); w.assembly('d'); w.assembly('a', { lines: [] }); w.assembly('c'); }, 'D');
     const link = (to: string, part: string, version = 1) => s.app.call('ebomEdit', { id: d.revision[to]!, body: { version, ops: [{ op: 'add', partId: d.part[part]!, quantity: 1 }] } }, me);
-    await s.app.context(me.userId).parts.rebuild();
+    await s.app.rebuildIndexes();
     await link('b', 'c'); await link('d', 'a');
     expect(await both(link('a', 'b'), link('c', 'd'))).toEqual(['cycle', 'ok']);
   });
@@ -193,7 +193,7 @@ describe('Für die Freigabe', () => {
     const path = [crypto.randomUUID()], copy = await workbench(s.db, w => { w.assembly('rad2'); w.assembly('achse2'); }, 'K');
     await edit('achse', [{ op: 'update', lineUid: await uidOf('achse', 'mutter'), positionPaths: [path] }]);
     await s.db.tx(db => copyEbom(db, [{ from: b.revision['rad']!, to: copy.revision['rad2']! }, { from: b.revision['achse']!, to: copy.revision['achse2']! }], { userId: me.userId, alignment: true }));
-    await s.app.context(me.userId).parts.rebuild();
+    await s.app.rebuildIndexes();
     const [old, now] = [await lines('achse'), await s.app.call('ebomLines', { id: copy.revision['achse2']!, body: {} }, me)];
     expect(now.lines.map(({ id: _, version: __, ...l }) => l)).toEqual(old.lines.map(({ id: _, version: __, ...l }) => l));
     expect(now.lines[1]).toMatchObject({ positions: 1, version: 1 });

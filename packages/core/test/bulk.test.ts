@@ -105,7 +105,7 @@ it('ändert 10.000 Teile mit vollständigem Protokoll', async () => {
   await generateParts(s.db, { parts: 12_000 });
   await s.db.query('analyze');
   // Index ohne Neustart nachladen
-  await s.app.context(s.user['dev:alle']).parts.rebuild(); await s.app.context(s.user['dev:alle']).structure.rebuild();
+  await s.app.rebuildIndexes();
   const ids = (await s.db.query<{ id: number }>("select p.latest_revision_id as id from part p where p.number >= '200000' and length(p.number) = 6 order by p.id limit 10000")).map(r => r.id), timed = async <T>(run: () => Promise<T>) => { const t = performance.now(), out = await run(); return [out, Math.round(performance.now() - t)] as const; };
   const [shown, previewMs] = await timed(() => preview(ids, { set: { lieferzeit: 17 }, usage: 'phase_out' }));
   expect(shown).toMatchObject({ total: 10_000, direct: 10_000, skipped: 0 });

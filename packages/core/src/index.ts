@@ -25,6 +25,6 @@ export { moveRevisions, type Move } from './parts/transition.ts';
 export { findMissing } from './parts/checks.ts';
 export { findDuplicates as findDuplicateValues, rebuildUnique } from './parts/unique.ts';
 export { parseRule, validOn } from './rules.ts';
-export { createSimplePartIndex, fold } from './index-parts/index.ts';
-export { createSimpleStructureIndex } from './index-structure/index.ts';
+export { fold } from './index-store/fold.ts';
+export { createIndexes, type IndexCheck, type Indexes } from './index-store/indexes.ts';
 export { alignmentService, compareEbom, copyEbom, editEbom, freezeEbom, openChildren, type OpenChild } from './bom/service.ts';

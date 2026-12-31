@@ -40,7 +40,7 @@ beforeAll(async () => {
       }
     }
   }, 'R');
-  const c = s.app.context(me.userId); await c.parts.rebuild(); await c.structure.rebuild();
+  await s.app.rebuildIndexes();
 }, 60_000);
 afterAll(() => s?.stop());
 

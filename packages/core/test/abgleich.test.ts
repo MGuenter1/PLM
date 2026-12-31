@@ -8,7 +8,7 @@ import { workbench, type Bench } from '@plm/testdata/workbench';
 let s: TestSystem, me: { userId: number };
 beforeAll(async () => { s = await startSystem({ parallelJobs: 0 }); me = { userId: s.user['dev:stueckliste'] }; });
 afterAll(() => s?.stop());
-const reload = async () => { const c = s.app.context(me.userId); await c.parts.rebuild(); await c.structure.rebuild(); };
+const reload = () => s.app.rebuildIndexes();
 const problem = async (run: Promise<unknown>) => { try { await run; } catch (e) { return toProblem(e, 'x'); } throw new Error('Ein Fehler war erwartet'); };
 const get = (id: number, user = me) => s.app.call('alignmentGet', { id, body: {} }, user);
 const tree = (id: number, user = me) => s.app.call('alignmentTree', { id, body: {} }, user);

@@ -20,10 +20,16 @@ export interface RecordEntry { actorId: number; objectType: string; objectId: st
 /** Schreibt eine Änderung mit Protokoll in derselben Transaktion. Kein Paket schreibt an "event" vorbei. */
 export type Record_ = (db: Db, e: RecordEntry) => Promise<void>;
 
-/** Spaltenindex (AP5). Antwortet nur aus dem Speicher und nur mit Teilen, die der Benutzer sehen darf. */
-export interface PartIndex { version: number; ready: Promise<void>; query(q: PartsQuery, actor: Actor): PartsResult; rows(revisionIds: number[], columns: string[], actor: Actor): PartRow[]; match(q: Pick<PartsQuery, 'text' | 'filters' | 'within' | 'rule'>, actor: Actor): Uint32Array; values(revisionIds: number[], key: string, actor: Actor): (AttrValue | null)[]; refresh(partIds: number[]): Promise<void>; rebuild(): Promise<void> }
-/** Strukturindex (AP5). Liest nur, geschrieben wird immer in die Datenbank. */
-export interface StructureIndex { version: number; ready: Promise<void>; explode(rootRevisionId: number, rule: string, actor: Actor, depth?: number): EbomTree; parents(partId: number, all: boolean): { parentRevisionId: number; quantity: number | null; level: number; top: boolean }[]; contains(ancestorPartId: number, partId: number): boolean; refresh(partIds: number[]): Promise<void>; rebuild(): Promise<void> }
+/** Zustand eines Index. `checkedAt` und `checkOk` stammen vom nächtlichen Vergleich mit der Datenbank. */
+export interface IndexStatus { name: string; version: number; rows: number; checkedAt?: string; checkOk?: boolean }
+/** Spaltenindex (AP5). Antwortet nur aus dem Speicher und nur mit Teilen, die der Benutzer sehen darf. Kennt den letzten abgeschlossenen Stand, nie die laufende Transaktion. */
+export interface PartIndex { readonly version: number; /** Wartet, falls ein Attribut gerade erst veröffentlicht wurde und der Neuaufbau noch läuft. Sonst sofort fertig. */ prepare(keys: readonly string[]): Promise<void>; query(q: PartsQuery, actor: Actor): PartsResult; rows(revisionIds: number[], columns: string[], actor: Actor): PartRow[]; match(q: Pick<PartsQuery, 'text' | 'filters' | 'within' | 'rule'>, actor: Actor): Uint32Array; values(revisionIds: number[], key: string, actor: Actor): (AttrValue | null)[]; suggest(text: string, limit: number, actor: Actor): PartRow[]; status(): IndexStatus }
+/**
+ * Strukturindex (AP5). Liest nur, geschrieben wird immer in die Datenbank.
+ * Eine Regel `baseline:N` braucht vorher `prepare`. Für jede Regel aus der Eingabe einer Route erledigt das der Verteiler.
+ * `parents` nennt Mengen in der Grundeinheit des Teils, summiert über alle Wege. Ohne `all` nur die Baugruppen direkt darüber.
+ */
+export interface StructureIndex { readonly version: number; prepare(rule: string): Promise<void>; explode(rootRevisionId: number, rule: string, actor: Actor, depth?: number): EbomTree; parents(partId: number, all: boolean, rule?: string): { parentRevisionId: number; quantity: number | null; level: number; top: boolean }[]; contains(ancestorPartId: number, partId: number): boolean; status(): IndexStatus }
 /** Wird von der Freigabe aufgerufen (AP4) und vom Abgleich bereitgestellt (AP6). */
 export interface AlignmentService { status(db: Db, revisionId: number): Promise<Pick<Alignment, 'clean' | 'counts'>> }
 
