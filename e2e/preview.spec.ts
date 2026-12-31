@@ -36,6 +36,7 @@ test('Datenblatt zeigt Revisionen, Änderungen und fehlende Angaben', async ({ p
   await expect(page.getByRole('heading', { name: 'Zahnrad z54' })).toBeVisible();
   await expect(page.getByText('2 Angaben fehlen für die Freigabe')).toBeVisible();
   await expect(page.getByText('B: 28 mm')).toBeVisible();
+  await expect(page.getByText('· Kim Lang')).toBeVisible();   // wer die Revision angelegt hat
   await shot(page, 'datenblatt');
   await page.getByRole('link', { name: /Rev\. B Freigegeben/ }).click();
   await expect(page.getByText('Freigegeben am')).toBeVisible();
