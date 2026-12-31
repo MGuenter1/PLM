@@ -4,10 +4,9 @@ import type { WhereUsedRow } from '@plm/contracts';
 import { canSee } from '../access/actor.ts';
 import { ProblemError } from '../problem.ts';
 import type { Ctx, Handlers } from '../runtime.ts';
+import { applyAlignment, readAlignment, readAlignmentTree, setException } from './alignment.ts';
 import { editSheets } from './edit.ts';
 import { loadParts, loadSheets, rowsOf, toLines, type Sheet } from './sheet.ts';
-
-export { copyEbom, editEbom, freezeEbom, openChildren, type OpenChild } from './service.ts';
 
 const WHERE_USED_LIMIT = 2000;
 
@@ -46,4 +45,13 @@ export const handlers: Handlers = {
         .sort((a, b) => a.level - b.level || Number(a.substitute ?? false) - Number(b.substitute ?? false) || a.parent.number.localeCompare(b.parent.number)),
     };
   },
+  async alignmentGet(ctx, { id }) { return readAlignment(ctx, await visibleSheet(ctx, id)); },
+  async alignmentTree(ctx, { id }) { return readAlignmentTree(ctx, await visibleSheet(ctx, id)); },
+  // Die Version prüft hier niemand: die Kennung jeder Zeile gilt ohnehin nur für genau den Stand, den die Person gesehen hat
+  async alignmentApply(ctx, { id, body: { rowIds, dryRun } }) {
+    const { edits: [own], sheets } = await applyAlignment(ctx, [{ revisionId: id, rowIds }], { dryRun });
+    return { version: own!.version, lines: await toLines(ctx, sheets.get(id)!), undo: own!.undo };
+  },
+  async alignmentTreeApply(ctx, { body: { items, dryRun } }) { return { edits: (await applyAlignment(ctx, items, { dryRun, path: i => `items.${i}.rowIds` })).edits }; },
+  async alignmentException(ctx, { id, body: { rowId, reason } }) { return setException(ctx, id, rowId, reason); },
 };
