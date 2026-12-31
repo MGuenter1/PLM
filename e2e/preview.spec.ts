@@ -1,4 +1,5 @@
 // Prüft die gebaute Vorschau im echten Browser. Vorher: npm run build:preview
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 const errors: string[] = [];
@@ -11,8 +12,10 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => expect(errors).toEqual([]));
 
 const open = async (page: Page, address = '') => { await page.goto(`./${address}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 30_000 }); };
-const find = async (page: Page, text: string, number = text) => { await page.locator('#search').fill(text); await page.getByRole('gridcell', { name: number, exact: true }).click(); };
-const shot = async (page: Page, name: string) => { for (const colorScheme of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme }); await page.screenshot({ path: `test-results/bilder/${name}-${colorScheme === 'light' ? 'hell' : 'dunkel'}.png` }); } };
+const find = async (page: Page, text: string, number = text) => { await page.locator('#search').fill(text); await page.getByRole('option', { name: number }).first().click(); };
+const audit = async (page: Page) => (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()).violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 5).join(' | ')}`);
+/** Bild in hell und dunkel, dazu die Prüfung auf Barrierefreiheit */
+const shot = async (page: Page, name: string) => { for (const colorScheme of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme }); await page.screenshot({ path: `test-results/bilder/${name}-${colorScheme === 'light' ? 'hell' : 'dunkel'}.png` }); expect(await audit(page), `${name} ${colorScheme}`).toEqual([]); } };
 
 test('Übersicht und Liste zeigen Daten aus der Datenbank im Browser', async ({ page }) => {
   await open(page);
@@ -67,7 +70,7 @@ test('Hochladen, Person wechseln, Sprache, Neuladen und Zurücksetzen', async ({
   await page.getByRole('button', { name: /Mika Sommer/ }).click();
   await expect(page.getByRole('link', { name: /2\.037 Bauteile/ })).toBeVisible();   // das Kundenprojekt bleibt verborgen
   await page.getByRole('button', { name: /Person und Sprache/ }).click();
-  await page.getByRole('button', { name: 'English' }).click();
+  await page.getByRole('radio', { name: 'English' }).click();
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
   await page.waitForTimeout(500);   // PGlite schreibt kurz verzögert in den Browserspeicher
   await page.reload();
@@ -84,4 +87,59 @@ test('Ein zweites Fenster arbeitet getrennt und beschädigt nichts', async ({ co
   await open(second);
   await expect(second.getByRole('main').getByText('dieser Browser speichert hier nichts')).toBeVisible();
   await expect(second.getByRole('link', { name: /2\.038 Bauteile/ })).toBeVisible();
+});
+
+test('Strg+K findet Teile, Baugruppen und Befehle, nur mit der Tastatur', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.locator('#search')).toBeFocused();
+  await expect(page.getByRole('option', { name: 'Verwaltung' })).toBeVisible();
+  await page.keyboard.type('100411');
+  await page.keyboard.press('Enter');   // schneller als die Treffer
+  await expect(page.getByRole('heading', { name: 'Zahnrad z54' })).toBeVisible();
+  await expect(page).toHaveTitle('100411 Zahnrad z54 · PLM');
+  await expect(page.getByRole('main')).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('stirnrad');
+  await expect(page.getByRole('group', { name: 'Struktur öffnen' }).getByRole('option').first()).toBeVisible();
+  await shot(page, 'suche');
+  await page.getByRole('group', { name: 'Struktur öffnen' }).getByRole('option', { name: /100100/ }).click();
+  await expect(page.getByRole('treegrid', { name: 'Struktur' })).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('zahnrad');
+  await page.getByRole('option', { name: /Alle Treffer/ }).click();
+  await expect(page.getByRole('heading', { name: /^\d{2,3} Bauteile/ })).toBeVisible();
+  await page.getByRole('button', { name: 'zahnrad entfernen' }).click();
+  await expect(page.getByRole('heading', { name: /2\.038 Bauteile/ })).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('farben dunkel');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('Glocke zeigt Neues, Farben bleiben nach dem Neuladen, falsche Adressen helfen weiter', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Benachrichtigungen, eine neue' }).press('Enter');
+  const panel = page.getByRole('dialog', { name: 'Benachrichtigungen' });
+  await expect(panel.getByRole('link')).toHaveCount(2);
+  await shot(page, 'glocke');
+  await panel.getByRole('link', { name: /Robin Maurer fragt/ }).click();
+  await expect(page.getByRole('heading', { name: 'Zahnrad z54' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Benachrichtigungen', exact: true })).toBeVisible();   // alles gelesen
+  await page.getByRole('button', { name: /Person und Sprache/ }).click();
+  await shot(page, 'person');
+  await page.getByRole('radio', { name: 'Dunkel' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.waitForTimeout(500);   // PGlite schreibt kurz verzögert in den Browserspeicher
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Zahnrad z54' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: /Person und Sprache/ }).click();
+  await page.getByRole('radio', { name: 'Wie im System' }).click();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { location.hash = '#gibtesnicht'; });
+  await expect(page.getByText('Diese Seite gibt es nicht')).toBeVisible();
+  await shot(page, 'unbekannt');
+  await page.getByRole('link', { name: 'Zur Übersicht' }).click();
+  await expect(page.getByRole('heading', { name: 'Übersicht' })).toBeVisible();
 });

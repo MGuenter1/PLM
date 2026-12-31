@@ -1,6 +1,9 @@
 export const de = {
   'nav.start': 'Start', 'nav.parts': 'Bauteile', 'nav.structure': 'Struktur', 'nav.changes': 'Änderungen', 'nav.admin': 'Verwaltung', 'nav.skip': 'Zum Inhalt springen',
-  'search.placeholder': 'Nummer, Benennung oder Wert', 'search.label': 'Bauteile suchen',
+  'search.placeholder': 'Teil, Baugruppe oder Befehl', 'search.label': 'Suchen',
+  'nav.label': 'Bereiche', 'search.parts': 'Bauteile', 'search.structure': 'Struktur öffnen', 'search.commands': 'Befehle', 'search.all': 'Alle Treffer zu „{text}“ in der Liste zeigen', 'search.results': 'Treffer', 'search.none': 'Kein Bauteil zu „{text}“', 'search.keys': 'Pfeiltasten wählen, Eingabe öffnet, Esc schließt', 'search.key': 'Strg K', 'command.go': 'gehe zu',
+  'bell.title': 'Benachrichtigungen', 'bell.unread': 'Benachrichtigungen, {n} neue', 'bell.unreadOne': 'Benachrichtigungen, eine neue', 'bell.new': 'neu', 'bell.none': 'Nichts Neues.', 'bell.failed': 'Die Benachrichtigungen sind gerade nicht erreichbar.',
+  'user.theme': 'Farben', 'theme.auto': 'Wie im System', 'theme.light': 'Hell', 'theme.dark': 'Dunkel', 'unknown.title': 'Diese Seite gibt es nicht', 'unknown.hint': 'Vielleicht ist der Link alt oder unvollständig. Über die Suche oben findest du jedes Bauteil.', 'unknown.start': 'Zur Übersicht', 'error.page': 'Diese Ansicht ließ sich nicht zeigen. Deine Daten sind davon nicht betroffen.',
   'loading': 'Wird geladen', 'retry': 'Erneut versuchen', 'none': 'keine Angabe', 'yes': 'Ja', 'no': 'Nein', 'close': 'Schließen',
   'error.title': 'Das hat nicht geklappt', 'error.forbidden': 'Dafür fehlt dir das Recht', 'soon.title': 'Dieser Bereich entsteht gerade', 'soon.changes': 'Änderungen, Freigaben und Kommentare folgen in einem der nächsten Schritte.',
   'role.admin': 'Administration', 'role.approver': 'Freigabe', 'role.bom': 'Stückliste', 'role.designer': 'Konstruktion', 'role.reader': 'Leser',

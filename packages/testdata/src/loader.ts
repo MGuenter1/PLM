@@ -2,9 +2,9 @@ import type { Db } from '@plm/core/runtime';
 
 export type Row = Record<string, unknown>;
 /** Reihenfolge beachtet die Verweise zwischen den Tabellen */
-const TABLES = ['app_user', 'area', 'role_assignment', 'part', 'change_order', 'part_revision', 'change_item', 'ebom_line', 'ebom_substitute', 'baseline', 'baseline_item', 'blob', 'file', 'geometry', 'design', 'design_revision', 'design_position', 'part_design', 'revision_design', 'alignment', 'alignment_exception', 'comment', 'event'] as const;
+const TABLES = ['app_user', 'area', 'role_assignment', 'part', 'change_order', 'part_revision', 'change_item', 'ebom_line', 'ebom_substitute', 'baseline', 'baseline_item', 'blob', 'file', 'geometry', 'design', 'design_revision', 'design_position', 'part_design', 'revision_design', 'alignment', 'alignment_exception', 'comment', 'notification', 'event'] as const;
 export type Table = (typeof TABLES)[number];
-const WITH_ID = new Set<Table>(['app_user', 'area', 'role_assignment', 'part', 'change_order', 'part_revision', 'ebom_line', 'baseline', 'file', 'geometry', 'design', 'design_revision', 'design_position', 'alignment_exception', 'comment']);
+const WITH_ID = new Set<Table>(['app_user', 'area', 'role_assignment', 'part', 'change_order', 'part_revision', 'ebom_line', 'baseline', 'file', 'geometry', 'design', 'design_revision', 'design_position', 'alignment_exception', 'comment', 'notification']);
 
 /**
  * Schreibt fertige Zeilen schnell und mit festen Nummern. Nur für Beispiel- und Testdaten:

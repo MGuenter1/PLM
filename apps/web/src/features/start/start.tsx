@@ -2,7 +2,7 @@ import { useState, type DragEvent } from 'react';
 import type { Output, PartsQuery } from '@plm/contracts';
 import { Badge, Icon, Meter, Notice, State } from '@plm/ui';
 import { showCount, showSize } from '../../format.ts';
-import { Link, problemOf, useCall, useSession } from '../../session.tsx';
+import { Link, problemOf, useCall, useSession, useTitle } from '../../session.tsx';
 import type { TextKey } from '../../texts/de.ts';
 import { filterText } from '../parts/list.tsx';
 import { Waiting } from '../problem.tsx';
@@ -37,6 +37,7 @@ function UploadBox() {
 
 export function StartPage() {
   const { config, label, locale, preview, t } = useSession(), all = useCall('part', 'partsQuery', { body: { filters: [], sort: [], columns: [], facets: ['$state'], offset: 0, limit: 0 } }), facet = all.data?.facets['$state'], counts = new Map(facet?.kind === 'values' ? facet.items.map(i => [i.value, i.count]) : []);
+  useTitle(t('start.title'));
   return (
     <div className="start">
       <div className="top"><h1>{t('start.title')}</h1>{preview && <p className="dim">{t(preview.kept ? 'preview.kept' : 'preview.lost')}</p>}</div>

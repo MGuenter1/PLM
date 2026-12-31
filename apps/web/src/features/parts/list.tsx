@@ -5,7 +5,7 @@ import { entriesOf } from '@plm/core/attributes';
 import { displayValue } from '@plm/core/naming';
 import { Badge, Button, Chip, ColumnPicker, Empty, HistogramRange, Split, State, Table, type Column, type Sort } from '@plm/ui';
 import { showCount, showValue } from '../../format.ts';
-import { Link, useCall, usePlace, useSession, type Session } from '../../session.tsx';
+import { Link, useCall, usePlace, useSession, useTitle, type Session } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
 
 type Filter = PartsQuery['filters'][number];
@@ -71,6 +71,7 @@ export function PartList() {
   const onRange = useCallback((from: number, to: number) => { const next: number[] = []; for (let p = Math.max(1, Math.floor(from / PAGE)); p * PAGE < to; p++) next.push(p); setPages(old => old.join() === next.join() ? old : next); }, []);
   const more = useQueries({ queries: pages.map(p => { const body: PartsQuery = { ...ask, facets: [], offset: p * PAGE }; return { queryKey: ['part', 'partsQuery', { body }], queryFn: ({ signal }: { signal: AbortSignal }) => client.call('partsQuery', { body }, { signal }) }; }) });
   const rowAt = (i: number): PartRow | undefined => i < PAGE ? first.data?.rows[i] : more[pages.indexOf(Math.floor(i / PAGE))]?.data?.rows[i % PAGE];
+  useTitle(t('nav.parts'));
   const go = (next: Record<string, string>) => router.go({ path: ['bauteile'], query: { ...query, ...next } }), change = (key: string, next: Filter | null) => go({ filter: filterText([...filters.filter(f => f.key !== key), ...(next ? [next] : [])]) });
   const columns = useMemo((): Column<PartRow>[] => [
     { key: '$number', title: t('parts.number'), width: 74, render: r => <Link className="num" tabIndex={-1} to={['bauteile', String(r.id)]}>{r.number}</Link> }, { key: '$name', title: t('parts.name'), width: 180, grow: 1, render: r => <span className="cut strong">{r.name}</span> },

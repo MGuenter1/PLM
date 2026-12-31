@@ -2,7 +2,7 @@ import type { AttrValue, Output } from '@plm/contracts';
 import { entriesOf, isVisible } from '@plm/core/attributes';
 import { Button, Icon, Notice } from '@plm/ui';
 import { showDay, showSize, showValue } from '../../format.ts';
-import { Link, useCall, useSession } from '../../session.tsx';
+import { Link, useCall, useSession, useTitle } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
 
 type Detail = Output<'partGet'>;
@@ -28,6 +28,7 @@ export function PartSheet({ id, revision }: { id: number; revision: number | und
   const r = detail.data?.revision, index = detail.data?.part.revisions.findIndex(x => x.id === r?.id) ?? -1, previous = index > 0 ? detail.data!.part.revisions[index - 1] : undefined;
   const before = useCall('part', 'partGet', { id, ...(previous && { revision: previous.id }), body: {} }, { enabled: previous !== undefined });
   const people = useCall('config', 'people', { body: {} }), by = (person: number | undefined) => { const name = people.data?.find(p => p.id === person)?.name; return name && <span className="dim"> · {name}</span>; };
+  useTitle(r && `${detail.data!.part.number} ${r.names[locale] ?? r.name}`);
   if (!detail.data || !r) return <Waiting error={detail.error} retry={detail.refetch} />;
   const { part } = detail.data, states = new Map(config.states.map(s => [s.key, label(s.label)])), cls = look.classes.get(part.classKey), missing = r.missing.length, picture = r.thumbnail && client.fileUrl(r.thumbnail);
   return (
