@@ -17,3 +17,7 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Ändert sich die Benennungsregel einer Klasse, behalten vorhandene Teile ihren Namen. Neu bilden lässt er sich je Revision mit leerer Benennung, für viele Teile auf einmal fehlt das noch in der Massenänderung. Die Verwaltung sollte darauf hinweisen. | AP3 | AP4, AP11 |
 | Die Glocke zeigt `payload.text` (`de`, `en`) und führt mit `partId` zum Teil. Der Vertrag beschreibt den Inhalt einer Benachrichtigung noch nicht, und außer den Beispieldaten legt noch nichts welche an. | AP2 | AP12 |
 | Bereich „Änderungen“ zeigt nur einen Hinweis. | AP2 | AP12 |
+| Eine Freigabe zählt die laufende Anmeldung als Unterschrift. `access/signature.ts` ist die Stelle für den frischen Nachweis. | AP4 | AP14 |
+| 10.000 neue Revisionen mit zusammen 190.000 Positionen brauchen rund 9 s in einem Aufruf. Große Mengen gehören in einen Auftrag mit Fortschritt. | AP4 | AP12 |
+| Verweist ein Attribut auf ein Teil, das später zusammengeführt wird, zeigt es weiter auf die alte Nummer. Die Oberfläche sollte über `mergedInto` zum verbliebenen Teil führen. | AP4 | AP9 |
+| Beim Ersetzen bleiben Baugruppen in Bereichen, die man nicht sehen darf, unverändert und werden nicht genannt. | AP4 | AP9 |

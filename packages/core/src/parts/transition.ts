@@ -73,7 +73,7 @@ export async function moveRevisions(ctx: Ctx, revisionIds: readonly number[], to
 
   const ids = items.map(i => i.revision.id), partIds = items.map(i => i.part.id);
   const old = to === 'released' ? items.flatMap(({ part, revision }) => part.released !== null && part.released !== revision.id ? [{ id: part.released, partId: part.id }] : []) : [];
-  if (to === 'released') await freezeEbom(db, ids);
+  if (to === 'released') await freezeEbom(db, ids, actor.id);
   await followPartState(ctx, [...ids.map(revisionId => ({ revisionId, state: to })), ...old.map(o => ({ revisionId: o.id, state: 'superseded' as const }))]);
   if (old.length) await db.query("update part_revision set state = 'superseded', superseded_at = now(), version = version + 1, updated_at = now() where id = any($1::bigint[])", [old.map(o => o.id)]);
   await db.query(
