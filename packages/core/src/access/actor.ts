@@ -17,7 +17,7 @@ export interface Access {
 export async function loadAccess(db: Db): Promise<Access> {
   const users = new Map((await db.query<UserRow>('select id, display_name, locale, settings, active from app_user')).map(u => [u.id, u]));
   const roles = (await db.query<{ key: string; label: { de: string }; permissions: Permission[] }>('select key, label, permissions from role order by key'));
-  const areas = (await db.query<{ id: number; key: string; name: { de: string }; parent_id: number | null; restricted: boolean; active: boolean }>('select id, key, name, parent_id, restricted, active from area order by id'));
+  const areas = (await db.query<{ id: number; key: string; name: { de: string }; parent_id: number | null; restricted: boolean; active: boolean; single_person: boolean }>('select id, key, name, parent_id, restricted, active, single_person from area order by id'));
   const grants = new Map<number, Grant[]>();
   for (const g of await db.query<Grant & { user_id: number }>('select user_id, role_key, area_id from role_assignment')) grants.set(g.user_id, [...grants.get(g.user_id) ?? [], g]);
   const permissionsOf = new Map(roles.map(r => [r.key, r.permissions]));
@@ -51,7 +51,7 @@ export async function loadAccess(db: Db): Promise<Access> {
   const cache = new Map<number, { actor: Actor; me: MeData }>();
   return {
     roles,
-    areas: areas.map(a => ({ id: a.id, key: a.key, name: a.name, restricted: a.restricted, active: a.active, ...(a.parent_id !== null && { parentId: a.parent_id }) })),
+    areas: areas.map(a => ({ id: a.id, key: a.key, name: a.name, restricted: a.restricted, active: a.active, ...(a.single_person && { singlePerson: true }), ...(a.parent_id !== null && { parentId: a.parent_id }) })),
     actor: userId => cache.get(userId) ?? cache.set(userId, build(userId)).get(userId)!,
   };
 }

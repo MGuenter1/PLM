@@ -29,7 +29,7 @@ export async function createDesign(ctx: Ctx, { body }: Input<'designCreate'>): P
     if (!part || (actor.visibleAreas !== 'all' && !actor.visibleAreas.has(part.area))) throw new ProblemError('not_found');
     if (part.model) throw new ProblemError('duplicate', { text: { de: `Das Bauteil ${part.number} hat schon das 3D-Modell ${part.model}.`, en: `Part ${part.number} already has the 3D model ${part.model}.` } });
   }
-  const [number] = await designNumbersFor(db, [part?.number ?? null]);
+  const [number] = await designNumbersFor(db, [part?.number ?? null], ctx.now);
   const [d] = await db.query<{ id: number }>('insert into design (number, name, kind, area_id, created_by) values ($1, $2, $3, $4, $5) returning id', [number, name, body.kind, body.areaId, actor.id]);
   const [r] = await db.query<{ id: number }>("insert into design_revision (design_id, code, iteration, state, created_by) values ($1, $2, 1, 'in_work', $3) returning id", [d!.id, part?.open ? part.code : 'A', actor.id]);
   await db.query('update design set latest_revision_id = $2 where id = $1', [d!.id, r!.id]);
