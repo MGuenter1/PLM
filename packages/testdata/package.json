@@ -10,7 +10,8 @@
     "./assets.json": "./assets/index.json",
     "./disk-assets": "./src/disk-assets.ts",
     "./testing": "./src/testing.ts",
-    "./generator": "./src/generator.ts"
+    "./generator": "./src/generator.ts",
+    "./workbench": "./src/workbench.ts"
   },
   "dependencies": {
     "@plm/contracts": "0.1.0",

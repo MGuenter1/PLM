@@ -7,7 +7,7 @@ import { revisionCode } from '../numbers.ts';
 import { ProblemError } from '../problem.ts';
 import { recordAll } from '../record.ts';
 import type { Ctx, Db } from '../runtime.ts';
-import { copyAlignment, copyAttachments, copyLines } from './copies.ts';
+import { copyAttachments, copyLines } from './copies.ts';
 import { readPartDetail } from './read.ts';
 import { lockParts, notMerged, readRevisions, type RevisionData } from './store.ts';
 import { syncUnique } from './unique.ts';
@@ -62,8 +62,7 @@ export async function createRevisions(ctx: Ctx, items: readonly NewRevision[]): 
     made.push(...rows.slice(i, i + 5000).map(r => ({ partId: r.part_id, fromRevisionId: r.from.id, toRevisionId: ids.get(r.part_id)!, code: r.code })));
   }
   const pairs = made.map(m => ({ from: m.fromRevisionId, to: m.toRevisionId }));
-  await copyLines(ctx, pairs);
-  await copyAlignment(ctx, pairs);
+  await copyLines(ctx, pairs, true);
   await copyAttachments(ctx, pairs);
   await openModelStates(ctx, made);
   await db.query(

@@ -11,7 +11,7 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => expect(errors).toEqual([]));
 
 const open = async (page: Page, address = '') => { await page.goto(`./${address}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 30_000 }); };
-const find = async (page: Page, text: string, number = text) => { await page.locator('#search').fill(text); await page.getByRole('cell', { name: number, exact: true }).click(); };
+const find = async (page: Page, text: string, number = text) => { await page.locator('#search').fill(text); await page.getByRole('gridcell', { name: number, exact: true }).click(); };
 const shot = async (page: Page, name: string) => { for (const colorScheme of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme }); await page.screenshot({ path: `test-results/bilder/${name}-${colorScheme === 'light' ? 'hell' : 'dunkel'}.png` }); } };
 
 test('Übersicht und Liste zeigen Daten aus der Datenbank im Browser', async ({ page }) => {
@@ -22,8 +22,8 @@ test('Übersicht und Liste zeigen Daten aus der Datenbank im Browser', async ({ 
   await expect(page.getByRole('heading', { name: /2\.038 Bauteile/ })).toBeVisible();
   await shot(page, 'liste');
   // Weit nach unten blättern: Zeilen werden nachgeladen
-  await page.getByRole('table').evaluate(el => { el.scrollTop = el.scrollHeight; });
-  await expect(page.getByRole('cell', { name: '201999', exact: true })).toBeVisible();
+  await page.getByRole('grid').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(page.getByRole('gridcell', { name: '201999', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '12 weitere' }).first().click();
   await page.getByRole('checkbox', { name: /Zahnrad/ }).check();
   await expect(page.getByRole('heading', { name: /^40 Bauteile/ })).toBeVisible();
@@ -50,7 +50,7 @@ test('Stückliste lässt sich aufklappen, Klassen lassen sich ansehen', async ({
   await open(page);
   await find(page, '100100');
   await page.getByRole('button', { name: 'Stückliste öffnen' }).click();
-  await page.getByRole('button', { name: 'Aufklappen: Zwischenwelle, montiert' }).click();
+  await page.getByRole('row', { name: /Zwischenwelle, montiert/ }).getByRole('button', { name: 'Aufklappen' }).click();
   await expect(page.getByText('Rillenkugellager 6306-2RS')).toBeVisible();
   await shot(page, 'struktur');
   await page.getByRole('link', { name: 'Verwaltung' }).click();

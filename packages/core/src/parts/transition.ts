@@ -2,10 +2,11 @@
 import type { Input, Output } from '@plm/contracts';
 import { canSee } from '../access/actor.ts';
 import { sign, type Signature } from '../access/signature.ts';
+import { freezeEbom } from '../bom/service.ts';
 import { followPartState } from '../design/states.ts';
 import { ProblemError } from '../problem.ts';
 import { recordAll } from '../record.ts';
-import type { Ctx, Db } from '../runtime.ts';
+import type { Ctx } from '../runtime.ts';
 import { findMissing, type Missing } from './checks.ts';
 import { readPartDetail } from './read.ts';
 import { refreshPointers } from './revisions.ts';
@@ -72,7 +73,7 @@ export async function moveRevisions(ctx: Ctx, revisionIds: readonly number[], to
 
   const ids = items.map(i => i.revision.id), partIds = items.map(i => i.part.id);
   const old = to === 'released' ? items.flatMap(({ part, revision }) => part.released !== null && part.released !== revision.id ? [{ id: part.released, partId: part.id }] : []) : [];
-  if (to === 'released') await freezeLines(db, ids);
+  if (to === 'released') await freezeEbom(db, ids);
   await followPartState(ctx, [...ids.map(revisionId => ({ revisionId, state: to })), ...old.map(o => ({ revisionId: o.id, state: 'superseded' as const }))]);
   if (old.length) await db.query("update part_revision set state = 'superseded', superseded_at = now(), version = version + 1, updated_at = now() where id = any($1::bigint[])", [old.map(o => o.id)]);
   await db.query(
@@ -101,11 +102,6 @@ async function contributed(ctx: Ctx, revisions: readonly RevisionData[]): Promis
        and e.object_type not in ('part', 'comment') and e.action not in ('rejected', 'released', 'superseded', 'withdrawn', 'state')))`, [revisions.map(r => r.id), ctx.actor.id]);
   return new Set(rows.map(r => r.id));
 }
-
-/** Hält fest, welche Revision jedes Unterteils zu diesem Stand gehört. Die eben mit freigegebenen gelten dabei schon. */
-const freezeLines = (db: Db, ids: readonly number[]) => db.query(
-  `update ebom_line l set child_revision_id = coalesce(b.id, c.released_revision_id), child_part_id = c.id
-   from part o join part c on c.id = coalesce(o.merged_into, o.id) left join part_revision b on b.part_id = c.id and b.id = any($1::bigint[]) where o.id = l.child_part_id and l.revision_id = any($1::bigint[])`, [ids]);
 
 /** „Zur Prüfung geben“ öffnet eine Entscheidung, Freigeben und Zurückweisen treffen sie. */
 async function decide(ctx: Ctx, items: readonly Item[], to: State, comment: string, signature: Signature | undefined): Promise<void> {
