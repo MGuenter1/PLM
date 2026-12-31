@@ -166,9 +166,16 @@ export const Job = T.Object({ id: Id, kind: T.String(), state: Enum('waiting', '
 export const ImportRow = T.Object({ rowId: T.String(), path: T.Array(T.String()), name: T.String(), count: T.Integer(), method: Enum('source_id', 'name_and_part', 'geometry', 'location', 'none'), confidence: T.Number(), designId: T.Optional(Id), part: T.Optional(PartRow), candidates: T.Array(PartRow), decision: Enum('link', 'create', 'reference', 'ignore', 'open') });
 export const ImportReport = T.Object({ designId: Id, designRevisionId: Id, kept: T.Integer(), added: T.Integer(), removed: T.Integer(), uncertain: T.Integer(), hasStructure: T.Boolean(), rows: T.Array(ImportRow) });
 export const ConfirmImport = T.Object({ decisions: T.Array(T.Object({ rowId: T.String(), decision: Enum('link', 'create', 'reference', 'ignore'), partId: T.Optional(Id), create: T.Optional(CreatePart) })) });
-/** Anzeigepaket = GLB mit KHR_mesh_quantization und EXT_meshopt_compression, Einheit mm. Ein Netz je Form und Stufe, Name "<shape>:<stufe>", Kanten als Linien "<shape>:edges". */
-export const Pack = T.Object({ sha256: Sha256, level: T.Integer({ minimum: 0, maximum: 2, description: '0 = fein, 2 = grob' }), bytes: T.Integer(), shapes: T.Array(T.Integer({ description: 'Index in shapes' })) });
+/**
+ * Anzeigepaket = GLB mit KHR_mesh_quantization und EXT_meshopt_compression, Einheit mm. Je Form ein Knoten mit einem Netz, dessen Lage das Raster in mm zurückrechnet.
+ * Name "<n>:<stufe>", Kanten als Linien "<n>:edges" nur im Paket der Stufe 0. "n" zählt die Formen im Paket ab 0, denn ein Paket kann in vielen Szenen vorkommen.
+ */
+export const Pack = T.Object({ sha256: Sha256, level: T.Integer({ minimum: 0, maximum: 2, description: '0 = fein, 2 = grob' }), bytes: T.Integer(), shapes: T.Array(T.Integer({ description: 'An Stelle n steht der Index in Scene.shapes, -1 = kommt in dieser Szene nicht vor' })) });
 export const Shape = T.Object({ geometryId: Id, bbox: T.Array(T.Number(), { minItems: 6, maxItems: 6 }), triangles: T.Array(T.Integer(), { minItems: 3, maxItems: 3 }), deviation: T.Array(T.Number(), { minItems: 3, maxItems: 3, description: 'größte Abweichung je Stufe in mm' }), exact: T.Boolean() });
+/**
+ * Knoten 0 ist die Baugruppe oder das Teil selbst, Elternknoten stehen immer vor ihren Kindern. Gesperrte Teile kommen als Knoten ohne Name, Bauteil und Form.
+ * `reference` nennt auch alles unter einer Referenzgeometrie. `bbox` umfasst das Modell ohne Referenzgeometrie.
+ */
 export const Scene = T.Object({
   designRevisionId: Id, unit: T.Literal('mm'), bbox: T.Array(T.Number(), { minItems: 6, maxItems: 6 }), shapes: T.Array(Shape), packs: T.Array(Pack),
   nodes: T.Object({ parent: T.Array(T.Integer()), uid: T.Array(Uid), name: T.Array(T.String()), designId: T.Array(Id), partId: T.Array(Null(Id)), revisionId: T.Array(Null(Id)), shape: T.Array(T.Integer({ description: '-1 = Baugruppe' })), transform: T.Array(T.Number(), { description: '12 Zahlen je Knoten, zeilenweise 3×4, relativ zum Elternknoten' }), color: T.Array(Null(T.String())), reference: T.Array(T.Integer({ description: 'Indizes der Referenzgeometrie' })) }),
@@ -200,6 +207,8 @@ export const Comment = T.Object({ id: Id, partId: Id, revisionId: T.Optional(Id)
 export const Notification = T.Object({ id: Id, kind: T.String(), payload: T.Unknown(), createdAt: Instant, readAt: T.Optional(Instant) });
 export const TableImport = T.Object({ fileId: Id, target: Enum('parts', 'ebom'), revisionId: T.Optional(Id), areaId: T.Optional(Id), mapping: T.Optional(T.Record(T.String(), T.String())), dryRun: T.Boolean() });
 export const TableImportReport = T.Object({ columns: T.Array(T.Object({ header: T.String(), proposed: T.Optional(T.String()), samples: T.Array(T.String()) })), rows: T.Integer(), created: T.Integer(), updated: T.Integer(), unchanged: T.Integer(), errors: T.Array(T.Object({ row: T.Integer(), column: T.Optional(T.String()), message: Label })) });
+/** Name zu einer Nummer wie `createdBy`, für alle Angemeldeten */
+export const Person = T.Object({ id: Id, name: T.String(), active: T.Boolean() });
 export const User = T.Object({ id: Id, displayName: T.String(), email: T.Optional(T.String()), active: T.Boolean(), lastLoginAt: T.Optional(Instant), roles: T.Array(T.Object({ roleKey: Key, areaId: Null(Id) })) });
 export const Webhook = T.Object({ id: Id, url: T.String(), events: T.Array(T.String()), active: T.Boolean(), lastStatus: T.Optional(T.Integer()), lastAt: T.Optional(Instant) });
 export const ApiToken = T.Object({ id: Id, name: T.String(), userId: Id, expiresAt: T.Optional(Instant), lastUsedAt: T.Optional(Instant), createdAt: Instant });
@@ -314,6 +323,7 @@ export const routes = {
   webhookSave: route('POST /api/admin/webhooks', 'system.operate', { body: T.Object({ id: T.Optional(Id), url: T.String(), events: T.Array(T.String()), active: T.Boolean() }), res: T.Object({ webhook: Webhook, secret: Secret }) }),
   webhookDelete: route('DELETE /api/admin/webhooks/:id', 'system.operate', { params: IdP }),
   // AP14 Benutzer und Rechte (Anmelden und Abmelden laufen über /auth/*, nicht über diesen Vertrag)
+  people: route('GET /api/people', 'read', { res: T.Array(Person) }),
   userList: route('GET /api/admin/users', 'user.manage', { res: T.Array(User) }),
   userCreate: route('POST /api/admin/users', 'user.manage', { body: T.Object({ displayName: T.String(), email: T.String(), roles: T.Array(T.Object({ roleKey: Key, areaId: Null(Id) })) }), res: User }),
   userSave: route('PUT /api/admin/users/:id', 'user.manage', { params: IdP, body: T.Object({ active: T.Boolean(), roles: T.Array(T.Object({ roleKey: Key, areaId: Null(Id) })) }), res: User }),

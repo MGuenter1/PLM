@@ -58,6 +58,11 @@ describe.each([['über HTTP', http], ['direkt im Browser', local]])('Zugang %s',
     expect((await s.client.call('partGet', { id, rule: 'released', body: {} })).revision.code).toBe('B');
     expect((await s.client.call('partGet', { id, revision: s.system.revision['100411A']!, body: {} })).revision.code).toBe('A');
   });
+  it('people nennt allen die Namen zu den Nummern', async () => {
+    const people = await (await s.as(s.system.user['dev:leser'])).call('people', { body: {} }), { revision } = await s.client.call('partGet', { id: s.system.part['100411']!, body: {} });
+    expect(people.find(p => p.id === revision.createdBy)).toEqual({ id: revision.createdBy, name: 'Kim Lang', active: true });
+    expect(people.map(p => p.name)).toEqual([...people.map(p => p.name)].sort((a, b) => a.localeCompare(b, 'de')));
+  });
   it('partsQuery filtert und zählt', async () => {
     const out = await s.client.call('partsQuery', { body: { text: 'zahnrad', filters: [], sort: [], columns: ['zaehnezahl'], facets: ['$class'], offset: 0, limit: 10 } });
     expect(out.rows.map(r => [r.number, r.attrs['zaehnezahl']])).toEqual([['100411', 54], ['100511', 57]]);

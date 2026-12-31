@@ -27,6 +27,7 @@ export function PartSheet({ id, revision }: { id: number; revision: number | und
   const { client, config, label, locale, look, router, t } = useSession(), detail = useCall('part', 'partGet', { id, ...(revision && { revision }), body: {} });
   const r = detail.data?.revision, index = detail.data?.part.revisions.findIndex(x => x.id === r?.id) ?? -1, previous = index > 0 ? detail.data!.part.revisions[index - 1] : undefined;
   const before = useCall('part', 'partGet', { id, ...(previous && { revision: previous.id }), body: {} }, { enabled: previous !== undefined });
+  const people = useCall('config', 'people', { body: {} }), by = (person: number | undefined) => { const name = people.data?.find(p => p.id === person)?.name; return name && <span className="dim"> · {name}</span>; };
   if (!detail.data || !r) return <Waiting error={detail.error} retry={detail.refetch} />;
   const { part } = detail.data, states = new Map(config.states.map(s => [s.key, label(s.label)])), cls = look.classes.get(part.classKey), missing = r.missing.length, picture = r.thumbnail && client.fileUrl(r.thumbnail);
   return (
@@ -43,7 +44,7 @@ export function PartSheet({ id, revision }: { id: number; revision: number | und
           <div className="picture">{picture ? <img src={picture} alt="" /> : <Icon name="cube" />}</div>
           <section><h2>{t('sheet.designs')}</h2>{r.designs.length ? <ul>{r.designs.map(d => <li key={d.designRevisionId} className="row"><Icon name="cube" /><span className="strong">{t('sheet.label', { label: d.label })}</span></li>)}</ul> : <p className="dim">{t('sheet.designNone')}</p>}</section>
           <section><h2>{t('sheet.documents')}</h2>{r.attachments.length ? <ul>{r.attachments.map(a => <li key={a.id} className="row"><Icon name="file" /><a className="grow cut" href={client.fileUrl(a.sha256)}>{a.title}</a><span className="dim">{showSize(a.size, locale)}</span></li>)}</ul> : <p className="dim">{t('sheet.documentsNone')}</p>}</section>
-          <section><h2>{t('sheet.details')}</h2><dl className="facts"><dt>{t('sheet.created')}</dt><dd>{showDay(r.createdAt, locale)}</dd><dt>{t('sheet.changed')}</dt><dd>{showDay(r.updatedAt, locale)}</dd>{r.releasedAt && <><dt>{t('sheet.released')}</dt><dd>{showDay(r.releasedAt, locale)}</dd></>}<dt>{t('sheet.unit')}</dt><dd>{part.baseUnit}</dd></dl></section>
+          <section><h2>{t('sheet.details')}</h2><dl className="facts"><dt>{t('sheet.created')}</dt><dd>{showDay(r.createdAt, locale)}{by(r.createdBy)}</dd><dt>{t('sheet.changed')}</dt><dd>{showDay(r.updatedAt, locale)}</dd>{r.releasedAt && <><dt>{t('sheet.released')}</dt><dd>{showDay(r.releasedAt, locale)}{by(r.releasedBy)}</dd></>}<dt>{t('sheet.unit')}</dt><dd>{part.baseUnit}</dd></dl></section>
         </aside>
       </div>
     </article>
