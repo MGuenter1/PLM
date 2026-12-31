@@ -32,3 +32,25 @@ Gemessen mit `npm run bench:index` auf 4 Kernen im Container, PostgreSQL 19, 100
 | Änderung in allen Prozessen | 50 ms | 19 bis 20 ms, längstens 25 ms, mit zwei Instanzen und eigenen Verbindungen in einem Prozess |
 
 Ohne Zielwert: 10.000 Änderungen auf einmal sind nach 0,8 bis 0,9 s in beiden Instanzen sichtbar. Beide teilen sich dabei einen Prozessorkern. Der nächtliche Vergleich mit der Datenbank dauert rund 7 s.
+## AP2 Design-System und App-Rahmen, 31.12.2026
+
+| Abnahme | Beleg |
+| --- | --- |
+| Galerie zeigt jeden Baustein in allen Zuständen, hell und dunkel | Seite `/bausteine`, Bilder: [hell](bilder/ap2-bausteine-hell.png), [dunkel](bilder/ap2-bausteine-dunkel.png), [Rahmen](bilder/ap2-rahmen.png). `e2e/bausteine.spec.ts` macht sie bei jedem Lauf neu |
+| Tabelle und Baum rollen mit 50.000 Zeilen ohne ausgelassene Bilder | `e2e/tempo.spec.ts`, Container ohne Grafikkarte, Rechenzeit je Bild p95, höchstens 16,7 ms: Tabelle 4,6 ms beim langsamen und 7,8 ms beim schnellen Rollen, Baum 4,7 ms und 10,0 ms. 0 von 180 Bildern verspätet, keine leeren Zeilen. Über mehrere Läufe höchstens 13,6 ms |
+| Automatische Prüfung auf Barrierefreiheit ohne Befund | axe mit WCAG 2.2 AA und Empfehlungen, hell und dunkel: alle Bausteine, geöffnete Fenster und die mit Bild geprüften Seiten des Rahmens |
+| Alles mit der Tastatur bedienbar | `e2e/bausteine.spec.ts` für die Bausteine, `e2e/preview.spec.ts` für die Suche mit Strg+K |
+
+| Weitere Zahlen | Wert |
+| --- | --- |
+| Beim Start geladen | 138,5 kB gepackt, erlaubt 250 kB |
+
+## AP3 Konfigurierbare Attribute, 31.12.2026
+
+Gemessen mit `scripts/measure-config.ts`: zwei Serverprozesse an einem PostgreSQL 19 mit 100.038 Teilen und 149.194 Revisionen, 4 Kerne.
+
+| Abnahme | Beleg |
+| --- | --- |
+| Neues Attribut an der Klasse Schraube, höchstens 5 s bis überall sichtbar, pflegbar und filterbar | An der Zylinderschraube: sichtbar in beiden Prozessen nach 0,1 s, im zweiten Prozess eingetragen und in beiden gefiltert nach 3,3 s, ohne Neustart. Fast die ganze Zeit braucht der Neuaufbau des Filterindex. Dazu ein Test mit zwei Prozessen in `packages/core/test/draft.test.ts` |
+| Probelauf über 100.000 Teile unter 10 s, gleich einer unabhängigen Abfrage | 2,8 bis 3,9 s für 8 Änderungen auf einmal. Alle 8 Befunde stimmen genau mit SQL überein, zum Beispiel 31.781 Teile über der neuen Höchstlänge. Dieselbe Prüfung mit 11 Befunden läuft als Test auf beiden Datenbanken |
+| Zurücknehmen stellt den vorigen Stand her, Werte bleiben | Konfiguration und Prüfsumme über alle Werte gleich wie vorher, der Wert des zurückgenommenen Attributs bleibt. Auch nach Typwechsel: aus „012“ wird 12 und wieder „012“, belegt in `draft.test.ts` |

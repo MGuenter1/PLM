@@ -14,6 +14,8 @@ describe('Vertrag', () => {
   it('prüft Änderungen an EBOM und Design-BOM', () => {
     expect(Value.Check(EbomEdit, { version: 3, ops: [{ op: 'add', partId: 7, quantity: 12 }, { op: 'remove', lineUid: uid }] })).toBe(true);
     expect(Value.Check(EbomEdit, { version: 3, ops: [] })).toBe(false);
+    expect(Value.Check(EbomEdit, { version: 3, ops: [{ op: 'update', lineUid: uid, positionPaths: [[uid]] }] })).toBe(true);
+    expect(Value.Check(EbomEdit, { version: 3, ops: [{ op: 'update', lineUid: uid, positionPaths: [[]] }] })).toBe(false);
     expect(Value.Check(DesignEdit, { version: 1, ops: [{ op: 'add', designId: 4, transform: place }, { op: 'update', positionUid: uid, reference: true }] })).toBe(true);
     expect(Value.Check(DesignEdit, { version: 1, ops: [{ op: 'add', designId: 4, transform: place.slice(1) }] })).toBe(false);
   });
@@ -31,7 +33,7 @@ describe('Vertrag', () => {
   });
   it('enthält jede Route nur einmal', () => {
     const all = Object.values(routes).map(r => `${r.method} ${r.path}`);
-    expect(all).toHaveLength(88);
+    expect(all).toHaveLength(92);
     expect(new Set(all).size).toBe(all.length);
   });
   it('verlangt für schreibende Routen mehr als Leserecht, bis auf geprüfte Ausnahmen', () => {

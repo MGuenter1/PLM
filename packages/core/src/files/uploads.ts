@@ -111,5 +111,7 @@ export const cleanup: JobHandler = async (job, payload) => {
   const count = async (sql: string) => (await job.db.query<{ n: number }>(`with gone as (${sql} returning 1) select count(*) as n from gone`, [now]))[0]!.n;
   const requests = await count("delete from request_log where created_at < $1::timestamptz - interval '2 days'");
   const jobs = await count("delete from job where state = 'done' and finished_at < $1::timestamptz - interval '30 days'");
-  return { uploads: old.length, requests, jobs };
+  // Eine Vorschau gilt einen Tag, Rückgängig 30 Tage
+  const bulk = await count("delete from bulk_change where created_at < $1::timestamptz - case when executed_at is null then interval '1 day' else interval '30 days' end");
+  return { uploads: old.length, requests, jobs, bulk };
 };

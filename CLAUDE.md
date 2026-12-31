@@ -39,6 +39,8 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Gesperrte Bereiche: in Listen als `hidden` ohne Nummer und Namen, einzeln als `not_found`. Prüfen mit `canSee`.
 - `missing` zählt alles, was bis zur Freigabe fehlt. „Zur Prüfung geben“ verlangt dasselbe (`goalOf`).
 - Ein eigener Eintrag einer Klasse ersetzt den geerbten vollständig. Bei Fehlern in Attributen ist `path` der Schlüssel des Attributs.
+- Konfiguration ändern nur über Entwurf, Probelauf und Veröffentlichen (`packages/core/src/config`). Neue Prüfungen am Entwurf gehören in `lint.ts`, Auswirkungen auf vorhandene Werte in `dry-run.ts`. Beides nutzt die Verwaltung im Browser über `@plm/core/config-draft`, soweit es keine Datenbank braucht.
+- Ein Wert in `attrs` kann nach einem Typwechsel einen anderen Typ haben als sein Attribut. Vor dem Rechnen `typeof` prüfen.
 - Werte aus `attrs` nach Schlüssel nur mit `scopeOf` oder `Object.hasOwn` lesen.
 - 3D-Beispieldaten in `packages/testdata/assets` erzeugt `packages/testdata/scripts/sg200-assets.ts` aus einem Modell in OpenCASCADE: STEP, Anzeigepakete in drei Stufen, Vorschaubilder, eine Datei wie aus Blender. Nie von Hand ändern, die Prüfsummen stehen in `index.json`.
 - Tests: `startSystem()` aus `@plm/testdata/testing` liefert ein laufendes System mit dem Getriebe SG-200 auf beiden Datenbanken.
@@ -50,12 +52,17 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 
 ## Oberfläche
 
-- Bausteine und Farben liegen in `packages/ui`. Farben nur über die Variablen aus `style.css`, dort gibt es hell und dunkel zugleich.
+- Bausteine und Farben liegen in `packages/ui`. Die Seite `/bausteine` zeigt jeden in allen Zuständen, `e2e/bausteine.spec.ts` prüft sie auf Barrierefreiheit und Tastatur, `e2e/tempo.spec.ts` das Rollen. Ein neuer Baustein kommt auf die Seite und in den Test.
+- Listen und Bäume mit `Table`: `row(i)` liefert die Zeile oder undefined, solange sie lädt, `columns` immer mit `useMemo`. Attribute eingeben mit `AttributeField`, Rückmeldung mit Rückgängig über `useToasts().show({ text, undo })`, Spalten mit `Split`.
+- Texte, die ein Baustein selbst mitbringt, stehen in `packages/ui/src/texts.ts`.
+- Farben nur über die Variablen aus `style.css`, dort gibt es hell und dunkel zugleich.
 - Seiten liegen in `apps/web/src/features/<Bereich>`, eingetragen in `app.tsx`. Große Pakete wie den 3D-Viewer erst beim Öffnen der Seite nachladen (`lazy`).
-- Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`) sagt, welche Live-Meldung die Daten auffrischt.
+- Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`, `notification`) sagt, welche Live-Meldung die Daten auffrischt.
 - Jeder Text steht in `src/texts/de.ts` und `en.ts`. Attribute, Klassen und Listen bringen ihre Namen aus der Konfiguration mit.
 - Verweise nur mit `Link` und `router.go`. In einem Artifact kommen in der Adresse nur Buchstaben, Ziffern und Bindestriche durch, das regelt `hashRouter`.
 - In der Vorschau gehen Herunterladen, `alert` und `confirm` nicht. Rückfragen stehen in der Seite.
+- Jede Seite setzt ihren Titel mit `useTitle` und hat genau eine `h1`. Befehle für Strg+K meldet sie mit `useCommands` an, die Liste mit `useMemo`. Hell und dunkel schaltet `theme.ts` über `data-theme`.
+- Benachrichtigungen legen ihren Text als `payload: { text: { de, en }, partId? }` ab, siehe `bell.tsx`.
 - Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` und Bilder in hell und dunkel.
 
 ## Pull Requests

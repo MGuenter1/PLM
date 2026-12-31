@@ -1,0 +1,20 @@
+-- AP4: Indizes auf Verweise. Ohne sie liest das Löschen einer Revision oder eines Bauteils jede verweisende Tabelle ganz, bei Tausenden Revisionen dauert das Minuten.
+create index on attachment (revision_id);
+create index on approval (revision_id) where revision_id is not null;
+create index on approval (change_id) where change_id is not null;
+create index on baseline (root_revision_id);
+create index on baseline_item (revision_id);
+create index on bulk_change (change_id) where change_id is not null;
+create index on change_item (part_id);
+create index on change_item (from_revision_id) where from_revision_id is not null;
+create index on change_item (to_revision_id) where to_revision_id is not null;
+create index on comment (part_id);
+create index on comment (revision_id) where revision_id is not null;
+create index on ebom_line (child_revision_id) where child_revision_id is not null;
+create index on part (merged_into) where merged_into is not null;
+create index on part (predecessor_id) where predecessor_id is not null;
+create index on part (replaced_by) where replaced_by is not null;
+create index on revision_design (design_revision_id);
+create index on design (latest_revision_id);
+create index on design_position (child_revision_id) where child_revision_id is not null;
+create index on subscription (part_id);

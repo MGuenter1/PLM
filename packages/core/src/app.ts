@@ -4,6 +4,7 @@ import { loadAccess, type Access } from './access/actor.ts';
 import { handlers as bom } from './bom/index.ts';
 import { handlers as changes } from './changes/index.ts';
 import { handlers as config } from './config/index.ts';
+import { recompute } from './config/publish.ts';
 import { readSnapshot, type Snapshot } from './config/snapshot.ts';
 import { handlers as design } from './design/index.ts';
 import { createDispatch, type CallRecord } from './dispatch.ts';
@@ -22,7 +23,7 @@ import { handlers as views } from './views/index.ts';
 /** Alle Umsetzungen der Routen. Jedes Paket trägt nur in seinem eigenen Ordner ein. */
 export const allHandlers: Handlers = { ...config, ...files, ...jobs, ...parts, ...indexParts, ...indexStructure, ...bom, ...design, ...changes, ...views, ...io, ...access };
 /** Hintergrundaufträge, die überall laufen. STEP und IGES holt `apps/converter` ab, die Vorschau bringt ihren eigenen Ersatz mit. */
-export const coreJobs: JobHandlers = { 'system.cleanup': cleanup };
+export const coreJobs: JobHandlers = { 'system.cleanup': cleanup, 'config.recompute': recompute };
 
 export interface AppOptions {
   db: Db; files: FileStore; uploads: UploadStore;
@@ -45,6 +46,8 @@ export interface App {
   enqueue: (kind: string, payload: unknown, o?: Parameters<typeof enqueue>[3]) => ReturnType<typeof enqueue>;
   /** Vergleicht die Indizes dieses Prozesses mit der Datenbank, nachts aufzurufen */
   checkIndexes(): Promise<IndexCheck>;
+  /** Baut die Indizes dieses Prozesses neu auf. Danach enthalten sie alles, was vorher gespeichert war. */
+  rebuildIndexes(): Promise<void>;
   stop(): Promise<void>;
 }
 /** Ansichtsregeln `baseline:N` irgendwo in der Eingabe. Ihre Einträge müssen im Speicher sein, bevor ein Handler den Strukturindex fragt. */
@@ -116,6 +119,7 @@ export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 
     subscribe: (userId, send) => hub.subscribe({ actor: context(userId).actor, send }),
     enqueue: (kind, payload, o) => enqueue(db, kind, payload, o),
     checkIndexes: () => indexes.check(),
+    rebuildIndexes: () => indexes.rebuild(),
     async stop() { indexes.stop(); await unwatch(); await runner.stop(); },
   };
 }

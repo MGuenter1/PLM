@@ -1,52 +1,13 @@
 // Dieselben Prüfungen laufen über beide Zugänge der Oberfläche: HTTP zum Server und direkt im Browser.
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { MessageChannel } from 'node:worker_threads';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Client, LiveEvent } from '@plm/contracts';
-import { connect, serve, type Port } from '@plm/preview/rpc';
-import { buildServer } from '@plm/server';
-import { devAuth } from '@plm/server/auth';
-import { diskFiles, diskUploads } from '@plm/server/stores';
-import { memoryFiles, putSamples, startSystem, until, type TestSystem } from '@plm/testdata/testing';
-import { ClientError } from '@plm/web/client/error';
-import { createHttpClient } from '@plm/web/client/http';
+import type { LiveEvent } from '@plm/contracts';
+import { until } from '@plm/testdata/testing';
+import { adapters, problem, type Setup } from './setup.ts';
 
-interface Setup { system: TestSystem; client: Client; /** meldet eine andere Person an */ as(userId: number): Promise<Client>; read(url: string): Promise<Uint8Array>; stop(): Promise<void> }
-
-async function http(): Promise<Setup> {
-  const dir = await mkdtemp(join(tmpdir(), 'plm-')), files = diskFiles(dir), system = await startSystem({ files, uploads: diskUploads(dir) });
-  await putSamples(files);
-  const server = await buildServer({ app: system.app, db: system.db, files, auth: devAuth(system.db) }), base = await server.listen({ port: 0, host: '127.0.0.1' });
-  const signIn = async (userId: number) => {
-    const response = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ userId }) }), cookie = response.headers.get('set-cookie')!.split(';')[0]!;
-    return ((url, init) => fetch(url, { ...init, headers: { ...(init?.headers as Record<string, string>), cookie } })) as typeof fetch;
-  };
-  const as = async (userId: number) => createHttpClient({ base, fetch: await signIn(userId) }), own = await signIn(system.user['dev:alle']);
-  return { system, client: createHttpClient({ base, fetch: own }), as, read: async url => new Uint8Array(await (await own(url)).arrayBuffer()), async stop() { await server.close(); await system.stop(); await rm(dir, { recursive: true, force: true }); } };
-}
-
-async function local(): Promise<Setup> {
-  const store = memoryFiles(), urls: Record<string, string> = {};
-  const tell = new Set<(sha256: string, url: string) => void>();
-  const files = { ...store, async put(data: Parameters<typeof store.put>[0]) { const saved = await store.put(data); if (!urls[saved.sha256]) { urls[saved.sha256] = URL.createObjectURL(await new Response(await store.get(saved.sha256)).blob()); tell.forEach(run => run(saved.sha256, urls[saved.sha256]!)); } return saved; } };
-  await putSamples(files);
-  const system = await startSystem({ files }), channels: MessageChannel[] = [];
-  const as = async (userId: number) => {
-    const channel = new MessageChannel();
-    channels.push(channel);
-    serve({ app: system.app, port: channel.port1 as unknown as Port, userId, users: [], kept: false, files: () => urls, onFile: run => { tell.add(run); } });
-    return (await connect(channel.port2 as unknown as Port)).client;
-  };
-  return { system, client: await as(system.user['dev:alle']), as, read: async url => new Uint8Array(await (await fetch(url)).arrayBuffer()), async stop() { channels.forEach(c => { c.port1.close(); c.port2.close(); }); await system.stop(); } };
-}
-
-describe.each([['über HTTP', http], ['direkt im Browser', local]])('Zugang %s', (_, open) => {
+describe.each(adapters)('Zugang %s', (_, open) => {
   let s: Setup;
   beforeAll(async () => { s = await open(); });
   afterAll(() => s?.stop());
-  const problem = async (run: Promise<unknown>) => { try { await run; } catch (e) { expect(e).toBeInstanceOf(ClientError); return (e as ClientError).problem; } throw new Error('Ein Fehler war erwartet'); };
 
   it('configGet liefert die Konfiguration der angemeldeten Person', async () => {
     const config = await s.client.call('configGet', { body: {} });
@@ -64,6 +25,17 @@ describe.each([['über HTTP', http], ['direkt im Browser', local]])('Zugang %s',
     const people = await (await s.as(s.system.user['dev:leser'])).call('people', { body: {} }), { revision } = await s.client.call('partGet', { id: s.system.part['100411']!, body: {} });
     expect(people.find(p => p.id === revision.createdBy)).toEqual({ id: revision.createdBy, name: 'Kim Lang', active: true });
     expect(people.map(p => p.name)).toEqual([...people.map(p => p.name)].sort((a, b) => a.localeCompare(b, 'de')));
+  });
+  it('notificationList und notificationRead zeigen jedem nur die eigenen Benachrichtigungen', async () => {
+    const list = await s.client.call('notificationList', { body: {} }), other = await s.as(s.system.user['dev:leser']);
+    expect(list.map(n => [n.kind, n.readAt !== undefined])).toEqual([['comment', false], ['released', true]]);
+    expect(list[0]!.payload).toMatchObject({ text: { de: expect.stringContaining('Zahnrad z54') }, partId: s.system.part['100411'] });
+    expect(await other.call('notificationList', { body: {} })).toEqual([]);
+    expect((await s.client.call('notificationList', { before: list[0]!.id, limit: 1, body: {} })).map(n => n.id)).toEqual([list[1]!.id]);
+    await other.call('notificationRead', { body: { upTo: list[0]!.id } });   // ändert nichts bei anderen
+    expect((await s.client.call('notificationList', { body: {} }))[0]!.readAt).toBeUndefined();
+    await s.client.call('notificationRead', { body: { upTo: list[0]!.id } });
+    expect((await s.client.call('notificationList', { body: {} })).every(n => n.readAt)).toBe(true);
   });
   it('partsQuery filtert und zählt', async () => {
     const out = await s.client.call('partsQuery', { body: { text: 'zahnrad', filters: [], sort: [], columns: ['zaehnezahl'], facets: ['$class'], offset: 0, limit: 10 } });
@@ -92,6 +64,20 @@ describe.each([['über HTTP', http], ['direkt im Browser', local]])('Zugang %s',
     const coarse = scene.packs.find(p => p.level === 2)!, gear = await s.client.call('partGet', { id: s.system.part['100411']!, body: {} });
     expect(Buffer.from((await s.read(s.client.fileUrl(coarse.sha256))).slice(0, 4)).toString()).toBe('glTF');
     expect(Buffer.from((await s.read(s.client.fileUrl(gear.revision.thumbnail!))).slice(1, 4)).toString()).toBe('PNG');
+  });
+  it('bearbeitet eine Design-BOM von Hand und nimmt es zurück', async () => {
+    const { client } = s, areaId = (await client.call('configGet', { body: {} })).areas[0]!.id, screw = (await client.call('designList', { text: '100215', kind: 'part', limit: 5, body: {} })).rows[0]!;
+    const top = await client.call('designCreate', { body: { name: 'Vorrichtung', kind: 'assembly', areaId } }), id = top.latestRevisionId;
+    const { version, undo } = await client.call('designEdit', { id, body: { version: 1, ops: [{ op: 'add', designId: screw.id }] } });
+    expect((await client.call('scene', { id, body: {} })).nodes.designId).toEqual([top.id, screw.id]);
+    await client.call('designEdit', { id, body: { version, ops: undo } });
+    expect((await client.call('scene', { id, body: {} })).nodes.designId).toEqual([top.id]);
+    expect(await client.call('designReserve', { id: top.id, body: { reserve: true } })).toEqual({ reservedBy: s.system.user['dev:alle'] });
+    const linked = await client.call('designParts', { id: top.id, body: { version: top.version, parts: [{ partId: s.system.part['100110']!, role: 'primary' }] } });
+    expect(linked).toEqual(await client.call('designGet', { id: top.id, body: {} }));
+    expect(linked.parts).toEqual([{ partId: s.system.part['100110'], role: 'primary' }]);
+    const { shapes } = await client.call('scene', { id: screw.latestRevisionId, body: {} });
+    expect(await client.call('features', { id: shapes[0]!.geometryId, body: {} })).toMatchObject({ faces: expect.any(Array), edges: expect.any(Array) });
   });
   it('lädt eine Datei in Teilen hoch und liest sie wieder', async () => {
     const bytes = new Uint8Array(9_500_000).map((_, i) => i * 13 % 253), shares: number[] = [];

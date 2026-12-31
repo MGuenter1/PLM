@@ -2,7 +2,7 @@ import type { AttrValue, Output } from '@plm/contracts';
 import { entriesOf, isVisible } from '@plm/core/attributes';
 import { Button, Icon, Notice } from '@plm/ui';
 import { showDay, showSize, showValue } from '../../format.ts';
-import { Link, useCall, useSession } from '../../session.tsx';
+import { Link, useCall, useSession, useTitle } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
 
 type Detail = Output<'partGet'>;
@@ -28,13 +28,14 @@ export function PartSheet({ id, revision }: { id: number; revision: number | und
   const r = detail.data?.revision, index = detail.data?.part.revisions.findIndex(x => x.id === r?.id) ?? -1, previous = index > 0 ? detail.data!.part.revisions[index - 1] : undefined;
   const before = useCall('part', 'partGet', { id, ...(previous && { revision: previous.id }), body: {} }, { enabled: previous !== undefined });
   const people = useCall('config', 'people', { body: {} }), by = (person: number | undefined) => { const name = people.data?.find(p => p.id === person)?.name; return name && <span className="dim"> · {name}</span>; };
+  useTitle(r && `${detail.data!.part.number} ${r.names[locale] ?? r.name}`);
   if (!detail.data || !r) return <Waiting error={detail.error} retry={detail.refetch} />;
   const { part } = detail.data, states = new Map(config.states.map(s => [s.key, label(s.label)])), cls = look.classes.get(part.classKey), missing = r.missing.length, picture = r.thumbnail && client.fileUrl(r.thumbnail);
   return (
     <article className="sheet">
       <div className="top">
         <div className="grow"><p className="dim row"><span className="num">{part.number}</span><span>{label(cls?.label)}</span><span>{label(config.areas.find(a => a.id === part.areaId)?.name)}</span>{part.usage !== 'active' && <strong>{t(`usage.${part.usage}`)}</strong>}</p><h1>{r.names[locale] ?? r.name}</h1></div>
-        {missing > 0 && <Notice>{missing === 1 ? t('sheet.missingOne') : t('sheet.missing', { n: missing })}</Notice>}
+        {missing > 0 && <Notice>{missing === 1 ? t('sheet.missingOne') : t('sheet.missing', { n: missing })}{r.missing.filter(m => !m.attributeKey).slice(0, 5).map((m, i) => <div key={i}>{label(m.message)}</div>)}</Notice>}
         {cls?.kind === 'assembly' && <Button kind="main" onClick={() => router.go({ path: ['struktur', String(part.id)], query: {} })}>{t('sheet.structure')}</Button>}
       </div>
       <nav className="history" aria-label={t('sheet.revisions')}>{part.revisions.map(x => <Link key={x.id} className={x.state} to={['bauteile', String(id)]} query={x.id === part.latestRevisionId ? {} : { rev: String(x.id) }} aria-current={x.id === r.id ? 'true' : undefined}><b>{t('sheet.revision', { code: x.code })}</b> <span>{states.get(x.state)}</span><small className="dim cut">{showDay(x.releasedAt ?? x.createdAt, locale)}{x.reason && ` · ${x.reason}`}</small></Link>)}</nav>

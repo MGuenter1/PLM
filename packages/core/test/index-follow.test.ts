@@ -47,6 +47,12 @@ it('ein offener Änderungsauftrag erscheint und verschwindet mit seinem Status',
   await s.db.query("update change_order set state = 'cancelled' where id = $1", [order!.id]);
   await until(() => !open().includes(number));
 });
+it('ein neues Vorschaubild des Modells erscheint von selbst', async () => {
+  const [model] = await s.db.query<{ id: number; number: string }>('select d.id, p.number from design_revision d join revision_design x on x.design_revision_id = d.id join part p on p.latest_revision_id = x.revision_id where coalesce(d.geometry_id, d.file_id) is not null order by d.id limit 1'), sha = 'ab'.repeat(32);
+  await s.db.query("insert into blob (sha256, size, media_type) values ($1, 1, 'image/png')", [sha]);
+  await s.db.query('update design_revision set thumbnail_sha256 = $2 where id = $1', [model!.id, sha]);
+  await until(() => row(model!.number).thumbnail === sha);
+});
 it('ohne Leserecht bleibt ein Attribut verborgen, auch beim Suchen', async () => {
   const c = ctx(), config = { ...c.config }, name = ask({ facets: ['werkstoff'] }).facets['werkstoff']!;
   expect(name.kind).toBe('values');

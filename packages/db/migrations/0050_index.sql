@@ -1,7 +1,6 @@
 -- AP5 Filter- und Strukturindex: alles melden, was die Anzeige eines Bauteils ändert, ohne das Bauteil selbst anzufassen
 create index if not exists change_item_part on change_item (part_id);
 create index if not exists revision_design_model on revision_design (design_revision_id);
-create index if not exists design_revision_geometry on design_revision (geometry_id);
 
 create function notify_parts_of_change() returns trigger language plpgsql as $$
 declare c bigint; p bigint; begin
@@ -17,9 +16,10 @@ create function notify_parts_of_model() returns trigger language plpgsql as $$
 declare p bigint; begin
   if tg_table_name = 'geometry' then
     for p in select distinct r.part_id from plm.design_revision d join plm.revision_design x on x.design_revision_id = d.id join plm.part_revision r on r.id = x.revision_id where d.geometry_id = new.id loop perform pg_notify('plm_part', 'geometry:' || p); end loop;
-  else
+  -- Ein eigenes Vorschaubild gibt es erst ab 0070, deshalb über den Namen der Spalte. Die Bedingung am Auslöser könnte sie noch nicht nennen.
+  elsif (new.geometry_id, new.file_id, to_jsonb(new) ->> 'thumbnail_sha256') is distinct from (old.geometry_id, old.file_id, to_jsonb(old) ->> 'thumbnail_sha256') then
     for p in select distinct r.part_id from plm.revision_design x join plm.part_revision r on r.id = x.revision_id where x.design_revision_id = new.id loop perform pg_notify('plm_part', 'design_revision:' || p); end loop;
   end if;
   return null; end $$;
 create trigger geometry_notify after update of thumbnail_sha256 on geometry for each row when (old.thumbnail_sha256 is distinct from new.thumbnail_sha256) execute function notify_parts_of_model();
-create trigger design_revision_notify after update of geometry_id, file_id on design_revision for each row when (old.geometry_id is distinct from new.geometry_id or old.file_id is distinct from new.file_id) execute function notify_parts_of_model();
+create trigger design_revision_notify after update on design_revision for each row execute function notify_parts_of_model();

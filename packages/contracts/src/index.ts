@@ -128,7 +128,7 @@ export const EventRow = T.Object({ id: Id, at: Instant, actorId: Null(Id), objec
 export const RevisionCompare = T.Object({ attributes: T.Array(T.Object({ key: Key, left: Null(AttrValue), right: Null(AttrValue) })), ebom: T.Array(T.Unsafe<CompareRow>(T.Object({}, { additionalProperties: true }))), geometry: T.Object({ changed: T.Boolean(), leftDesignRevisionId: T.Optional(Id), rightDesignRevisionId: T.Optional(Id) }) });
 
 // ---------- EBOM ----------
-export const EbomLine = T.Object({ id: Id, lineUid: Uid, findNo: T.Integer({ minimum: 1 }), part: PartRow, quantity: Null(T.Number()), asRequired: T.Boolean(), unit: T.String(), origin: Enum('design', 'manual'), geometryExpected: T.Boolean(), attrs: Attrs, substitutes: T.Array(Id), hasChildren: T.Boolean(), positions: T.Integer({ description: 'zugeordnete Einbauorte' }), version: T.Integer() });
+export const EbomLine = T.Object({ id: Id, lineUid: Uid, findNo: T.Integer({ minimum: 1 }), part: PartRow, quantity: Null(T.Number()), asRequired: T.Boolean(), unit: T.String(), origin: Enum('design', 'manual'), geometryExpected: T.Boolean(), attrs: Attrs, substitutes: T.Array(PartRow, { description: 'Alternativteile, bevorzugtes zuerst' }), hasChildren: T.Boolean(), positions: T.Integer({ description: 'zugeordnete Einbauorte' }), version: T.Integer({ description: 'Version der Revision bei der letzten Änderung dieser Position' }) });
 export type EbomLine = Static<typeof EbomLine>;
 /** Große Strukturen kommen spaltenweise: nodes verweist mit Index auf parts, Attribute lädt die Oberfläche nur für sichtbare Zeilen nach. */
 export const EbomTree = T.Object({
@@ -137,37 +137,63 @@ export const EbomTree = T.Object({
   nodes: T.Object({ part: T.Array(T.Integer()), parent: T.Array(T.Integer({ description: '-1 = Wurzel' })), lineId: T.Array(T.Integer()), findNo: T.Array(T.Integer()), quantity: T.Array(Null(T.Number())), unit: T.Array(T.String()) }),
 });
 export type EbomTree = Static<typeof EbomTree>;
+/**
+ * `positionPaths` ordnet Einbauorte der Design-BOM zu und ersetzt die bisherige Zuordnung der Position. Ein Pfad beginnt an der Baugruppe, zu der die EBOM gehört.
+ * `move` mit `fromRevisionId` holt eine Position aus einer anderen Baugruppe her, das braucht das Rückgängigmachen.
+ */
+const Paths = T.Optional(T.Array(T.Array(Uid, { minItems: 1 })));
 export const EbomOp = T.Union([
-  T.Object({ op: T.Literal('add'), lineUid: T.Optional(Uid), partId: Id, quantity: T.Optional(T.Number()), asRequired: T.Optional(T.Boolean()), unit: T.Optional(T.String()), findNo: T.Optional(T.Integer()), attrs: T.Optional(Attrs), origin: T.Optional(Enum('design', 'manual')) }),
-  T.Object({ op: T.Literal('update'), lineUid: Uid, partId: T.Optional(Id), quantity: T.Optional(Null(T.Number())), asRequired: T.Optional(T.Boolean()), unit: T.Optional(T.String()), findNo: T.Optional(T.Integer()), set: T.Optional(AttrPatch), geometryExpected: T.Optional(T.Boolean()) }),
+  T.Object({ op: T.Literal('add'), lineUid: T.Optional(Uid), partId: Id, quantity: T.Optional(T.Number()), asRequired: T.Optional(T.Boolean()), unit: T.Optional(T.String()), findNo: T.Optional(T.Integer()), attrs: T.Optional(Attrs), origin: T.Optional(Enum('design', 'manual')), geometryExpected: T.Optional(T.Boolean({ description: 'fehlt = nach Art der Klasse, Verbrauchsstoffe und Software haben keine Geometrie' })), substitutes: T.Optional(T.Array(Id)), positionPaths: Paths }),
+  T.Object({ op: T.Literal('update'), lineUid: Uid, partId: T.Optional(Id), quantity: T.Optional(Null(T.Number())), asRequired: T.Optional(T.Boolean()), unit: T.Optional(T.String()), findNo: T.Optional(T.Integer()), set: T.Optional(AttrPatch), geometryExpected: T.Optional(T.Boolean()), positionPaths: Paths }),
   T.Object({ op: T.Literal('remove'), lineUid: Uid }),
-  T.Object({ op: T.Literal('move'), lineUid: Uid, toRevisionId: Id, findNo: T.Optional(T.Integer()) }),
+  T.Object({ op: T.Literal('move'), lineUid: Uid, fromRevisionId: T.Optional(Id), toRevisionId: Id, findNo: T.Optional(T.Integer()) }),
   T.Object({ op: T.Literal('substitutes'), lineUid: Uid, partIds: T.Array(Id) }),
   T.Object({ op: T.Literal('renumber'), start: T.Integer(), step: T.Integer() }),
 ]);
 export type EbomOp = Static<typeof EbomOp>;
+/** Eine ältere `version` ist erlaubt, solange niemand dieselben Positionen geändert hat. Sonst kommt `conflict` mit dem aktuellen Stand. */
 export const EbomEdit = T.Object({ version: T.Integer({ description: 'Version der Revision' }), ops: T.Array(EbomOp, { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
 export const EbomEditResult = T.Object({ version: T.Integer(), lines: T.Array(EbomLine), undo: T.Array(EbomOp) });
-export const WhereUsedRow = T.Object({ parent: PartRow, quantity: Null(T.Number()), unit: T.String(), level: T.Integer(), top: T.Boolean() });
+/** Schritte in mehreren Baugruppen, ganz oder gar nicht. Eine Baugruppe ohne Schritte ist erlaubt, damit sich das Ergebnis unverändert zurückgeben lässt. */
+export const EbomEditMany = T.Object({ edits: T.Array(T.Object({ revisionId: Id, version: T.Integer(), ops: T.Array(EbomOp) }), { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
+export const EbomEditManyResult = T.Object({ edits: T.Array(T.Object({ revisionId: Id, version: T.Integer(), undo: T.Array(EbomOp) }), { description: 'mit `undo` als `ops` und der neuen `version` wieder an ebomEditMany gegeben, macht es alles rückgängig' }) });
+export type EbomEditManyResult = Static<typeof EbomEditManyResult>;
+export const WhereUsedRow = T.Object({ parent: PartRow, quantity: Null(T.Number({ description: 'in der Grundeinheit des Teils, null = nach Bedarf' })), unit: T.String(), level: T.Integer(), top: T.Boolean(), substitute: T.Optional(T.Boolean({ description: 'dort nur als Alternativteil eingetragen' })) });
+/** `revisionId` ist bei `design` die Nummer des Modellstands. */
 export const CompareSide = T.Object({ kind: Enum('ebom', 'design'), revisionId: Id, rule: Rule });
-export const CompareRow = T.Object({ change: Enum('added', 'removed', 'changed', 'moved', 'same'), lineUid: T.Optional(Uid), positionPath: T.Optional(T.Array(Uid)), left: T.Optional(EbomLine), right: T.Optional(EbomLine), fields: T.Array(T.String()) });
+/** Was auf einer Seite steht: eine Position der EBOM oder gleiche Modelle an ihren Einbauorten. `inRevisionId` ist die Revision oder der Modellstand der Baugruppe, in der es sitzt. */
+export const CompareItem = T.Object({
+  inRevisionId: Id, inName: T.String(), inPart: T.Optional(PartRow), part: T.Optional(PartRow), name: T.String(), lineUid: T.Optional(Uid), findNo: T.Optional(T.Integer()), quantity: Null(T.Number()), unit: T.String(), asRequired: T.Boolean(),
+  attrs: Attrs, substitutes: T.Array(PartRow), positionPaths: T.Array(T.Array(Uid)),
+});
+export type CompareItem = Static<typeof CompareItem>;
+/** `fields` nennt, was abweicht: part, revision, quantity, unit, findNo, substitutes, placement oder den Schlüssel eines Attributs. */
+export const CompareRow = T.Object({ change: Enum('added', 'removed', 'changed', 'moved', 'same'), left: T.Optional(CompareItem), right: T.Optional(CompareItem), fields: T.Array(T.String()) });
 export type CompareRow = Static<typeof CompareRow>;
-export const TotalsRow = T.Object({ part: PartRow, quantity: T.Number(), unit: T.String(), mass: T.Optional(T.Number()), massEstimated: T.Optional(T.Boolean()) });
-export const Totals = T.Object({ rows: T.Array(TotalsRow), massKg: Null(T.Number()), massMissing: T.Integer({ description: 'Teile ohne Masse' }) });
+export const TotalsRow = T.Object({ part: PartRow, quantity: T.Number({ description: 'in der Grundeinheit des Teils' }), unit: T.String(), asRequired: T.Optional(T.Boolean({ description: 'kommt auch nach Bedarf vor, diese Menge fehlt hier' })), mass: T.Optional(T.Number({ description: 'kg für die ganze Menge' })), massEstimated: T.Optional(T.Boolean()) });
+export type TotalsRow = Static<typeof TotalsRow>;
+export const Totals = T.Object({ rows: T.Array(TotalsRow), massKg: Null(T.Number({ description: 'Summe der bekannten Massen' })), massEstimated: T.Boolean(), massMissing: T.Integer({ description: 'Teile ohne Masse, ihr Anteil fehlt in massKg' }) });
 export const Baseline = T.Object({ id: Id, name: T.String(), kind: Enum('release', 'milestone'), rootRevisionId: Id, rule: Rule, note: T.Optional(T.String()), createdAt: Instant, createdBy: Id });
+export type Baseline = Static<typeof Baseline>;
 
 // ---------- Design-BOM von Hand ----------
 const DesignRole = Enum('primary', 'alternative', 'simplified');
 const Transform = T.Array(T.Number(), { minItems: 12, maxItems: 12, description: 'zeilenweise 3×4 in mm, relativ zum Elternknoten' });
-export const DesignRevisionHead = T.Object({ id: Id, label: T.String({ description: 'Modellstand, z. B. B.3' }), code: T.String(), iteration: T.Integer({ minimum: 1 }), state: StateKey, fileId: T.Optional(Id), hasGeometry: T.Boolean(), version: T.Integer(), createdAt: Instant, createdBy: Id });
+export const DesignRevisionHead = T.Object({ id: Id, label: T.String({ description: 'Modellstand, z. B. B.3' }), code: T.String(), iteration: T.Integer({ minimum: 1 }), state: StateKey, fileId: T.Optional(Id), hasGeometry: T.Boolean(), thumbnail: T.Optional(Sha256), version: T.Integer(), createdAt: Instant, createdBy: Id });
 export const Design = T.Object({ id: Id, number: T.String(), name: T.String(), kind: Enum('part', 'assembly'), areaId: Id, reservedBy: Null(Id), latestRevisionId: Id, revisions: T.Array(DesignRevisionHead), parts: T.Array(T.Object({ partId: Id, role: DesignRole })), version: T.Integer(), may: T.Array(Permission) });
 export type Design = Static<typeof Design>;
-/** Ändert den Modellstand in Arbeit direkt. Ein neuer Modellstand entsteht nur durch eine neue 3D-Datei oder eine neue Revision. */
+/** Zum Aussuchen beim Einfügen. `label` ist der neueste Modellstand. */
+export const DesignRow = T.Object({ id: Id, number: T.String(), name: T.String(), kind: Enum('part', 'assembly'), areaId: Id, latestRevisionId: Id, label: T.String(), hasGeometry: T.Boolean(), thumbnail: T.Optional(Sha256), partId: Null(Id) });
+export type DesignRow = Static<typeof DesignRow>;
+/**
+ * Ändert den Modellstand in Arbeit direkt. Ein neuer Modellstand entsteht nur durch eine neue 3D-Datei oder eine neue Revision.
+ * `sort` ist die Stelle in der Liste ab 0. `move` hängt eine Position um: von `fromDesignRevisionId` (leer = der Modellstand des Aufrufs) nach `toDesignRevisionId`, ohne `transform` behält sie ihre Lage relativ zum neuen Elternteil.
+ */
 export const DesignOp = T.Union([
-  T.Object({ op: T.Literal('add'), positionUid: T.Optional(Uid), designId: Id, name: T.Optional(T.String()), transform: T.Optional(Transform), reference: T.Optional(T.Boolean()) }),
-  T.Object({ op: T.Literal('update'), positionUid: Uid, designId: T.Optional(Id), name: T.Optional(T.String()), transform: T.Optional(Transform), reference: T.Optional(T.Boolean()) }),
+  T.Object({ op: T.Literal('add'), positionUid: T.Optional(Uid), designId: Id, name: T.Optional(T.String()), transform: T.Optional(Transform), reference: T.Optional(T.Boolean()), sort: T.Optional(T.Integer({ minimum: 0 })) }),
+  T.Object({ op: T.Literal('update'), positionUid: Uid, designId: T.Optional(Id), name: T.Optional(T.String()), transform: T.Optional(Transform), reference: T.Optional(T.Boolean()), sort: T.Optional(T.Integer({ minimum: 0 })) }),
   T.Object({ op: T.Literal('remove'), positionUid: Uid }),
-  T.Object({ op: T.Literal('move'), positionUid: Uid, toDesignRevisionId: Id }),
+  T.Object({ op: T.Literal('move'), positionUid: Uid, toDesignRevisionId: Id, fromDesignRevisionId: T.Optional(Id), transform: T.Optional(Transform), sort: T.Optional(T.Integer({ minimum: 0 })) }),
 ]);
 export type DesignOp = Static<typeof DesignOp>;
 export const DesignEdit = T.Object({ version: T.Integer({ description: 'Version des Modellstands' }), ops: T.Array(DesignOp, { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
@@ -178,9 +204,20 @@ export const Upload = T.Object({ id: T.String(), chunkSize: T.Integer(), receive
 export const FileInfo = T.Object({ id: Id, sha256: Sha256, name: T.String(), format: T.String(), size: T.Integer() });
 export const StartImport = T.Object({ fileId: Id, areaId: Id, targetDesignId: T.Optional(Id), unit: T.Optional(Enum('mm', 'cm', 'm', 'inch')), createParts: Enum('propose', 'none'), sourceSystem: T.Optional(T.String()) });
 export const Job = T.Object({ id: Id, kind: T.String(), state: Enum('waiting', 'running', 'done', 'failed'), progress: Null(T.Number()), step: T.Optional(T.String()), result: T.Optional(T.Unknown()), error: T.Optional(Label), createdAt: Instant, finishedAt: T.Optional(Instant) });
-export const ImportRow = T.Object({ rowId: T.String(), path: T.Array(T.String()), name: T.String(), count: T.Integer(), method: Enum('source_id', 'name_and_part', 'geometry', 'location', 'none'), confidence: T.Number(), designId: T.Optional(Id), part: T.Optional(PartRow), candidates: T.Array(PartRow), decision: Enum('link', 'create', 'reference', 'ignore', 'open') });
-export const ImportReport = T.Object({ designId: Id, designRevisionId: Id, kept: T.Integer(), added: T.Integer(), removed: T.Integer(), uncertain: T.Integer(), hasStructure: T.Boolean(), rows: T.Array(ImportRow) });
-export const ConfirmImport = T.Object({ decisions: T.Array(T.Object({ rowId: T.String(), decision: Enum('link', 'create', 'reference', 'ignore'), partId: T.Optional(Id), create: T.Optional(CreatePart) })) });
+/**
+ * Eine Zeile je Modell, gleiche Einbauorte zusammengefasst. Unsichere und entfallene Einbauorte stehen einzeln mit `positionUid`.
+ * `change` vergleicht mit dem vorigen Stand, `previous` nennt den früheren Namen. `uncertain` verlangt eine Entscheidung beim Bestätigen, `confidence` reicht von 0 bis 1.
+ */
+export const ImportRow = T.Object({
+  rowId: T.String(), kind: Enum('part', 'assembly'), path: T.Array(T.String()), name: T.String(), count: T.Integer(), change: Enum('same', 'changed', 'new', 'removed', 'replaced', 'moved'), previous: T.Optional(T.String()), positionUid: T.Optional(Uid),
+  method: Enum('source_id', 'name_and_part', 'geometry', 'location', 'none'), confidence: T.Number(), uncertain: T.Boolean(), designId: T.Optional(Id), thumbnail: T.Optional(Sha256), part: T.Optional(PartRow), candidates: T.Array(PartRow), decision: Enum('link', 'create', 'reference', 'ignore', 'open'), note: T.Optional(Label),
+});
+export type ImportRow = Static<typeof ImportRow>;
+/** `proposed` = noch nichts übernommen, `designRevisionId` lässt sich aber schon als Szene ansehen. `kept`, `added`, `removed` und `uncertain` zählen Einbauorte. */
+export const ImportReport = T.Object({ designId: Id, designRevisionId: Id, state: Enum('proposed', 'confirmed', 'replaced'), fileName: T.String(), kept: T.Integer(), added: T.Integer(), removed: T.Integer(), uncertain: T.Integer(), hasStructure: T.Boolean(), notes: T.Array(Label), rows: T.Array(ImportRow) });
+export type ImportReport = Static<typeof ImportReport>;
+export const ConfirmImport = T.Object({ decisions: T.Array(T.Object({ rowId: T.String(), decision: Enum('link', 'create', 'reference', 'ignore'), same: T.Optional(T.Boolean({ description: 'bei unsicheren Zeilen: false = doch ein neues Modell oder ein neuer Einbauort. Leer = der Treffer stimmt' })), partId: T.Optional(Id), create: T.Optional(CreatePart) }), { description: 'Zeilen ohne Eintrag übernehmen die vorgeschlagene Entscheidung' }) });
+export type ConfirmImport = Static<typeof ConfirmImport>;
 /**
  * Anzeigepaket = GLB mit KHR_mesh_quantization und EXT_meshopt_compression, Einheit mm. Je Form ein Knoten mit einem Netz, dessen Lage das Raster in mm zurückrechnet.
  * Name "<n>:<stufe>", Kanten als Linien "<n>:edges" nur im Paket der Stufe 0. "n" zählt die Formen im Paket ab 0, denn ein Paket kann in vielen Szenen vorkommen.
@@ -205,11 +242,30 @@ export const Features = T.Object({
 export type Features = Static<typeof Features>;
 
 // ---------- Abgleich ----------
-export const AlignmentRow = T.Object({ rowId: T.String(), deviation: Enum('none', 'only_design', 'only_ebom', 'quantity', 'other_part'), lineUid: T.Optional(Uid), positionPaths: T.Array(T.Array(Uid)), designPart: T.Optional(PartRow), ebomPart: T.Optional(PartRow), designCount: T.Integer(), ebomQuantity: Null(T.Number()), unit: T.Optional(T.String()), proposal: T.Array(EbomOp), exception: T.Optional(T.Object({ reason: T.String(), decidedBy: Id, decidedAt: Instant, stale: T.Boolean() })) });
-export const Alignment = T.Object({ revisionId: Id, version: T.Integer(), designRevisionId: Null(Id), clean: T.Boolean(), counts: T.Record(T.String(), T.Integer()), rows: T.Array(AlignmentRow) });
+/**
+ * Eine Position der EBOM mit ihren Einbauorten oder Einbauorte ohne Position. `none` mit leerem `positionPaths` ist eine Position ohne Geometrie.
+ * `rowId` gilt nur für genau diesen Inhalt. `stale` heißt: seit der Begründung hat sich etwas geändert, die Abweichung ist wieder offen.
+ */
+export const AlignmentRow = T.Object({
+  rowId: T.String(), deviation: Enum('none', 'only_design', 'only_ebom', 'quantity', 'other_part'), lineUid: T.Optional(Uid), findNo: T.Optional(T.Integer()),
+  positionPaths: T.Array(T.Array(Uid)), unassigned: T.Array(T.Integer({ description: 'Stellen in positionPaths, die noch keiner Position zugeordnet sind' })),
+  designPart: T.Optional(PartRow), ebomPart: T.Optional(PartRow), model: T.Optional(T.Object({ designId: Id, name: T.String() }, { description: 'Modell, zu dem noch kein Bauteil gehört' })),
+  designCount: T.Integer(), ebomQuantity: Null(T.Number()), unit: T.Optional(T.String()), proposal: T.Array(EbomOp),
+  exception: T.Optional(T.Object({ reason: T.String(), decidedBy: Id, decidedAt: Instant, stale: T.Boolean() })),
+});
+export type AlignmentRow = Static<typeof AlignmentRow>;
+/** `counts` zählt Zeilen nach Abweichung ohne die begründeten, dazu `excepted` (begründet) und `open` (noch zu klären). `designRevisionId` null = keine Design-BOM zum Vergleichen. */
+export const Alignment = T.Object({
+  revisionId: Id, part: PartRow, version: T.Integer(), designRevisionId: Null(Id), clean: T.Boolean(), counts: T.Record(T.String(), T.Integer()), rows: T.Array(AlignmentRow),
+  ignored: T.Array(T.Object({ positionPath: T.Array(Uid), name: T.String() }), { description: 'Referenzgeometrie, sie zählt nicht mit' }),
+});
 export type Alignment = Static<typeof Alignment>;
 export const ApplyAlignment = T.Object({ version: T.Integer(), rowIds: T.Array(T.String(), { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
-export const AlignmentException = T.Object({ version: T.Integer(), rowId: T.String(), reason: T.String({ minLength: 3 }) });
+/** Ganzes Produkt: jede Baugruppe einmal, darin nur Abweichungen und Positionen ohne Geometrie. */
+export const AlignmentTree = T.Object({ rootRevisionId: Id, clean: T.Boolean(), counts: T.Record(T.String(), T.Integer()), assemblies: T.Integer({ description: 'geprüfte Baugruppen' }), items: T.Array(Alignment) });
+export type AlignmentTree = Static<typeof AlignmentTree>;
+export const ApplyAlignmentTree = T.Object({ items: T.Array(T.Object({ revisionId: Id, version: T.Integer(), rowIds: T.Array(T.String(), { minItems: 1 }) }), { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
+export const AlignmentException = T.Object({ version: T.Integer(), rowId: T.String(), reason: Null(T.String({ minLength: 3, description: 'null nimmt die Begründung zurück' })) });
 
 // ---------- Änderungen, Zusammenarbeit, Verwaltung ----------
 export const ChangeState = Enum('draft', 'in_review', 'approved', 'implemented', 'rejected', 'cancelled');
@@ -294,16 +350,20 @@ export const routes = {
   ebomLines: route('GET /api/revisions/:id/ebom', 'read', { params: IdP, query: RuleQ, res: T.Object({ version: T.Integer(), lines: T.Array(EbomLine) }) }),
   ebomTree: route('GET /api/revisions/:id/ebom/tree', 'read', { params: IdP, query: T.Object({ rule: T.Optional(Rule), depth: T.Optional(T.Integer()) }), res: EbomTree }),
   ebomEdit: route('POST /api/revisions/:id/ebom/ops', 'ebom.edit', { params: IdP, body: EbomEdit, res: EbomEditResult }),
+  ebomEditMany: route('POST /api/ebom/ops', 'ebom.edit', { body: EbomEditMany, res: EbomEditManyResult }),
   ebomTotals: route('GET /api/revisions/:id/ebom/totals', 'read', { params: IdP, query: RuleQ, res: Totals }),
-  whereUsed: route('GET /api/parts/:id/where-used', 'read', { params: IdP, query: T.Object({ rule: T.Optional(Rule), all: T.Optional(T.Boolean()) }), res: T.Array(WhereUsedRow) }),
-  bomCompare: route('POST /api/bom/compare', 'read', { body: T.Object({ left: CompareSide, right: CompareSide, multiLevel: T.Boolean() }), res: T.Array(CompareRow) }),
+  whereUsed: route('GET /api/parts/:id/where-used', 'read', { params: IdP, query: T.Object({ rule: T.Optional(Rule), all: T.Optional(T.Boolean()) }), res: T.Object({ rows: T.Array(WhereUsedRow, { description: 'höchstens 2000' }), total: T.Integer() }) }),
+  bomCompare: route('POST /api/bom/compare', 'read', { body: T.Object({ left: CompareSide, right: CompareSide, multiLevel: T.Boolean() }), res: T.Object({ rows: T.Array(CompareRow, { description: 'mehrstufig nur Unterschiede' }), same: T.Integer({ description: 'Zahl der gleichen Zeilen' }) }) }),
   baselineCreate: route('POST /api/baselines', 'ebom.edit', { body: T.Object({ name: T.String(), rootRevisionId: Id, rule: Rule, note: T.Optional(T.String()) }), res: Baseline }),
   baselineList: route('GET /api/parts/:id/baselines', 'read', { params: IdP, res: T.Array(Baseline) }),
   alignmentGet: route('GET /api/revisions/:id/alignment', 'read', { params: IdP, res: Alignment }),
   alignmentApply: route('POST /api/revisions/:id/alignment/apply', 'ebom.edit', { params: IdP, body: ApplyAlignment, res: EbomEditResult }),
+  alignmentTree: route('GET /api/revisions/:id/alignment/tree', 'read', { params: IdP, res: AlignmentTree }),
+  alignmentTreeApply: route('POST /api/revisions/:id/alignment/tree/apply', 'ebom.edit', { params: IdP, body: ApplyAlignmentTree, res: EbomEditManyResult }),
   alignmentException: route('POST /api/revisions/:id/alignment/exceptions', 'ebom.edit', { params: IdP, body: AlignmentException, res: Alignment }),
   // AP7 Design-BOM und 3D-Aufbereitung
   designCreate: route('POST /api/designs', 'design.edit', { body: T.Object({ name: T.String(), kind: Enum('part', 'assembly'), areaId: Id, partId: T.Optional(Id) }), res: Design }),
+  designList: route('GET /api/designs', 'read', { query: T.Object({ text: T.Optional(T.String({ maxLength: 200 })), kind: T.Optional(Enum('part', 'assembly')), unlinked: T.Optional(T.Boolean({ description: 'nur Modelle ohne Bauteil' })), limit: T.Optional(T.Integer({ minimum: 1, maximum: 200 })) }), res: T.Object({ rows: T.Array(DesignRow) }) }),
   designGet: route('GET /api/designs/:id', 'read', { params: IdP, res: Design }),
   designEdit: route('POST /api/design-revisions/:id/ops', 'design.edit', { params: IdP, body: DesignEdit, res: DesignEditResult }),
   designParts: route('PUT /api/designs/:id/parts', 'design.edit', { params: IdP, body: T.Object({ version: T.Integer(), parts: T.Array(T.Object({ partId: Id, role: DesignRole })) }), res: Design }),

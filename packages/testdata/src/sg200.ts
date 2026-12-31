@@ -144,6 +144,9 @@ export async function installSg200(db: Db, { assets, files }: { assets?: Assets;
     out.baseline = load.insert('baseline', { name: 'Nullserie 2026', kind: 'milestone', root_revision_id: out.revision['100100A'], rule: 'released', note: 'Erste Auslieferung', created_by: base.user['dev:stueckliste'], created_at: day(0, 20) });
     for (const p of PARTS) if (p.nr !== '100110' && p.nr !== '100700' && p.nr !== '100416' && p.nr !== '100417') load.insert('baseline_item', { baseline_id: out.baseline, part_id: out.part[p.nr], revision_id: out.revision[p.nr + 'A'] });
     load.insert('comment', { part_id: out.part['100411'], revision_id: out.revision['100411C'], parent_id: null, body: 'Reicht die Breite von 30 mm auch für die Ausführung Nord?', anchor: null, author_id: base.user['dev:stueckliste'], created_at: '2026-12-15T13:20:00Z', resolved_at: null });
+    const tell = (kind: string, partId: number, de: string, en: string, created_at: string, read_at: string | null) => load.insert('notification', { user_id: base.user['dev:alle'], kind, payload: { text: { de, en }, partId }, created_at, read_at });
+    tell('released', out.part['100411']!, 'Zahnrad z54 Rev. B wurde freigegeben', 'Gear z54 rev. B was released', '2026-04-14T09:30:00Z', '2026-04-14T12:00:00Z');
+    tell('comment', out.part['100411']!, 'Robin Maurer fragt zu Zahnrad z54: „Reicht die Breite von 30 mm auch für die Ausführung Nord?“', 'Robin Maurer asked about gear z54: “Reicht die Breite von 30 mm auch für die Ausführung Nord?”', '2026-12-15T10:12:00Z', null);
 
     await load.flush();
     await tx.query("update number_scheme set next_value = greatest(next_value, case key when 'change' then 2 else 101000 end)");

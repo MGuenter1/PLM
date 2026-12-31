@@ -100,6 +100,11 @@ export function createIndexes({ db, config, onError }: { db: Db; config: () => C
   const status = (name: string, count: number): IndexStatus => ({ name, version, rows: count, ...checked });
   const parts: PartIndex = {
     get version() { return version; },
+    async prepare(keys) {
+      const pending = () => keys.some(key => !store.columns.has(key) && config().attributes.some(a => a.key === key && (a.scope.includes('part') || a.scope.includes('revision'))));
+      // Der laufende Aufbau kann noch mit der alten Konfiguration begonnen haben, der nächste kennt sie
+      for (let round = 0; round < 2 && pending(); round++) await (round || !building ? rebuild() : building);
+    },
     query(q, actor) { const started = performance.now(), out = query(store, q, actor, baselines); return { ...out, tookMs: Math.round((performance.now() - started) * 10) / 10, indexVersion: version }; },
     rows: (ids, columns, actor) => rows(store, ids, columns, actor),
     match: (q, actor) => { const s = store; return select(s, q, actor, baselines).map(r => s.revisionId[r]!); },

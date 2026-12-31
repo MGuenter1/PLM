@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode } from 'react';
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query';
 import type { Client, Config, Input, Output, Problem, RouteName } from '@plm/contracts';
 import { lookup } from '@plm/core/attributes';
@@ -27,17 +27,20 @@ export function useSession(): Session { const s = useContext(Context); if (!s) t
 export const usePlace = (router: Router): Place => useSyncExternalStore(router.subscribe, router.get);
 
 /** Ruft eine lesende Route. Der erste Teil des Schlüssels sagt, welche Live-Meldung die Antwort veralten lässt. */
-export function useCall<N extends RouteName>(topic: 'part' | 'config' | 'job', name: N, input: Input<N>, options: Omit<UseQueryOptions<Output<N>, ClientError>, 'queryKey' | 'queryFn'> = {}) {
+export function useCall<N extends RouteName>(topic: 'part' | 'config' | 'job' | 'notification', name: N, input: Input<N>, options: Omit<UseQueryOptions<Output<N>, ClientError>, 'queryKey' | 'queryFn'> = {}) {
   const { client } = useSession();
   return useQuery<Output<N>, ClientError>({ queryKey: [topic, name, input], queryFn: ({ signal }) => client.call(name, input, { signal }), ...options });
 }
 export const problemOf = (error: unknown): Problem | null => error instanceof ClientError ? error.problem : null;
 
-export function Link({ to, query = {}, ...rest }: { to: string[]; query?: Record<string, string> } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
+export function Link({ to, query = {}, onClick, ...rest }: { to: string[]; query?: Record<string, string> } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
   const { router } = useSession(), place: Place = { path: to, query };
   return <a {...rest} href={router.href(place)} onClick={event => {
+    onClick?.(event);
     if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     router.go(place);
   }} />;
 }
+/** Titel im Reiter des Browsers. Jede Seite setzt ihn, damit offene Reiter und der Verlauf unterscheidbar sind. */
+export function useTitle(title: string | undefined): void { useEffect(() => { document.title = title ? `${title} · PLM` : 'PLM'; }, [title]); }

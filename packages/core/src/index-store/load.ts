@@ -12,7 +12,7 @@ const HEADS = columns(`
     exists (select 1 from change_item i join change_order c on c.id = i.change_id where i.part_id = p.id and c.state in ${OPEN}) or exists (select 1 from change_order c where c.id = r.change_id and c.state in ${OPEN}) as change,
     m.thumbnail, m.revision_id is not null as geometry
   from part p join part_revision r on r.part_id = p.id left join (
-    select d.revision_id, (array_agg(g.thumbnail_sha256 order by array_position(array['primary', 'alternative', 'simplified'], coalesce(pd.role, 'primary')), dr.design_id) filter (where g.thumbnail_sha256 is not null))[1] as thumbnail
+    select d.revision_id, (array_agg(coalesce(dr.thumbnail_sha256, g.thumbnail_sha256) order by array_position(array['primary', 'alternative', 'simplified'], coalesce(pd.role, 'primary')), dr.design_id) filter (where coalesce(dr.thumbnail_sha256, g.thumbnail_sha256) is not null))[1] as thumbnail
     from part_revision o join revision_design d on d.revision_id = o.id join design_revision dr on dr.id = d.design_revision_id left join part_design pd on pd.design_id = dr.design_id and pd.part_id = o.part_id left join geometry g on g.id = dr.geometry_id
     where o.part_id = any($1::bigint[]) and (dr.geometry_id is not null or dr.file_id is not null) group by d.revision_id
   ) m on m.revision_id = r.id

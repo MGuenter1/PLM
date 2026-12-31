@@ -85,6 +85,8 @@ export async function writeSnapshot(db: Db, s: Snapshot): Promise<void> {
   await upsert(db, 'class_attribute', link, 'class_key, attribute_key', setAll(link, ['class_key', 'attribute_key']), s.classes.flatMap(c => c.attributes.filter(a => !a.inheritedFrom).map(a => ({
     class_key: c.key, attribute_key: a.attributeKey, required_from: a.requiredFrom, default_value: a.defaultValue, allowed: a.allowed, min_value: a.minValue, max_value: a.maxValue, sort: a.sort }))));
   const gone = (table: string, set: string, keys: string[]) => db.query(`update ${table} set ${set} where not (key = any($1::text[]))`, [keys]);
+  // Gruppen kennen kein Stilllegen: ohne Attribute darf eine weg
+  await db.query('delete from attribute_group g where not (g.key = any($1::text[])) and not exists (select 1 from attribute_def a where a.group_key = g.key)', [s.groups.map(g => g.key)]);
   await gone('attribute_def', "state = 'retired'", s.attributes.map(a => a.key));
   await gone('part_class', 'active = false', s.classes.map(c => c.key));
   await gone('value_list', 'active = false', s.lists.map(l => l.key));

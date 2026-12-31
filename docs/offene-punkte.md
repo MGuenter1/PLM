@@ -13,3 +13,7 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Baugruppen haben noch kein eigenes Vorschaubild, nur einzelne Teile. `scripts/picture.ts` in `packages/testdata` zeichnet Bilder ohne Grafikkarte und taugt als Vorlage. | AP1 | AP7 |
 | Der Server schickt JSON ungepackt. Eine EBOM mit 51.000 Positionen sind 3,4 MB, gepackt wäre es ein Bruchteil. | AP5 | AP16 |
 | Auflösen von rund 50.000 Positionen schwankt im p95 zwischen 27 und 109 ms (Ziel 100 ms), einer von vier Läufen lag darüber. Vermutlich räumt JavaScript dann Speicher auf. | AP5 | AP16 |
+| Nach einem Typwechsel können Werte stehen bleiben, die nicht zum neuen Typ passen, zum Beispiel „Halle 3“ in einer Zahl. Filter zählen sie als leer, Masken müssen sie anzeigen. | AP3 | AP9 |
+| Ändert sich die Benennungsregel einer Klasse, behalten vorhandene Teile ihren Namen. Neu bilden lässt er sich je Revision mit leerer Benennung, für viele Teile auf einmal fehlt das noch in der Massenänderung. Die Verwaltung sollte darauf hinweisen. | AP3 | AP4, AP11 |
+| Die Glocke zeigt `payload.text` (`de`, `en`) und führt mit `partId` zum Teil. Der Vertrag beschreibt den Inhalt einer Benachrichtigung noch nicht, und außer den Beispieldaten legt noch nichts welche an. | AP2 | AP12 |
+| Bereich „Änderungen“ zeigt nur einen Hinweis. | AP2 | AP12 |

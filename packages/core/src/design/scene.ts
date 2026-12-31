@@ -21,6 +21,9 @@ export function compose(a: readonly number[], b: readonly number[]): number[] {
 export async function readScene({ db, actor }: Ctx, rootId: number, ruleText?: string): Promise<Scene> {
   const rule = parseRule(ruleText), designs = new Map<number, Design>(), revs = new Map<number, Rev>(), byDesign = new Map<number, Rev[]>(), positions = new Map<number, Position[]>(), revisions = new Map<number, RuleRevision[]>(), baseline = new Map<number, number>();
 
+  // Ein Vorschlag aus einem Import zeigt genau die Stände, die er mitbringt, sonst die neuesten
+  const [root] = await db.query<{ design: number; pending: boolean }>('select design_id as design, pending from design_revision where id = $1', [rootId]), proposal = root?.pending ?? false;
+
   const loadDesigns = async (wanted: number[]) => {
     const ids = [...new Set(wanted)].filter(id => !designs.has(id));
     if (!ids.length) return;
@@ -31,7 +34,7 @@ export async function readScene({ db, actor }: Ctx, rootId: number, ruleText?: s
     const states = await db.query<Rev>(
       `select dr.id, dr.design_id as "designId", dr.geometry_id as "geometryId", dr.attrs->>'color' as color, r.id as "revisionId", r.part_id as "partId"
        from design_revision dr left join revision_design rd on rd.design_revision_id = dr.id left join part_design pd on pd.design_id = dr.design_id and pd.role = 'primary'
-       left join part_revision r on r.id = rd.revision_id and r.part_id = pd.part_id where dr.design_id = any($1::bigint[]) order by dr.id, r.seq`, [ids]);
+       left join part_revision r on r.id = rd.revision_id and r.part_id = pd.part_id where dr.design_id = any($1::bigint[]) and (not dr.pending or $2) order by dr.id, r.seq`, [ids, proposal]);
     for (const r of states) if (!revs.has(r.id) || r.revisionId !== null) { revs.set(r.id, r); (byDesign.get(r.designId) ?? byDesign.set(r.designId, []).get(r.designId)!).push(r); }
     const parts = list.flatMap(d => d.partId ?? []);
     if (rule.kind === 'date') for (const r of await db.query<RuleRevision & { partId: number }>('select id, part_id as "partId", seq, released_at as "releasedAt", valid_from as "validFrom", withdrawn_at as "withdrawnAt" from part_revision where part_id = any($1::bigint[]) order by part_id, seq', [parts])) (revisions.get(r.partId) ?? revisions.set(r.partId, []).get(r.partId)!).push(r);
@@ -39,6 +42,7 @@ export async function readScene({ db, actor }: Ctx, rootId: number, ruleText?: s
   };
   /** Der Modellstand folgt der Revision des Bauteils. Reine Gliederung hat keine und nimmt den neuesten. */
   const choose = (d: Design, fixed: number | null): Rev => {
+    if (proposal) return revs.get(fixed ?? d.latest)!;
     if (rule.kind === 'latest') return revs.get(d.latest)!;
     if (rule.kind === 'as_released' || d.partId === null) return revs.get(fixed ?? d.latest)!;
     const released = d.partReleased ?? d.partLatest, revision = rule.kind === 'released' ? released : rule.kind === 'date' ? validOn(revisions.get(d.partId) ?? [], rule.day)?.id ?? d.partLatest : baseline.get(d.partId) ?? released;
@@ -46,7 +50,6 @@ export async function readScene({ db, actor }: Ctx, rootId: number, ruleText?: s
   };
   const visible = (d: Design) => canSee(actor, d.areaId) && (d.partAreaId === null || canSee(actor, d.partAreaId));
 
-  const [root] = await db.query<{ design: number }>('select design_id as design from design_revision where id = $1', [rootId]);
   if (root) await loadDesigns([root.design]);
   if (!root || !visible(designs.get(root.design)!)) throw new ProblemError('not_found');
 
@@ -66,7 +69,7 @@ export async function readScene({ db, actor }: Ctx, rootId: number, ruleText?: s
     const i = nodes.parent.length, d = designs.get(r.designId)!, seen = visible(d);
     if (i >= NODE_LIMIT) throw new ProblemError('too_large', { text: { de: `Die Baugruppe hat mehr als ${NODE_LIMIT.toLocaleString('de')} Teile. Bitte eine Unterbaugruppe öffnen.`, en: `The assembly has more than ${NODE_LIMIT.toLocaleString('en')} parts. Please open a subassembly.` } });
     if (seen && r.geometryId !== null && !shapeOf.has(r.geometryId)) shapeOf.set(r.geometryId, shapeOf.size);
-    nodes.parent.push(parent); nodes.uid.push(uid); nodes.name.push(seen ? name : ''); nodes.designId.push(d.id); nodes.partId.push(seen ? d.partId : null); nodes.revisionId.push(seen ? r.revisionId : null);
+    nodes.parent.push(parent); nodes.uid.push(uid); nodes.name.push(seen ? name : ''); nodes.designId.push(d.id); nodes.partId.push(seen ? d.partId : null); nodes.revisionId.push(seen ? r.revisionId ?? d.partLatest : null);
     nodes.shape.push(seen && r.geometryId !== null ? shapeOf.get(r.geometryId)! : -1); nodes.transform.push(...transform); nodes.color.push(seen ? r.color : null);
     if (reference) nodes.reference.push(i);
     world.push(parent < 0 ? transform : compose(world[parent]!, transform));

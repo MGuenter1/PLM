@@ -23,7 +23,7 @@ export type Record_ = (db: Db, e: RecordEntry) => Promise<void>;
 /** Zustand eines Index. `checkedAt` und `checkOk` stammen vom nächtlichen Vergleich mit der Datenbank. */
 export interface IndexStatus { name: string; version: number; rows: number; checkedAt?: string; checkOk?: boolean }
 /** Spaltenindex (AP5). Antwortet nur aus dem Speicher und nur mit Teilen, die der Benutzer sehen darf. Kennt den letzten abgeschlossenen Stand, nie die laufende Transaktion. */
-export interface PartIndex { readonly version: number; query(q: PartsQuery, actor: Actor): PartsResult; rows(revisionIds: number[], columns: string[], actor: Actor): PartRow[]; match(q: Pick<PartsQuery, 'text' | 'filters' | 'within' | 'rule'>, actor: Actor): Uint32Array; values(revisionIds: number[], key: string, actor: Actor): (AttrValue | null)[]; suggest(text: string, limit: number, actor: Actor): PartRow[]; status(): IndexStatus }
+export interface PartIndex { readonly version: number; /** Wartet, falls ein Attribut gerade erst veröffentlicht wurde und der Neuaufbau noch läuft. Sonst sofort fertig. */ prepare(keys: readonly string[]): Promise<void>; query(q: PartsQuery, actor: Actor): PartsResult; rows(revisionIds: number[], columns: string[], actor: Actor): PartRow[]; match(q: Pick<PartsQuery, 'text' | 'filters' | 'within' | 'rule'>, actor: Actor): Uint32Array; values(revisionIds: number[], key: string, actor: Actor): (AttrValue | null)[]; suggest(text: string, limit: number, actor: Actor): PartRow[]; status(): IndexStatus }
 /**
  * Strukturindex (AP5). Liest nur, geschrieben wird immer in die Datenbank.
  * Eine Regel `baseline:N` braucht vorher `prepare`. Für jede Regel aus der Eingabe einer Route erledigt das der Verteiler.
