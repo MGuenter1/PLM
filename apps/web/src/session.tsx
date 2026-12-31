@@ -1,0 +1,43 @@
+import { createContext, useContext, useMemo, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode } from 'react';
+import { useQuery, type UseQueryOptions } from '@tanstack/react-query';
+import type { Client, Config, Input, Output, Problem, RouteName } from '@plm/contracts';
+import { lookup } from '@plm/core/attributes';
+import type { Locale } from '@plm/core/naming';
+import { ClientError } from './client/error.ts';
+import type { Place, Router } from './router.ts';
+import { de, type TextKey } from './texts/de.ts';
+import { en } from './texts/en.ts';
+
+export type Translate = (key: TextKey, values?: Record<string, string | number>) => string;
+export const translator = (locale: Locale): Translate => { const texts = locale === 'en' ? en : de; return (key, values) => values ? texts[key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? '')) : texts[key]; };
+
+export interface Person { id: number; name: string; roles: string[] }
+/** Wie sich jemand anmeldet, ist je Umfeld verschieden: Sitzung auf dem Server, Auswahl in der Vorschau. */
+export interface Auth { users(): Promise<Person[]>; signIn(userId: number): Promise<void>; signOut?(): Promise<void> }
+export interface Preview { kept: boolean; reset(): Promise<void> }
+export interface Session { client: Client; auth: Auth; router: Router; preview?: Preview | undefined; config: Config; look: ReturnType<typeof lookup>; locale: Locale; t: Translate; /** Beschriftung in der gewählten Sprache */ label(text: { de: string; en?: string | undefined } | undefined): string }
+
+const Context = createContext<Session | null>(null);
+export function SessionProvider({ children, config, ...rest }: Omit<Session, 'look' | 'locale' | 't' | 'label'> & { children: ReactNode }) {
+  const { client, auth, router, preview } = rest;
+  const session = useMemo((): Session => { const locale = config.me.locale; return { client, auth, router, preview, config, locale, look: lookup(config), t: translator(locale), label: text => !text ? '' : locale === 'en' && text.en ? text.en : text.de }; }, [client, auth, router, preview, config]);
+  return <Context value={session}>{children}</Context>;
+}
+export function useSession(): Session { const s = useContext(Context); if (!s) throw new Error('Sitzung fehlt'); return s; }
+export const usePlace = (router: Router): Place => useSyncExternalStore(router.subscribe, router.get);
+
+/** Ruft eine lesende Route. Der erste Teil des Schlüssels sagt, welche Live-Meldung die Antwort veralten lässt. */
+export function useCall<N extends RouteName>(topic: 'part' | 'config' | 'job', name: N, input: Input<N>, options: Omit<UseQueryOptions<Output<N>, ClientError>, 'queryKey' | 'queryFn'> = {}) {
+  const { client } = useSession();
+  return useQuery<Output<N>, ClientError>({ queryKey: [topic, name, input], queryFn: ({ signal }) => client.call(name, input, { signal }), ...options });
+}
+export const problemOf = (error: unknown): Problem | null => error instanceof ClientError ? error.problem : null;
+
+export function Link({ to, query = {}, ...rest }: { to: string[]; query?: Record<string, string> } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
+  const { router } = useSession(), place: Place = { path: to, query };
+  return <a {...rest} href={router.href(place)} onClick={event => {
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    router.go(place);
+  }} />;
+}

@@ -34,7 +34,7 @@ async function local(): Promise<Setup> {
   const as = async (userId: number) => {
     const channel = new MessageChannel();
     channels.push(channel);
-    serve({ app: system.app, port: channel.port1 as unknown as Port, userId, users: [], kept: false, files: () => urls, onFile: run => { tell.add(run); }, reset: async () => {} });
+    serve({ app: system.app, port: channel.port1 as unknown as Port, userId, users: [], kept: false, files: () => urls, onFile: run => { tell.add(run); } });
     return (await connect(channel.port2 as unknown as Port)).client;
   };
   return { system, client: await as(system.user['dev:alle']), as, read: async url => new Uint8Array(await (await fetch(url)).arrayBuffer()), async stop() { channels.forEach(c => { c.port1.close(); c.port2.close(); }); await system.stop(); } };

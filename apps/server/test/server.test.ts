@@ -76,6 +76,9 @@ describe('Server', () => {
     expect(page.headers).toMatchObject({ 'content-encoding': 'br', 'cache-control': 'no-cache' });
     expect(page.headers['content-security-policy']).toContain("default-src 'self'");
     expect((await get('/assets/app-1a2b.js')).headers['cache-control']).toContain('immutable');
+    const html = { accept: 'text/html,*/*' };
+    expect((await get('/bauteile/17?rev=4', html)).body).toContain('<title>PLM</title>');
+    expect((await get('/api/gibt-es-nicht', html)).statusCode).toBe(404);
     for (const url of ['/../geheim.txt', '/assets/../../geheim.txt', '/%2e%2e/geheim.txt', '/assets/..%2f..%2fgeheim.txt']) expect((await get(url)).statusCode, url).toBe(404);
   });
   it('meldet, ob die Datenbank erreichbar ist', async () => { expect((await server.inject({ url: '/health' })).json()).toEqual({ ok: true }); });

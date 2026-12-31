@@ -17,11 +17,19 @@
     "test:pg": "node scripts/test-pg.ts",
     "dev": "node apps/server/src/main.ts",
     "licenses": "node scripts/licenses.ts",
-    "seed": "node scripts/seed.ts"
+    "seed": "node scripts/seed.ts",
+    "dev:web": "vite apps/web",
+    "build": "vite build apps/web",
+    "build:preview": "vite build apps/preview",
+    "size": "node scripts/bundle-size.ts",
+    "test:ui": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "22.20.8",
     "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "vitest": "5.1.2"

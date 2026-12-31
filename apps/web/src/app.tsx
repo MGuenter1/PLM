@@ -1,0 +1,77 @@
+import { Component, StrictMode, useEffect, useState, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import type { Client, Config, LiveEvent } from '@plm/contracts';
+import { Button, Empty, Loading } from '@plm/ui';
+import '@plm/ui/style.css';
+import './app.css';
+import { ClientError } from './client/error.ts';
+import { ClassPage } from './features/admin/classes.tsx';
+import { PartList } from './features/parts/list.tsx';
+import { PartSheet } from './features/parts/sheet.tsx';
+import { StartPage } from './features/start/start.tsx';
+import { TreePage } from './features/structure/tree.tsx';
+import { Frame } from './frame.tsx';
+import type { Router } from './router.ts';
+import { problemOf, SessionProvider, translator, usePlace, useSession, type Auth, type Person, type Preview } from './session.tsx';
+
+export interface AppParts { client: Client; auth: Auth; router: Router; preview?: Preview }
+const browser = translator(typeof navigator !== 'undefined' && !navigator.language.startsWith('de') ? 'en' : 'de');
+
+function refreshOn(queries: QueryClient): (event: LiveEvent) => void {
+  return event => {
+    if (event.type === 'resync') void queries.invalidateQueries();
+    if (event.type === 'parts') void queries.invalidateQueries({ queryKey: ['part'] });
+    if (event.type === 'config') { void queries.invalidateQueries({ queryKey: ['config'] }); void queries.invalidateQueries({ queryKey: ['part'] }); }
+    if (event.type === 'job') void queries.invalidateQueries({ queryKey: ['job'] });
+  };
+}
+
+class Guard extends Component<{ children: ReactNode; reset: string }, { failed: boolean; reset: string }> {
+  override state = { failed: false, reset: this.props.reset };
+  static getDerivedStateFromError() { return { failed: true }; }
+  static getDerivedStateFromProps(props: { reset: string }, state: { reset: string }) { return props.reset === state.reset ? null : { failed: false, reset: props.reset }; }
+  override render() { return this.state.failed ? <Empty title={browser('error.title')}><Button onClick={() => this.setState({ failed: false })}>{browser('retry')}</Button></Empty> : this.props.children; }
+}
+
+function Pages() {
+  const { router, t, look } = useSession(), { path: [area, id, more], query } = usePlace(router), number = Number(id);
+  switch (area) {
+    case undefined: return <StartPage />;
+    case 'bauteile': return id === undefined ? <PartList /> : <PartSheet key={id} id={number} revision={query['rev'] ? Number(query['rev']) : undefined} />;
+    case 'struktur': return <TreePage key={id} id={id === undefined ? undefined : number} rule={query['ansicht'] ?? 'latest'} />;
+    case 'verwaltung': return <ClassPage classKey={more && look.classes.has(more) ? more : 'bauteil'} />;
+    case 'aenderungen': return <Empty title={t('soon.title')}><p>{t('soon.changes')}</p></Empty>;
+    default: return <Empty title="404" />;
+  }
+}
+
+/** Vor der Anmeldung ist die Konfiguration mit den Namen eigener Rollen noch nicht da. */
+const roleName = (key: string) => ({ admin: browser('role.admin'), approver: browser('role.approver'), bom: browser('role.bom'), designer: browser('role.designer'), reader: browser('role.reader') })[key] ?? key;
+function SignIn({ auth, done }: { auth: Auth; done: () => void }) {
+  const [people, setPeople] = useState<Person[]>([]);
+  useEffect(() => { void auth.users().then(setPeople, () => {}); }, [auth]);
+  return (
+    <main className="signin"><h1>{browser('user.choose')}</h1><p className="dim">{browser('user.chooseHint')}</p>
+      <ul>{people.map(p => <li key={p.id}><Button onClick={() => { void auth.signIn(p.id).then(done); }}><span className="face">{p.name.split(' ').map(w => w[0]).join('')}</span><span>{p.name}</span><span className="dim">{p.roles.map(roleName).join(', ')}</span></Button></li>)}</ul>
+    </main>
+  );
+}
+
+function Root({ client, auth, router, preview }: AppParts) {
+  const config = useQuery<Config, ClientError>({ queryKey: ['config'], queryFn: () => client.call('configGet', { body: {} }) }), place = usePlace(router), signedIn = config.data !== undefined;
+  const [queries] = useState(() => refreshOn(root!));
+  useEffect(() => signedIn ? client.live(queries) : undefined, [client, queries, signedIn, config.data?.me.id]);
+  useEffect(() => { if (config.data) document.documentElement.lang = config.data.me.locale; }, [config.data]);
+  if (problemOf(config.error)?.code === 'unauthenticated') return <SignIn auth={auth} done={() => { root!.clear(); void config.refetch(); }} />;
+  if (config.data) return <SessionProvider {...{ client, auth, router, preview }} config={config.data}><Frame><Guard reset={place.path.join('/')}><Pages /></Guard></Frame></SessionProvider>;
+  if (config.error) return <Empty title={browser('error.title')}><p>{config.error.problem.message.de}</p><Button onClick={() => void config.refetch()}>{browser('retry')}</Button></Empty>;
+  return <Loading>{browser('loading')}</Loading>;
+}
+
+let root: QueryClient | null = null;
+/** Startet die Oberfläche. Server und Vorschau unterscheiden sich nur in den vier Teilen, die sie hier übergeben. */
+export function startApp(parts: AppParts, element: HTMLElement): void {
+  root = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: (n, error) => n < 2 && problemOf(error)?.code === 'unavailable', refetchOnWindowFocus: false } } });
+  createRoot(element).render(<StrictMode><QueryClientProvider client={root}><Root {...parts} /></QueryClientProvider></StrictMode>);
+}
