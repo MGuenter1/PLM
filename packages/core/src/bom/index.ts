@@ -1,6 +1,4 @@
 // AP6 Stücklisten und Abgleich
-import type { Static } from '@sinclair/typebox';
-import type { WhereUsedRow } from '@plm/contracts';
 import { canSee } from '../access/actor.ts';
 import { ProblemError } from '../problem.ts';
 import type { Ctx, Handlers } from '../runtime.ts';
@@ -8,10 +6,9 @@ import { applyAlignment, readAlignment, readAlignmentTree, setException } from '
 import { createBaseline, listBaselines } from './baseline.ts';
 import { compareBoms } from './compare.ts';
 import { editSheets } from './edit.ts';
-import { loadParts, loadSheets, rowsOf, toLines, type Sheet } from './sheet.ts';
+import { loadSheets, toLines, type Sheet } from './sheet.ts';
 import { readTotals } from './totals.ts';
-
-const WHERE_USED_LIMIT = 2000;
+import { readWhereUsed } from './where-used.ts';
 
 /** Stückliste einer Revision, die der Benutzer sehen darf. */
 async function visibleSheet({ db, actor }: Ctx, revisionId: number): Promise<Sheet> {
@@ -33,21 +30,7 @@ export const handlers: Handlers = {
     const { edits: done } = await editSheets(ctx, edits, { dryRun, path: i => `edits.${i}.ops` });
     return { edits: done };
   },
-  async whereUsed(ctx, { id, all = false }) {
-    const { db, actor } = ctx, part = (await loadParts(db, [id])).get(id);
-    if (!part || !canSee(actor, part.areaId)) throw new ProblemError('not_found');
-    const found = ctx.structure.parents(id, all).map(p => ({ ...p, revisionId: p.parentRevisionId, substitute: false }));
-    const substitutes = await db.query<{ revisionId: number; quantity: number | null; top: boolean }>(
-      `select l.revision_id as "revisionId", sum(l.quantity * u.factor / b.factor) as quantity, not exists (select 1 from ebom_line x join part o on o.latest_revision_id = x.revision_id where x.child_part_id = p.id) as top
-       from ebom_substitute s join ebom_line l on l.id = s.line_id join part p on p.latest_revision_id = l.revision_id join unit u on u.code = l.unit join unit b on b.code = $2 where s.part_id = $1 group by l.revision_id, p.id`, [id, part.baseUnit]);
-    const all_ = [...found, ...substitutes.map(s => ({ ...s, level: 1, substitute: true }))].sort((a, b) => a.level - b.level || Number(a.substitute) - Number(b.substitute));
-    const rows = await rowsOf(ctx, all_.slice(0, WHERE_USED_LIMIT).map(p => p.revisionId));
-    return {
-      total: all_.length,
-      rows: all_.slice(0, WHERE_USED_LIMIT).map((p): Static<typeof WhereUsedRow> => ({ parent: rows.get(p.revisionId)!, quantity: p.quantity, unit: part.baseUnit, level: p.level, top: p.top, ...(p.substitute && { substitute: true }) }))
-        .sort((a, b) => a.level - b.level || Number(a.substitute ?? false) - Number(b.substitute ?? false) || a.parent.number.localeCompare(b.parent.number)),
-    };
-  },
+  whereUsed: (ctx, { id, all = false, rule }) => readWhereUsed(ctx, id, all, rule),
   async ebomTotals(ctx, { id, rule }) {
     const [root] = await ctx.db.query<{ partId: number; area: number }>('select p.id as "partId", p.area_id as area from part_revision r join part p on p.id = r.part_id where r.id = $1', [id]);
     if (!root || !canSee(ctx.actor, root.area)) throw new ProblemError('not_found');
