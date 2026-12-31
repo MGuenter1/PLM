@@ -1,0 +1,47 @@
+// Startet den Server. Alle Einstellungen kommen aus Umgebungsvariablen, siehe README.
+import { mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { createApp } from '@plm/core';
+import { migrate, type DbHandle } from '@plm/db';
+import { installCatalog } from '@plm/db/catalog';
+import { readMigrations } from '@plm/db/migrations';
+import { devAuth } from './auth.ts';
+import { buildServer } from './server.ts';
+import { diskFiles, diskUploads } from './stores.ts';
+
+const env = process.env, production = env.NODE_ENV === 'production', dataDir = env.PLM_DATA_DIR ?? '.data', log = (text: string, detail?: unknown) => console.log(new Date().toISOString(), text, detail ?? '');
+if (production && env.PLM_DEV_LOGIN !== '1') throw new Error('Die Anmeldung für den Betrieb kommt mit Arbeitspaket 14. Zum Ausprobieren in einem geschützten Netz PLM_DEV_LOGIN=1 setzen.');
+if (production && !env.PLM_DATABASE_URL) throw new Error('PLM_DATABASE_URL fehlt.');
+
+async function openDatabase(): Promise<DbHandle> {
+  if (env.PLM_DATABASE_URL) { const { openPg } = await import('@plm/db/pg'); return openPg({ url: env.PLM_DATABASE_URL, max: Number(env.PLM_DATABASE_POOL ?? 10), onError: e => log('Datenbank', e) }); }
+  log('Ohne PLM_DATABASE_URL läuft PostgreSQL eingebettet, nur zum Entwickeln.');
+  const [{ PGlite }, { pg_trgm }, { wrapPglite }] = await Promise.all([import('@electric-sql/pglite'), import('@electric-sql/pglite/contrib/pg_trgm'), import('@plm/db/pglite')]);
+  await mkdir(dataDir, { recursive: true });
+  return wrapPglite(await PGlite.create(`${dataDir}/pglite`, { extensions: { pg_trgm } }));
+}
+
+const db = await openDatabase(), done = await migrate(db, readMigrations());
+if (done.length) log('Migrationen eingespielt:', done.join(', '));
+if (await installCatalog(db)) log('Startkatalog eingerichtet');
+if (!production && !(await db.query('select 1 as ok from app_user limit 1')).length) {
+  const { installSg200 } = await import('@plm/testdata/sg200');
+  await installSg200(db);
+  log('Beispielgetriebe SG-200 angelegt');
+}
+
+const files = diskFiles(dataDir), app = await createApp({ db, files, uploads: diskUploads(dataDir), checkOutput: !production, parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
+const server = await buildServer({ app, db, files, auth: devAuth(db, env.PLM_SESSION_SECRET), web: env.PLM_WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url)) });
+log(`Bereit unter ${await server.listen({ port: Number(env.PORT ?? 3000), host: env.HOST ?? '127.0.0.1' })}`);
+// Aufräumen einmal am Tag. Laufen mehrere Server, erledigt es der erste, der den Auftrag holt.
+const daily = setInterval(() => { app.enqueue('system.cleanup', {}).catch(e => log('FEHLER Aufräumen', e)); }, 86_400_000);
+daily.unref();
+
+let stopping = false;
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, async () => {
+  if (stopping) return;
+  stopping = true;
+  log('Wird beendet');
+  await server.close(); await app.stop(); await db.close();
+  process.exit(0);
+});

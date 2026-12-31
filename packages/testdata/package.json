@@ -1,1 +1,18 @@
-{ "name": "@plm/testdata", "version": "0.1.0", "private": true, "type": "module", "exports": { ".": "./src/index.ts", "./sg200": "./src/sg200.ts", "./assets": "./src/assets.ts", "./testing": "./src/testing.ts" }, "dependencies": { "@plm/contracts": "0.1.0", "@plm/core": "0.1.0", "@plm/db": "0.1.0" }, "devDependencies": {} }
+{
+  "name": "@plm/testdata",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./sg200": "./src/sg200.ts",
+    "./assets": "./src/assets.ts",
+    "./testing": "./src/testing.ts",
+    "./generator": "./src/generator.ts"
+  },
+  "dependencies": {
+    "@plm/contracts": "0.1.0",
+    "@plm/core": "0.1.0",
+    "@plm/db": "0.1.0"
+  }
+}
