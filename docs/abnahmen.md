@@ -39,3 +39,22 @@ Gemessen mit `scripts/measure-config.ts`: zwei Serverprozesse an einem PostgreSQ
 | Neues Attribut an der Klasse Schraube, höchstens 5 s bis überall sichtbar, pflegbar und filterbar | An der Zylinderschraube: sichtbar in beiden Prozessen nach 0,1 s, im zweiten Prozess eingetragen und in beiden gefiltert nach 3,3 s, ohne Neustart. Fast die ganze Zeit braucht der Neuaufbau des Filterindex. Dazu ein Test mit zwei Prozessen in `packages/core/test/draft.test.ts` |
 | Probelauf über 100.000 Teile unter 10 s, gleich einer unabhängigen Abfrage | 2,8 bis 3,9 s für 8 Änderungen auf einmal. Alle 8 Befunde stimmen genau mit SQL überein, zum Beispiel 31.781 Teile über der neuen Höchstlänge. Dieselbe Prüfung mit 11 Befunden läuft als Test auf beiden Datenbanken |
 | Zurücknehmen stellt den vorigen Stand her, Werte bleiben | Konfiguration und Prüfsumme über alle Werte gleich wie vorher, der Wert des zurückgenommenen Attributs bleibt. Auch nach Typwechsel: aus „012“ wird 12 und wieder „012“, belegt in `draft.test.ts` |
+
+## AP6 Stücklisten und Abgleich, 31.12.2026
+
+| Abnahme | Beleg |
+| --- | --- |
+| Mindestens 40 Tests mit kleinen, von Hand geprüften Beispielen | 91 Tests auf PGlite und PostgreSQL 19: 30 für den Kern des Abgleichs (`abgleich-kern.test.ts`), 19 für Ableiten, Begründen und Freigabe (`abgleich.test.ts`), 26 für Bearbeiten und Verwendung (`stuecklisten.test.ts`), 16 für Mengen, Masse, Vergleich und Baselines (`stuecklisten-auswertung.test.ts`), alle in `packages/core/test`. Dazu 9 Vertragstests über beide Zugänge |
+| Gliederungsbaugruppen, Referenzgeometrie, Meterware, Alternativteile, gleiche Teile in zwei Positionen, verschobene Unterbaugruppe | Jeder Fall mit eigenen Beispielen, einmal für den Kern und einmal mit Datenbank. Am Getriebe SG-200 findet der Abgleich genau die fünf eingebauten Abweichungen |
+| Ableiten, dann Abgleich ergibt keine Abweichung | `abgleich-zufall.test.ts`: 24 zufällige Produkte mit je vier Baugruppen und verschachtelten Gliederungen, danach stimmt auch jede Menge mit einer unabhängigen Zählung überein |
+| Jede eingestreute Abweichung wird mit der richtigen Art gefunden | Derselbe Test, Änderungen an EBOM und 3D-Modell: jede Art mehr als 30-mal, nichts übersehen und nichts zu viel gemeldet. Dazu 3.000 zufällige Paare für den Kern |
+| 10.000 EBOM-Zeilen gegen 44.000 Positionen, p95 unter 500 ms | 10.559 Zeilen gegen 45.898 Einbauorte in 541 Baugruppen: p95 339 ms. Alles in einer flachen Baugruppe mit 10.000 Zeilen: p95 473 ms. Je 100 Durchläufe |
+
+Gemessen mit `scripts/measure-bom.ts` auf PostgreSQL 19.0, 4 Kerne, nur Serverseite. Weitere Zahlen an demselben Produkt, je 30 Durchläufe, p95:
+
+| Vorgang | Wert |
+| --- | --- |
+| Vergleich Design gegen EBOM, alle Ebenen | 484 ms |
+| Vergleich EBOM gegen EBOM, alle Ebenen | 285 ms |
+| Mengenübersicht mit Masse, 7.020 verschiedene Teile | 99 ms |
+| Verwendung eines Teils bis zum Produkt | 9 ms |
