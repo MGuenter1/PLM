@@ -1,2 +1,5 @@
 # Prüfsummen hängen am genauen Inhalt: keine Umwandlung der Zeilenenden
 packages/testdata/assets/** -text -diff linguist-generated
+# Alle Pakete hängen hier Zeilen an: beim Zusammenführen beide Seiten behalten
+docs/offene-punkte.md merge=union
+docs/abnahmen.md merge=union
