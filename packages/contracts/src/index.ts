@@ -150,8 +150,8 @@ export type EbomOp = Static<typeof EbomOp>;
 /** Eine ältere `version` ist erlaubt, solange niemand dieselben Positionen geändert hat. Sonst kommt `conflict` mit dem aktuellen Stand. */
 export const EbomEdit = T.Object({ version: T.Integer({ description: 'Version der Revision' }), ops: T.Array(EbomOp, { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
 export const EbomEditResult = T.Object({ version: T.Integer(), lines: T.Array(EbomLine), undo: T.Array(EbomOp) });
-/** Schritte in mehreren Baugruppen, ganz oder gar nicht. */
-export const EbomEditMany = T.Object({ edits: T.Array(T.Object({ revisionId: Id, version: T.Integer(), ops: T.Array(EbomOp, { minItems: 1 }) }), { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
+/** Schritte in mehreren Baugruppen, ganz oder gar nicht. Eine Baugruppe ohne Schritte ist erlaubt, damit sich das Ergebnis unverändert zurückgeben lässt. */
+export const EbomEditMany = T.Object({ edits: T.Array(T.Object({ revisionId: Id, version: T.Integer(), ops: T.Array(EbomOp) }), { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
 export const EbomEditManyResult = T.Object({ edits: T.Array(T.Object({ revisionId: Id, version: T.Integer(), undo: T.Array(EbomOp) }), { description: 'mit `undo` als `ops` und der neuen `version` wieder an ebomEditMany gegeben, macht es alles rückgängig' }) });
 export type EbomEditManyResult = Static<typeof EbomEditManyResult>;
 export const WhereUsedRow = T.Object({ parent: PartRow, quantity: Null(T.Number({ description: 'in der Grundeinheit des Teils, null = nach Bedarf' })), unit: T.String(), level: T.Integer(), top: T.Boolean(), substitute: T.Optional(T.Boolean({ description: 'dort nur als Alternativteil eingetragen' })) });
