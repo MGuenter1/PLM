@@ -1,10 +1,10 @@
 import type { Static } from '@sinclair/typebox';
 import type { Attrs, Output, Part, Revision, RevisionHead } from '@plm/contracts';
 import { allowedIn, canSee } from '../access/actor.ts';
-import { goalOf, missingFor } from '../config/attributes.ts';
 import { ProblemError } from '../problem.ts';
 import { parseRule, validOn } from '../rules.ts';
 import type { Ctx, Db } from '../runtime.ts';
+import { findMissing } from './checks.ts';
 
 type Head = Static<typeof RevisionHead>;
 interface PartRow { id: number; number: string; class_key: string; base_unit: string; area_id: number; usage_state: Part['usage']; replaced_by: number | null; predecessor_id: number | null; merged_into: number | null; attrs: Attrs; version: number; latest_revision_id: number; released_revision_id: number | null }
@@ -41,7 +41,7 @@ export async function readPartDetail(ctx: Ctx, partId: number, choice: { revisio
      left join part_design pd on pd.design_id = d.id and pd.part_id = $2 left join geometry g on g.id = dr.geometry_id
      where rd.revision_id = $1 order by array_position(array['primary','alternative','simplified'], coalesce(pd.role, 'primary')), d.id`, [r.id, p.id]);
   const attachments = await db.query<Revision['attachments'][number]>('select a.id, a.kind, a.title, f.sha256, f.name, b.size from attachment a join file f on f.id = a.file_id join blob b using (sha256) where a.revision_id = $1 order by a.sort, a.id', [r.id]);
-  const goal = goalOf(r.state), thumbnail = designs.find(d => d.thumbnail)?.thumbnail;
+  const missing = await findMissing(ctx, [{ revisionId: r.id, partId: p.id, classKey: p.class_key, state: r.state, attrs: { ...p.attrs, ...r.attrs } }]), thumbnail = designs.find(d => d.thumbnail)?.thumbnail;
   return {
     part: {
       id: p.id, number: p.number, classKey: p.class_key, baseUnit: p.base_unit, areaId: p.area_id, usage: p.usage_state, attrs: p.attrs, version: p.version, latestRevisionId: p.latest_revision_id, revisions: revisions.map(toHead), may: allowedIn(actor, config, p.area_id),
@@ -49,7 +49,7 @@ export async function readPartDetail(ctx: Ctx, partId: number, choice: { revisio
     },
     revision: {
       ...toHead(r), partId: p.id, names: r.names, attrs: r.attrs, updatedAt: r.updated_at, version: r.version,
-      missing: goal ? missingFor(config, { classKey: p.class_key, attrs: { ...p.attrs, ...r.attrs } }, goal) : [],
+      missing: missing.get(r.id) ?? [],
       designs: designs.map(({ thumbnail: _, ...d }) => d), attachments, ...(thumbnail && { thumbnail }),
     },
   };

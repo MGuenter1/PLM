@@ -14,7 +14,7 @@ test('Anmelden, suchen, Datenblatt über die eigene Adresse, hochladen', async (
   await expect(page.getByRole('heading', { name: 'Zahnrad z54' })).toBeVisible();
   await expect(page).toHaveURL(/\/bauteile\/\d+/);
   await page.reload();   // die Adresse führt nach dem Neuladen wieder hierher
-  await expect(page.getByText('2 Angaben fehlen für die Freigabe')).toBeVisible();
+  await expect(page.getByText('2 Punkte sind bis zur Freigabe offen')).toBeVisible();
   await expect.poll(() => page.locator('.picture img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320);
   await page.getByRole('link', { name: 'Start' }).click();
   await page.locator('#upload').setInputFiles({ name: 'Halter.step', mimeType: 'model/step', buffer: Buffer.alloc(9_000_000, 3) });

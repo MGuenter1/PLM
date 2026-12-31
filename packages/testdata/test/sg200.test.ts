@@ -59,7 +59,7 @@ describe('Beispielgetriebe SG-200', () => {
   it('erfüllt in allen freigegebenen Revisionen die Pflichtangaben und zeigt offene bei den anderen', async () => {
     for (const p of PARTS) for (const code of p.revs) {
       const detail = await s.app.call('partGet', { id: s.part[p.nr]!, revision: s.revision[p.nr + code]!, body: {} }, as());
-      if (detail.revision.state !== 'in_work') expect(detail.revision.missing, p.nr + code).toEqual([]);
+      if (detail.revision.state !== 'in_work') expect(detail.revision.missing.filter(m => m.check === 'required_attributes'), p.nr + code).toEqual([]);
     }
     const open = await s.app.call('partGet', { id: s.part['100411']!, body: {} }, as());
     expect(open.revision.missing.map(m => m.attributeKey).sort()).toEqual(['haerte', 'haertetiefe']);

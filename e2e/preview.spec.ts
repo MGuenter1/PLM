@@ -34,16 +34,16 @@ test('Datenblatt zeigt Revisionen, Änderungen und fehlende Angaben', async ({ p
   await open(page);
   await find(page, 'zahnrad z54', '100411');
   await expect(page.getByRole('heading', { name: 'Zahnrad z54' })).toBeVisible();
-  await expect(page.getByText('2 Angaben fehlen für die Freigabe')).toBeVisible();
+  await expect(page.getByText('2 Punkte sind bis zur Freigabe offen')).toBeVisible();
   await expect(page.getByText('B: 28 mm')).toBeVisible();
   await expect(page.getByText('· Kim Lang')).toBeVisible();   // wer die Revision angelegt hat
   await expect.poll(() => page.locator('.picture img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320);
   await shot(page, 'datenblatt');
   await page.getByRole('link', { name: /Rev\. B Freigegeben/ }).click();
   await expect(page.getByText('Freigegeben am')).toBeVisible();
-  await expect(page.getByText(/Angaben fehlen/)).toHaveCount(0);
+  await expect(page.getByText(/bis zur Freigabe offen/)).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByText('2 Angaben fehlen für die Freigabe')).toBeVisible();
+  await expect(page.getByText('2 Punkte sind bis zur Freigabe offen')).toBeVisible();
 });
 
 test('Stückliste lässt sich aufklappen, Klassen lassen sich ansehen', async ({ page }) => {

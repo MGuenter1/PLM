@@ -22,3 +22,10 @@ export async function copyLines(ctx: Ctx, pairs: readonly Pair[]): Promise<void>
 export async function copyAttachments(ctx: Ctx, pairs: readonly Pair[]): Promise<void> {
   if (pairs.length) await ctx.db.query('insert into attachment (revision_id, file_id, kind, title, sort) select x.target, a.file_id, a.kind, a.title, a.sort from jsonb_to_recordset($1::jsonb) as x(source bigint, target bigint) join attachment a on a.revision_id = x.source order by a.sort, a.id', [pairsOf(pairs)]);
 }
+
+/** Welcher Einbauort zu welcher Position gehört, und begründete Abweichungen. Gilt weiter, weil beide Seiten ihre Kennungen behalten. */
+export async function copyAlignment(ctx: Ctx, pairs: readonly Pair[]): Promise<void> {
+  if (!pairs.length) return;
+  await ctx.db.query('insert into alignment (revision_id, position_path, line_uid, created_by, created_at) select x.target, a.position_path, a.line_uid, a.created_by, a.created_at from jsonb_to_recordset($1::jsonb) as x(source bigint, target bigint) join alignment a on a.revision_id = x.source', [pairsOf(pairs)]);
+  await ctx.db.query('insert into alignment_exception (revision_id, line_uid, position_path, deviation, basis, reason, decided_by, decided_at) select x.target, a.line_uid, a.position_path, a.deviation, a.basis, a.reason, a.decided_by, a.decided_at from jsonb_to_recordset($1::jsonb) as x(source bigint, target bigint) join alignment_exception a on a.revision_id = x.source order by a.id', [pairsOf(pairs)]);
+}
