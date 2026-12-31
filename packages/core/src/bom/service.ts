@@ -2,6 +2,7 @@
 import type { EbomOp } from '@plm/contracts';
 import { ProblemError } from '../problem.ts';
 import type { Ctx, Db } from '../runtime.ts';
+import { storeMatches } from './alignment.ts';
 import { editSheets, type EditOptions, type EditOutcome } from './edit.ts';
 
 /**
@@ -29,9 +30,13 @@ export async function openChildren(db: Db, revisionIds: readonly number[]): Prom
      where l.revision_id = any($1::bigint[]) and p.released_revision_id is null and not exists (select 1 from part_revision o where o.part_id = p.id and o.id = any($1::bigint[])) order by 1, 2`, [revisionIds]);
 }
 
-/** Hält bei der Freigabe fest, welche Revision jedes Unterteils gilt. Muss vor dem Statuswechsel laufen, danach ist die Stückliste gesperrt. */
-export async function freezeEbom(db: Db, revisionIds: readonly number[]): Promise<void> {
+/**
+ * Hält bei der Freigabe fest, welche Revision jedes Unterteils gilt. Muss vor dem Statuswechsel laufen, danach ist die Stückliste gesperrt.
+ * Mit `userId` werden auch die gefundenen Einbauorte zugeordnet, damit der Abgleich der nächsten Revision getauschte Teile erkennt.
+ */
+export async function freezeEbom(db: Db, revisionIds: readonly number[], userId?: number): Promise<void> {
   if ((await openChildren(db, revisionIds)).length) throw new ProblemError('checks_failed', { text: { de: 'Einige Unterteile haben noch keine freigegebene Revision.', en: 'Some child parts do not have a released revision yet.' } });
+  if (userId !== undefined) await storeMatches(db, revisionIds, userId);
   await db.query(
     `update ebom_line l set child_revision_id = coalesce((select o.id from part_revision o where o.part_id = p.id and o.id = any($1::bigint[])), p.released_revision_id)
      from part p where p.id = l.child_part_id and l.revision_id = any($1::bigint[])`, [revisionIds]);
@@ -42,3 +47,4 @@ export async function freezeEbom(db: Db, revisionIds: readonly number[]): Promis
  * `version` weglassen, wenn der Aufrufer den Stand in derselben Transaktion gelesen hat.
  */
 export const editEbom = (ctx: Ctx, revisionId: number, ops: readonly EbomOp[], { version, ...options }: Omit<EditOptions, 'path'> & { version?: number } = {}): Promise<EditOutcome> => editSheets(ctx, [{ revisionId, version, ops }], options);
+export { alignmentService } from './alignment.ts';
