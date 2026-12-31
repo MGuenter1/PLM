@@ -22,6 +22,17 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Beide Umsetzungen liefern `bigint` und `numeric` als Zahl, `date` als `JJJJ-MM-TT` und Zeitpunkte als ISO 8601.
 - PGlite hat nur eine Verbindung. In einer Transaktion immer das übergebene `db` benutzen, sonst wartet der Aufruf ewig.
 
+## Fachlogik
+
+- Eine Route umsetzen: Handler in `packages/core/src/<Ordner>/index.ts` eintragen. Eingaben sind dort schon umgewandelt und geprüft, das Recht der Route auch. Rechte am Bereich prüft der Handler mit `demand(ctx, recht, bereich)`.
+- Schreibende Routen laufen vollständig in einer Transaktion und sind über `X-Request-Id` wiederholbar. Immer `ctx.db` benutzen und jede Änderung mit `record(...)` und `requestId` festhalten: daraus frischt der Verteiler die Indizes auf, bevor die Antwort hinausgeht.
+- Fehler als `ProblemError('conflict', …)` werfen. Meldungen der Datenbank übersetzt `toProblem`, Einzelheiten gehören nie in die Antwort.
+- Gesperrte Bereiche: in Listen als `hidden` ohne Nummer und Namen, einzeln als `not_found`. Prüfen mit `canSee`.
+- `missing` zählt alles, was bis zur Freigabe fehlt. „Zur Prüfung geben“ verlangt dasselbe (`goalOf`).
+- Ein eigener Eintrag einer Klasse ersetzt den geerbten vollständig. Bei Fehlern in Attributen ist `path` der Schlüssel des Attributs.
+- Werte aus `attrs` nach Schlüssel nur mit `scopeOf` oder `Object.hasOwn` lesen.
+- Tests: `startSystem()` aus `@plm/testdata/testing` liefert ein laufendes System mit dem Getriebe SG-200 auf beiden Datenbanken.
+
 ## Pull Requests
 
 - Klein halten, Squash-Merge, nur bei grüner CI zusammenführen. Kein Test wird abgeschaltet, um grün zu werden.
