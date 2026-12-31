@@ -69,7 +69,7 @@ export async function readScene({ db, actor }: Ctx, rootId: number, ruleText?: s
     const i = nodes.parent.length, d = designs.get(r.designId)!, seen = visible(d);
     if (i >= NODE_LIMIT) throw new ProblemError('too_large', { text: { de: `Die Baugruppe hat mehr als ${NODE_LIMIT.toLocaleString('de')} Teile. Bitte eine Unterbaugruppe öffnen.`, en: `The assembly has more than ${NODE_LIMIT.toLocaleString('en')} parts. Please open a subassembly.` } });
     if (seen && r.geometryId !== null && !shapeOf.has(r.geometryId)) shapeOf.set(r.geometryId, shapeOf.size);
-    nodes.parent.push(parent); nodes.uid.push(uid); nodes.name.push(seen ? name : ''); nodes.designId.push(d.id); nodes.partId.push(seen ? d.partId : null); nodes.revisionId.push(seen ? r.revisionId : null);
+    nodes.parent.push(parent); nodes.uid.push(uid); nodes.name.push(seen ? name : ''); nodes.designId.push(d.id); nodes.partId.push(seen ? d.partId : null); nodes.revisionId.push(seen ? r.revisionId ?? d.partLatest : null);
     nodes.shape.push(seen && r.geometryId !== null ? shapeOf.get(r.geometryId)! : -1); nodes.transform.push(...transform); nodes.color.push(seen ? r.color : null);
     if (reference) nodes.reference.push(i);
     world.push(parent < 0 ? transform : compose(world[parent]!, transform));

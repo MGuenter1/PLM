@@ -1,7 +1,7 @@
 // Modellstände folgen den Revisionen der Bauteile: neue Revision, Statuswechsel, Rückgängig. Aufgerufen von AP4 in derselben Transaktion.
 import { ProblemError } from '../problem.ts';
 import { recordAll } from '../record.ts';
-import type { Ctx, Db } from '../runtime.ts';
+import type { Ctx, Db, RecordEntry } from '../runtime.ts';
 
 type Context = Pick<Ctx, 'db' | 'actor' | 'requestId'>;
 type State = 'in_work' | 'in_review' | 'released' | 'superseded' | 'withdrawn';
@@ -68,6 +68,11 @@ export async function openModelStates(ctx: Context, items: NewState[]): Promise<
     else if (!wanted.has(l.design)) { const item = byRevision.get(l.revision)!; wanted.set(l.design, { design: l.design, from: l.from, code: item.code, part: item.partId }); }
   }
   for (const [design, id] of await copyStates(ctx, [...wanted.values()])) target.set(design, id);
+  // Ein Modell, das erst nach der Freigabe zum Bauteil kam, war mit der alten Revision nie verknüpft
+  await ctx.db.query(
+    `insert into revision_design (revision_id, design_revision_id) select w."toRevisionId", l.id from jsonb_to_recordset($1::jsonb) as w("partId" bigint, "fromRevisionId" bigint, "toRevisionId" bigint)
+     join part_design pd on pd.part_id = w."partId" join design d on d.id = pd.design_id join design_revision l on l.id = d.latest_revision_id
+     where l.state = 'in_work' and not exists (select 1 from revision_design rd join design_revision x on x.id = rd.design_revision_id where rd.revision_id = w."fromRevisionId" and x.design_id = d.id) on conflict do nothing`, [json(items)]);
   await ctx.db.query('insert into revision_design (revision_id, design_revision_id) select w.revision, w.state from jsonb_to_recordset($1::jsonb) as w(revision bigint, state bigint) on conflict do nothing',
     [json(links.map(l => ({ revision: byRevision.get(l.revision)!.toRevisionId, state: target.get(l.design) })))]);
 }
@@ -90,7 +95,7 @@ export async function followPartState(ctx: Context, items: { revisionId: number;
      where dr.id in (select design_revision_id from revision_design where revision_id = any($1::bigint[])) order by dr.id for update of dr`, [[...next.keys()]]);
   const states = new Map<number, { current: State; linked: State[]; part: number }>();
   for (const l of links) (states.get(l.id) ?? states.set(l.id, { current: l.current, linked: [], part: l.part }).get(l.id)!).linked.push(next.get(l.revision) ?? l.revisionState);
-  const groups = new Map<State, number[]>(), events: Parameters<typeof recordAll>[1] = [];
+  const groups = new Map<State, number[]>(), events: RecordEntry[] = [];
   for (const [id, s] of states) {
     const to = commonState(s.current, s.linked);
     if (to === s.current) continue;
