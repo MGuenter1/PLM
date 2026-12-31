@@ -27,6 +27,7 @@ describe.each(adapters)('Stücklisten, Zugang %s', (_, open) => {
     const { total, rows } = await s.client.call('whereUsed', { id: s.system.part['100315']!, all: true, body: {} });
     expect(rows.map(r => [r.parent.number, r.quantity, r.level, r.top])).toEqual([['100300', 1, 1, false], ['100100', 1, 2, false], ['100110', 1, 3, true]]);
     expect(total).toBe(3);
+    expect((await s.client.call('whereUsed', { id: s.system.part['100315']!, all: true, rule: 'released', body: {} })).rows.length).toBeGreaterThan(0);
   });
   it('alignmentGet, alignmentApply und Rückgängig', async () => {
     const before = await s.client.call('alignmentGet', { id: welle, body: {} }), row = before.rows.find(r => r.deviation === 'quantity')!;

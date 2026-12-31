@@ -185,6 +185,28 @@ describe('Verwendung', () => {
     expect(await used('scheibe', false)).toEqual([['achse', 2, 1, false, 'alternativ']]);
   });
   it('summiert über alle Ebenen bis zum Produkt', async () => { expect(await used('platte', true)).toEqual([['rad', 1, 1, false], ['achse', 2, 2, false], ['wagen', 4, 3, true]]); });
+  it('richtet sich nach der Ansichtsregel, auch bei Alternativteilen', async () => {
+    const o = { state: 'released' } as const, all = { userId: s.user['dev:alle'] };
+    const c = await workbench(s.db, w => {
+      for (const k of ['a', 'b']) w.part(k, o);
+      for (const k of ['box', 'solo']) w.assembly(k, { ...o, lines: [{ part: 'a', quantity: 2, substitutes: ['b'] }] });
+      w.assembly('regal', { ...o, lines: [{ part: 'box', quantity: 3 }] });
+    }, 'R');
+    await s.app.rebuildIndexes();
+    // Die neuen Revisionen B brauchen ein Teil weniger und erlauben das Alternativteil nicht mehr
+    for (const k of ['box', 'solo']) {
+      const id = (await s.app.call('revisionCreate', { id: c.part[k]!, body: { fromRevisionId: c.revision[k]!, reason: 'Umbau' } }, all)).revision.id, { version, lines: [l] } = await s.app.call('ebomLines', { id, body: {} }, me);
+      await s.app.call('ebomEdit', { id, body: { version, ops: [{ op: 'update', lineUid: l!.lineUid, quantity: 1 }, { op: 'substitutes', lineUid: l!.lineUid, partIds: [] }] } }, me);
+    }
+    const under = async (key: string, rule: string) => (await s.app.call('whereUsed', { id: c.part[key]!, all: true, rule, body: {} }, me)).rows.map(r => [r.parent.name, r.parent.revision, r.quantity, r.top]);
+    expect(await under('a', 'latest')).toEqual([['box', 'B', 1, false], ['solo', 'B', 1, true], ['regal', 'A', 3, true]]);
+    expect(await under('a', 'released')).toEqual([['box', 'A', 2, false], ['solo', 'A', 2, true], ['regal', 'A', 6, true]]);
+    expect(await under('b', 'latest')).toEqual([]);
+    expect(await under('b', 'released')).toEqual([['box', 'A', 2, false], ['solo', 'A', 2, true]]);
+    // Das freigegebene Regal enthält Box A, Solo A kommt in keinem neuesten Stand mehr vor
+    expect(await under('b', 'as_released')).toEqual([['box', 'A', 2, false]]);
+    expect((await under('a', 'as_released')).map(r => r.slice(0, 2))).toEqual([['box', 'A'], ['box', 'B'], ['solo', 'B'], ['regal', 'A']]);
+  });
   it('verrät gesperrte Teile nicht', async () => { expect(await problem(s.app.call('whereUsed' as RouteName, { id: b.part['geheim']!, body: {} } as never, { userId: s.user['dev:getriebe'] }))).toMatchObject({ code: 'not_found' }); });
 });
 
