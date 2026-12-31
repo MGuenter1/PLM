@@ -19,6 +19,7 @@ export function createLoader(db: Db) {
     insert(table: Table, row: Row): number { if (!WITH_ID.has(table)) { add(table, row); return 0; } const id = next.get(table)!; next.set(table, id + 1); add(table, { id, ...row }); return id; },
     rows: (table: Table): readonly Row[] => rows.get(table) ?? [],
     async flush(chunk = 5000) {
+      await db.query('set constraints all deferred');   // der vorige Lauf hat sie auf sofort gestellt
       for (const table of TABLES) {
         const list = rows.get(table);
         if (!list?.length) continue;

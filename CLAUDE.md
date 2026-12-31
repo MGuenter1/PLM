@@ -5,6 +5,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 ## Befehle
 
 - `npm ci`, `npm run typecheck`, `npm test` (PGlite, ohne Docker), `npm run test:pg` (PostgreSQL 19 in Docker, vorher `dockerd` starten)
+- `npm run dev` startet den Server mit eingebetteter Datenbank und Beispielgetriebe, `npm run seed -- 100000` füllt eine PostgreSQL-Datenbank, `npm run licenses` prüft Lizenzen
 - Einzelner Test: `npx vitest run packages/db/test/regeln.test.ts`
 
 ## Grundsätze
@@ -14,6 +15,12 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 3. Die Oberfläche spricht nur über `Client.call(...)` mit den Routen aus `packages/contracts`. Änderungen am Vertrag sind eigene, kleine Pull Requests.
 4. Fertig heißt: läuft auf dem Server und in der Vorschau.
 5. Nichts geschieht still. Ableiten, Abgleichen, Massenänderung, Einlesen und Zusammenführen zeigen zuerst eine Vorschau.
+
+## Zwei Zugänge
+
+- `apps/server` bietet jede Route aus dem Vertrag von selbst über HTTP an, `apps/preview/src/rpc.ts` dieselben Routen im Browser. Eine neue Route braucht dort keinen Code.
+- Jede neue Route bekommt einen Test in `e2e/contract`, der über beide Zugänge läuft.
+- Fehler kommen in der Oberfläche immer als `ClientError` mit `problem` an.
 
 ## Datenbank
 

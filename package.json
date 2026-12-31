@@ -14,7 +14,10 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p packages/core/tsconfig.json",
     "test": "vitest run",
-    "test:pg": "node scripts/test-pg.ts"
+    "test:pg": "node scripts/test-pg.ts",
+    "dev": "node apps/server/src/main.ts",
+    "licenses": "node scripts/licenses.ts",
+    "seed": "node scripts/seed.ts"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
