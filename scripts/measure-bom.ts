@@ -32,7 +32,7 @@ const b = await workbench(s.db, w => {
   w.assembly('flach', fill(10_000));
 }, 'M');
 await s.db.query('analyze');
-await s.app.context(userId).parts.rebuild(); await s.app.context(userId).structure.rebuild();
+await s.app.rebuildIndexes();
 const [version] = await s.db.query<{ v: string }>('select version() as v');
 console.log(version!.v.split(' on ')[0], '·', size.lines, 'Positionen,', size.places, 'Einbauorte');
 

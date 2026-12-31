@@ -37,6 +37,17 @@ log(`Bereit unter ${await server.listen({ port: Number(env.PORT ?? 3000), host: 
 // Aufräumen einmal am Tag. Laufen mehrere Server, erledigt es der erste, der den Auftrag holt.
 const daily = setInterval(() => { app.enqueue('system.cleanup', {}).catch(e => log('FEHLER Aufräumen', e)); }, 86_400_000);
 daily.unref();
+// Nachts vergleicht jeder Prozess seine Indizes mit der Datenbank. Der Versatz sorgt dafür, dass nicht alle zugleich lesen.
+const compareAtNight = () => {
+  const next = new Date();
+  next.setHours(2, Math.floor(Math.random() * 60), 0, 0);
+  if (next.getTime() <= Date.now() + 60_000) next.setDate(next.getDate() + 1);
+  setTimeout(async () => {
+    try { const r = await app.checkIndexes(); log(r.ok ? `Indizes geprüft: ${r.parts} Teile in ${r.ms} ms, keine Abweichung` : `FEHLER Index wich ab und wurde berichtigt, Teile: ${r.wrong.slice(0, 20).join(', ') || 'nur Summen'}`); } catch (e) { log('FEHLER Vergleich der Indizes', e); }
+    if (!stopping) compareAtNight();
+  }, next.getTime() - Date.now()).unref();
+};
+compareAtNight();
 
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, async () => {

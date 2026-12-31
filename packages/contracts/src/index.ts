@@ -89,6 +89,10 @@ export const PartRow = T.Object({
 export type PartRow = Static<typeof PartRow>;
 /** Schlüssel eines Attributs oder Systemfeld: $class $state $area $usage $revision $updated_at $created_by $has_geometry $used $missing $open_change */
 export const Filter = T.Object({ key: Key, op: Enum('in', 'not_in', 'range', 'contains', 'empty', 'not_empty'), values: T.Optional(T.Array(T.Union([T.String(), T.Number(), T.Boolean()]))), min: T.Optional(T.Number()), max: T.Optional(T.Number()), text: T.Optional(T.String()) });
+/**
+ * Verschiedene Schlüssel gelten als „und“. Beim selben Schlüssel gelten in, range, contains und empty als „oder“, not_in und not_empty kommen als „und“ dazu.
+ * `within` ohne `rule` liefert genau die Revisionen, die in der Struktur stehen, mit `rule` die Revisionen dieser Regel von allen Teilen der Struktur.
+ */
 export const PartSelection = T.Object({ text: T.Optional(T.String({ maxLength: 200 })), filters: T.Array(Filter), within: T.Optional(T.Object({ partId: Id, rule: Rule })), rule: T.Optional(Enum('latest', 'released')) });
 export const PartsQuery = T.Composite([PartSelection, T.Object({ sort: T.Array(T.Object({ key: Key, dir: Enum('asc', 'desc') })), columns: T.Array(Key), facets: T.Array(Key), offset: T.Integer({ minimum: 0 }), limit: T.Integer({ minimum: 0, maximum: 500 }) })]);
 export type PartsQuery = Static<typeof PartsQuery>;

@@ -16,7 +16,7 @@ beforeEach(async () => {
     w.assembly('pruefung', { state: 'in_review', lines: [{ part: 'dritt', quantity: 2 }] });
     w.assembly('oben', { lines: [{ part: 'offen', quantity: 1 }] });
   });
-  const context = s.app.context(s.user['dev:alle']); await context.parts.rebuild(); await context.structure.rebuild();
+  await s.app.rebuildIndexes();
 });
 afterAll(async () => { for (const x of open) { const errors = x.errors; await x.stop(); expect(errors).toEqual([]); } });
 
@@ -41,7 +41,8 @@ describe('Zusammenführen', () => {
     expect(await lines(b.revision['offen']!)).toEqual([['neu', 4, ''], ['dritt', 1, 'neu']]);
     expect(await lines(b.revision['fertig']!)).toEqual([['alt', 2, '']]);
     expect((await get('alt')).part.mergedInto).toBe(b.part['neu']);
-    expect((await call('partsQuery', { body: { text: 'T-alt', filters: [], sort: [], columns: [], facets: [], offset: 0, limit: 5 } })).total).toBe(0);
+    // Die alte Nummer führt in der Suche zum verbliebenen Teil
+    expect((await call('partsQuery', { body: { text: 'T-alt', filters: [], sort: [], columns: [], facets: [], offset: 0, limit: 5 } })).rows.map(r => r.id)).toEqual([b.part['neu']]);
     expect(await s.db.query('select part_id as id from subscription')).toEqual([{ id: b.part['neu'] }]);
     expect((await s.db.query<{ role: string }>('select role from part_design where part_id = $1 order by design_id', [b.part['neu']])).map(r => r.role).sort()).toEqual(['alternative', 'primary']);
     expect((await call('partHistory', { id: b.part['neu']!, body: {} }))[0]).toMatchObject({ action: 'absorbed', after: { fromPartId: b.part['alt'] } });

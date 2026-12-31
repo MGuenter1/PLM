@@ -41,8 +41,11 @@ export async function buildTemplates(): Promise<void> {
 }
 
 export interface TestSystem { app: App; db: DbHandle & { url?: string }; files: ReturnType<typeof memoryFiles>; uploads: ReturnType<typeof memoryUploads>; user: Record<Subject, number>; part: Record<string, number>; /** „100411C“ → Nummer der Revision */ revision: Record<string, number>; errors: unknown[]; stop(): Promise<void> }
-export async function startSystem(options: Partial<AppOptions> = {}): Promise<TestSystem> {
-  const db = await openTemplate('demo'), files = memoryFiles(), uploads = memoryUploads(), errors: unknown[] = [];
+/** `prepare` ändert den Bestand, bevor das System startet */
+export async function startSystem(options: Partial<AppOptions> = {}, prepare?: (db: DbHandle) => Promise<void>): Promise<TestSystem> {
+  const db = await openTemplate('demo');
+  await prepare?.(db);
+  const files = memoryFiles(), uploads = memoryUploads(), errors: unknown[] = [];
   const pairs = async <T extends string>(sql: string) => Object.fromEntries((await db.query<{ k: string; v: number }>(sql)).map(r => [r.k, r.v])) as Record<T, number>;
   const user = await pairs<Subject>('select subject as k, id as v from app_user'), part = await pairs('select number as k, id as v from part'), revision = await pairs('select p.number || r.code as k, r.id as v from part_revision r join part p on p.id = r.part_id');
   const app = await createApp({ db, files, uploads, checkOutput: true, log: (level, text, detail) => { if (level === 'error') errors.push(detail ?? text); }, ...options });

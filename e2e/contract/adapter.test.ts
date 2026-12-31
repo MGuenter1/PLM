@@ -41,6 +41,23 @@ describe.each(adapters)('Zugang %s', (_, open) => {
     const out = await s.client.call('partsQuery', { body: { text: 'zahnrad', filters: [], sort: [], columns: ['zaehnezahl'], facets: ['$class'], offset: 0, limit: 10 } });
     expect(out.rows.map(r => [r.number, r.attrs['zaehnezahl']])).toEqual([['100411', 54], ['100511', 57]]);
   });
+  it('partsRows, partsMatch und partsValues antworten für dieselben Revisionen', async () => {
+    const { revisionIds, truncated } = await s.client.call('partsMatch', { body: { text: 'zahnrad', filters: [] } }), rows = await s.client.call('partsRows', { body: { revisionIds, columns: ['zaehnezahl'] } });
+    expect([revisionIds.length, truncated]).toEqual([2, false]);
+    expect(rows.map(r => r.revisionId)).toEqual(revisionIds);
+    expect((await s.client.call('partsValues', { body: { revisionIds, key: 'zaehnezahl' } })).values).toEqual(rows.map(r => r.attrs['zaehnezahl']));
+    expect(await problem(s.client.call('partsMatch', { body: { filters: [{ key: 'gibt_es_nicht', op: 'empty' }] } }))).toMatchObject({ code: 'validation', fields: [{ path: 'filters.0.key' }] });
+  });
+  it('suggest schlägt beim Tippen Teile vor, die genaue Nummer zuerst', async () => {
+    expect((await s.client.call('suggest', { q: '100411', limit: 3, body: {} }))[0]).toMatchObject({ number: '100411' });
+    expect((await s.client.call('suggest', { q: 'zahnr', body: {} })).map(r => r.number)).toEqual(expect.arrayContaining(['100411', '100511']));
+  });
+  it('ebomTree löst eine Baugruppe auf und verschweigt gesperrte', async () => {
+    const { revision } = await s.client.call('partGet', { id: s.system.part['100100']!, body: {} }), tree = await s.client.call('ebomTree', { id: revision.id, rule: 'latest', body: {} }), first = await s.client.call('ebomTree', { id: revision.id, depth: 1, body: {} });
+    expect(tree.nodes.part.length).toBeGreaterThan(first.nodes.part.length);
+    expect(first.nodes.parent.every(p => p === -1)).toBe(true);
+    expect(await problem(s.client.call('ebomTree', { id: 999_999, body: {} }))).toMatchObject({ code: 'not_found' });
+  });
   it('scene liefert die 3D-Szene, Pakete und Bilder lassen sich lesen', async () => {
     const { part } = await s.client.call('partGet', { id: s.system.part['100100']!, body: {} }), detail = await s.client.call('partGet', { id: part.id, body: {} }), scene = await s.client.call('scene', { id: detail.revision.designs[0]!.designRevisionId, body: {} });
     expect(scene.nodes.parent).toHaveLength(77);

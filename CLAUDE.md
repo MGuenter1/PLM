@@ -7,6 +7,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `npm ci`, `npm run typecheck`, `npm test` (PGlite, ohne Docker), `npm run test:pg` (PostgreSQL 19 in Docker, vorher `dockerd` starten)
 - `npm run dev` startet den Server mit eingebetteter Datenbank und Beispielgetriebe, `npm run seed -- 100000` füllt eine PostgreSQL-Datenbank, `npm run licenses` prüft Lizenzen
 - `npm run build && npm run build:preview && npm run build:demo && npm run test:ui` prüft Server, Vorschau und 3D-Viewer im echten Browser, `npm run size` die Größe beim Start (höchstens 250 kB gepackt)
+- `npm run bench:index` misst Filter- und Strukturindex an der Datenbank aus `PLM_DATABASE_URL` gegen die Zielwerte
 - Einzelner Test: `npx vitest run packages/db/test/regeln.test.ts`
 
 ## Grundsätze
@@ -46,6 +47,11 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Stücklisten ändern immer über `editSheets` oder `editEbom` in `packages/core/src/bom`, nie mit eigenem SQL: nur dort laufen Kreisprüfung, Protokoll und Rückgängig. Der Kern des Abgleichs (`bom/align.ts`) ist reine Rechnung, neue Regeln bekommen dort zuerst ein Beispiel in `abgleich-kern.test.ts`.
 - `workbench()` aus `@plm/testdata/workbench` beschreibt kleine Produkte mit EBOM, Design-BOM und Zuordnung in wenigen Zeilen.
 - Tests: `startSystem()` aus `@plm/testdata/testing` liefert ein laufendes System mit dem Getriebe SG-200 auf beiden Datenbanken.
+
+## Indizes
+
+- Filter- und Strukturindex teilen sich einen Speicher (`packages/core/src/index-store`). Neue Angaben je Teil: Spalte in `kinds.ts`, Abfrage in `load.ts`, Auslöser für `plm_part` in einer Migration, Vergleich in `index-sql.test.ts`.
+- Baselines lädt `structure.prepare(rule)`. Für `rule` in der Eingabe einer Route geschieht das von selbst, sonst vorher aufrufen.
 
 ## Oberfläche
 

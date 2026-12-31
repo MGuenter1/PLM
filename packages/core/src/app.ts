@@ -9,14 +9,15 @@ import { readSnapshot, type Snapshot } from './config/snapshot.ts';
 import { handlers as design } from './design/index.ts';
 import { createDispatch, type CallRecord } from './dispatch.ts';
 import { cleanup, handlers as files, writeChunk } from './files/uploads.ts';
-import { createSimplePartIndex, handlers as indexParts } from './index-parts/index.ts';
-import { createSimpleStructureIndex, handlers as indexStructure } from './index-structure/index.ts';
+import { handlers as indexParts } from './index-parts/index.ts';
+import { createIndexes, type IndexCheck } from './index-store/indexes.ts';
+import { handlers as indexStructure } from './index-structure/index.ts';
 import { handlers as io } from './io/index.ts';
 import { createRunner, enqueue, handlers as jobs } from './jobs/runner.ts';
 import { createHub, watchDatabase } from './live.ts';
 import { handlers as parts } from './parts/index.ts';
 import { StaleConfig, toProblemError } from './problem.ts';
-import type { Ctx, Db, FileStore, Handlers, JobHandlers, PartIndex, StructureIndex, UploadStore } from './runtime.ts';
+import type { Ctx, Db, FileStore, Handlers, JobHandlers, UploadStore } from './runtime.ts';
 import { handlers as views } from './views/index.ts';
 
 /** Alle Umsetzungen der Routen. Jedes Paket trägt nur in seinem eigenen Ordner ein. */
@@ -43,7 +44,16 @@ export interface App {
   context(userId: number): Omit<Ctx, 'requestId'>;
   subscribe(userId: number, send: (event: LiveEvent) => void): () => void;
   enqueue: (kind: string, payload: unknown, o?: Parameters<typeof enqueue>[3]) => ReturnType<typeof enqueue>;
+  /** Vergleicht die Indizes dieses Prozesses mit der Datenbank, nachts aufzurufen */
+  checkIndexes(): Promise<IndexCheck>;
+  /** Baut die Indizes dieses Prozesses neu auf. Danach enthalten sie alles, was vorher gespeichert war. */
+  rebuildIndexes(): Promise<void>;
   stop(): Promise<void>;
+}
+/** Ansichtsregeln `baseline:N` irgendwo in der Eingabe. Ihre Einträge müssen im Speicher sein, bevor ein Handler den Strukturindex fragt. */
+function baselineRules(value: unknown, depth = 0): string[] {
+  if (typeof value !== 'object' || value === null || Array.isArray(value) || depth > 5) return [];
+  return Object.entries(value).flatMap(([key, v]) => key === 'rule' && typeof v === 'string' ? (/^baseline:\d+$/.test(v) ? [v] : []) : baselineRules(v, depth + 1));
 }
 
 /** Setzt das System zusammen. Server, Vorschau und Tests starten genau hier und unterscheiden sich nur in Datenbank und Dateispeicher. */
@@ -65,26 +75,19 @@ export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 
   let loading: Promise<void> = Promise.resolve();
   const reloadConfig = () => { const mine = loading.then(async () => { await loadConfig(); compose(); }); loading = mine.catch(() => {}); return mine; };
 
-  let structure: StructureIndex;
-  const parts: PartIndex = createSimplePartIndex(db, () => bare, () => structure);
-  structure = createSimpleStructureIndex(db);
   const hub = createHub(), fail = (what: string) => (error: unknown) => log('error', what, error);
-  // Immer nacheinander: sonst könnte ein langsam gelesener alter Stand einen neueren überschreiben
-  let tail: Promise<unknown> = Promise.resolve();
-  const inTurn = (run: () => Promise<unknown>) => { const mine = tail.then(run); tail = mine.catch(() => {}); return mine; };
-  const refresh = async (ids: number[]) => { await inTurn(() => Promise.all([parts.refresh(ids), structure.refresh(ids)])); };
-  const rebuild = async () => { await inTurn(() => Promise.all([parts.rebuild(), structure.rebuild()])); };
+  const indexes = createIndexes({ db, config: () => bare, onError: fail('Index') }), { parts, structure, refresh } = indexes;
   const runner = createRunner({ db, files, uploads, jobs: { ...coreJobs, ...jobs }, parallel: parallelJobs, onError: (error, job) => log('error', `Auftrag ${job.kind} ${job.id}`, error) });
 
   // Erst zuhören, dann einlesen: so geht keine Änderung dazwischen verloren
   const unwatch = await watchDatabase({
     db, hub, config: () => release, onError: fail('Meldung der Datenbank'), onJob: () => { if (parallelJobs > 0) runner.wake(); },
     onParts: async ids => { await refresh(ids); return parts.version; },
-    onConfig: async () => { await reloadConfig(); await inTurn(() => parts.rebuild()); },
+    onConfig: async () => { await reloadConfig(); return { ready: indexes.rebuild() }; },
     onAccess: async () => { access = await loadAccess(db); compose(); },
-    onResync: async () => { await reloadConfig(); access = await loadAccess(db); compose(); await rebuild(); if (parallelJobs > 0) runner.wake(); },
+    onResync: async () => { await reloadConfig(); access = await loadAccess(db); compose(); if (parallelJobs > 0) runner.wake(); return { ready: indexes.rebuild() }; },
   });
-  await rebuild();
+  await indexes.rebuild();
   if (parallelJobs > 0) runner.wake();
 
   const dispatch = createDispatch({ handlers: allHandlers, checkOutput, onCommitted: refresh, onCall: call => {
@@ -98,6 +101,7 @@ export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 
   // Eine eigene Änderung an Einstellungen gilt sofort, die Meldung der Datenbank käme eine Spur zu spät
   const own = new Set<RouteName>(['mePatch', 'userCreate', 'userSave', 'roleSave', 'areaSave']);
   const callRaw = async (name: RouteName, input: unknown, { userId, requestId }: Caller) => {
+    for (const rule of baselineRules(input)) await structure.prepare(rule);
     let out: unknown;
     for (let round = 1; ; round++) {
       try { out = await dispatch(name, input, context(userId), requestId); break; }
@@ -114,6 +118,8 @@ export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 
     context,
     subscribe: (userId, send) => hub.subscribe({ actor: context(userId).actor, send }),
     enqueue: (kind, payload, o) => enqueue(db, kind, payload, o),
-    async stop() { await unwatch(); await runner.stop(); },
+    checkIndexes: () => indexes.check(),
+    rebuildIndexes: () => indexes.rebuild(),
+    async stop() { indexes.stop(); await unwatch(); await runner.stop(); },
   };
 }

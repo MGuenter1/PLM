@@ -8,7 +8,7 @@ import { workbench, type Bench, type Builder } from '@plm/testdata/workbench';
 let s: TestSystem, me: { userId: number };
 beforeAll(async () => { s = await startSystem({ parallelJobs: 0 }); me = { userId: s.user['dev:stueckliste'] }; });
 afterAll(() => s?.stop());
-const bench = async (prefix: string, describeIt: (w: Builder) => void): Promise<Bench> => { const b = await workbench(s.db, describeIt, prefix), c = s.app.context(me.userId); await c.parts.rebuild(); await c.structure.rebuild(); return b; };
+const bench = async (prefix: string, describeIt: (w: Builder) => void): Promise<Bench> => { const b = await workbench(s.db, describeIt, prefix); await s.app.rebuildIndexes(); return b; };
 const problem = async (run: Promise<unknown>) => { try { await run; } catch (e) { return toProblem(e, 'x'); } throw new Error('Ein Fehler war erwartet'); };
 
 describe('Mengenübersicht und Masse', () => {
