@@ -13,7 +13,7 @@ export function fullLight(environment: { width: number; height: number; data: Ui
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texture); gl.uniform1i(program.uniform('envMap'), 3); gl.uniformMatrix3fv(program.uniform('uViewRotation'), false, engine.viewRotation);
     },
     fragment: /* glsl */`
-in vec3 vNormal; in vec3 vView; in vec3 vColor;
+in vec3 vNormal; in vec3 vView; in vec4 vColor;
 uniform sampler2D envMap; uniform mat3 uViewRotation;
 out vec4 outColor;
 #define ENVMAP_TYPE_CUBE_UV
@@ -34,7 +34,7 @@ vec3 aces(vec3 color) {
 void main() {
   vec3 n = normalize(vNormal), v = normalize(vView), spread = max(abs(dFdx(n)), abs(dFdy(n)));
   float metal = 0.5, rough = min(0.4 + max(max(spread.x, spread.y), spread.z), 1.0), a = rough * rough, a2 = a * a;
-  vec3 diffuse = vColor * (1.0 - metal), f0 = mix(vec3(0.04), vColor, metal);
+  vec3 diffuse = vColor.rgb * (1.0 - metal), f0 = mix(vec3(0.04), vColor.rgb, metal);
   vec3 l = normalize(vec3(-3.0, 6.0, 4.0)), h = normalize(l + v);
   float nl = saturate(dot(n, l)), nv = saturate(dot(n, v)), nh = saturate(dot(n, h)), vh = saturate(dot(v, h));
   float d = nh * nh * (a2 - 1.0) + 1.0, D = a2 / (PI * d * d), V = 0.5 / max(nl * sqrt(a2 + (1.0 - a2) * nv * nv) + nv * sqrt(a2 + (1.0 - a2) * nl * nl), 1e-6);
