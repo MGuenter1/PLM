@@ -286,6 +286,14 @@ function entriesOf(editor: Editor, changes: Changes, { changeId, note }: EditOpt
   return out;
 }
 
+interface PathsOf { revision: number; uid: string; paths: readonly string[] }
+/** Ersetzt die Zuordnung der genannten Positionen. `added` sind neue Positionen, dort gibt es nichts zu löschen. */
+export async function writePaths(db: Db, changed: readonly PathsOf[], userId: number, added: readonly PathsOf[] = []): Promise<void> {
+  if (changed.length) await db.query('delete from alignment a using jsonb_to_recordset($1::jsonb) as x(revision bigint, uid uuid) where a.revision_id = x.revision and a.line_uid = x.uid', [JSON.stringify(changed.map(({ revision, uid }) => ({ revision, uid })))]);
+  const places = [...changed, ...added].flatMap(({ revision, uid, paths }) => paths.map(path => ({ revision, uid, path })));
+  if (places.length) await db.query(`insert into alignment (revision_id, position_path, line_uid, created_by) select x.revision, string_to_array(x.path, '/')::uuid[], x.uid, $2 from jsonb_to_recordset($1::jsonb) as x(revision bigint, uid uuid, path text)`, [JSON.stringify(places), userId]);
+}
+
 async function write(db: Db, changes: Changes, userId: number): Promise<void> {
   const versions = new Map((await db.query<{ id: number; version: number }>('update part_revision set version = version + 1, updated_at = now() where id = any($1::bigint[]) returning id, version', [changes.map(c => c.sheet.id)])).map(r => [r.id, r.version]));
   for (const { sheet } of changes) sheet.version = versions.get(sheet.id)!;
@@ -305,10 +313,7 @@ async function write(db: Db, changes: Changes, userId: number): Promise<void> {
     await db.query('delete from ebom_substitute where line_id = any($1::bigint[])', [subs.map(s => s.id)]);
     await db.query('insert into ebom_substitute (line_id, part_id, rank) select x.id, x.part, x.rank from jsonb_to_recordset($1::jsonb) as x(id bigint, part bigint, rank int)', [JSON.stringify(subs.flatMap(s => s.parts.map((part, i) => ({ id: s.id, part, rank: i + 1 }))))]);
   }
-  const repath = changes.flatMap(c => c.changed.filter(({ before, after }) => !samePaths(before, after)).map(x => ({ revision: c.sheet.id, line: x.after })));
-  if (repath.length) await db.query('delete from alignment a using jsonb_to_recordset($1::jsonb) as x(revision bigint, uid uuid) where a.revision_id = x.revision and a.line_uid = x.uid', [JSON.stringify(repath.map(r => ({ revision: r.revision, uid: r.line.uid })))]);
-  const places = [...repath, ...changes.flatMap(c => c.added.map(line => ({ revision: c.sheet.id, line })))].flatMap(r => r.line.paths.map(path => ({ revision: r.revision, uid: r.line.uid, path })));
-  if (places.length) await db.query(`insert into alignment (revision_id, position_path, line_uid, created_by) select x.revision, string_to_array(x.path, '/')::uuid[], x.uid, $2 from jsonb_to_recordset($1::jsonb) as x(revision bigint, uid uuid, path text)`, [JSON.stringify(places), userId]);
+  await writePaths(db, changes.flatMap(c => c.changed.filter(({ before, after }) => !samePaths(before, after)).map(({ after }) => ({ revision: c.sheet.id, uid: after.uid, paths: after.paths }))), userId, changes.flatMap(c => c.added.map(l => ({ revision: c.sheet.id, uid: l.uid, paths: l.paths }))));
   // Der gespeicherte Stand, damit der Aufrufer ihn ausgeben kann, ohne neu zu lesen
   for (const { sheet, work, added, changed } of changes) { const news = new Set([...added, ...changed.map(x => x.after)]); sheet.lines = [...work.lines.values()].map(l => news.has(l) ? { ...l, id: idOf(sheet, l), version: sheet.version } : l).sort((a, b) => a.findNo - b.findNo); }
 }

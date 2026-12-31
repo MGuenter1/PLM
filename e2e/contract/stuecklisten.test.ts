@@ -28,4 +28,31 @@ describe.each(adapters)('Stücklisten, Zugang %s', (_, open) => {
     expect(rows.map(r => [r.parent.number, r.quantity, r.level, r.top])).toEqual([['100300', 1, 1, false], ['100100', 1, 2, false], ['100110', 1, 3, true]]);
     expect(total).toBe(3);
   });
+  it('alignmentGet, alignmentApply und Rückgängig', async () => {
+    const before = await s.client.call('alignmentGet', { id: welle, body: {} }), row = before.rows.find(r => r.deviation === 'quantity')!;
+    expect(before).toMatchObject({ clean: false, counts: { open: 1 }, part: { number: '100300' } });
+    const done = await s.client.call('alignmentApply', { id: welle, body: { version: before.version, rowIds: [row.rowId] } });
+    expect(done.lines.find(l => l.part.number === '100215')).toMatchObject({ quantity: 8, positions: 8 });
+    expect((await s.client.call('alignmentGet', { id: welle, body: {} })).clean).toBe(true);
+    await s.client.call('ebomEdit', { id: welle, body: { version: done.version, ops: done.undo } });
+    expect(await problem(s.client.call('alignmentApply', { id: welle, body: { version: before.version, rowIds: ['gibt es nicht'] } }))).toMatchObject({ code: 'conflict', status: 409, current: { revisionId: welle } });
+  });
+  it('alignmentException begründet eine Abweichung und nimmt die Begründung zurück', async () => {
+    const a = await s.client.call('alignmentGet', { id: welle, body: {} }), { rowId } = a.rows.find(r => r.deviation === 'quantity')!;
+    expect(await s.client.call('alignmentException', { id: welle, body: { version: a.version, rowId, reason: 'Zwei Schrauben liegen bei' } })).toMatchObject({ clean: true, counts: { excepted: 1 } });
+    expect(await s.client.call('alignmentException', { id: welle, body: { version: a.version, rowId, reason: null } })).toMatchObject({ clean: false });
+    const reader = await s.as(s.system.user['dev:leser']);
+    expect(await problem(reader.call('alignmentException', { id: welle, body: { version: a.version, rowId, reason: 'darf ich nicht' } }))).toMatchObject({ code: 'forbidden' });
+  });
+  it('alignmentTree und alignmentTreeApply gleichen das ganze Produkt ab', async () => {
+    const id = s.system.revision['100100B']!, all = await s.client.call('alignmentTree', { id, body: {} });
+    expect(all).toMatchObject({ clean: false, assemblies: 5, counts: { open: 5 } });
+    const items = all.items.map(a => ({ revisionId: a.revisionId, version: a.version, rowIds: a.rows.filter(r => r.proposal.length).map(r => r.rowId) })).filter(i => i.rowIds.length);
+    await s.client.call('alignmentTreeApply', { id, body: { items, dryRun: true } });
+    expect((await s.client.call('alignmentTree', { id, body: {} })).counts['open']).toBe(5);
+    const done = await s.client.call('alignmentTreeApply', { id, body: { items } });
+    expect((await s.client.call('alignmentTree', { id, body: {} })).clean).toBe(true);
+    await s.client.call('ebomEditMany', { body: { edits: done.edits.map(e => ({ revisionId: e.revisionId, version: e.version, ops: e.undo })) } });
+    expect((await s.client.call('alignmentTree', { id, body: {} })).counts).toEqual(all.counts);
+  });
 });
