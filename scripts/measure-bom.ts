@@ -1,5 +1,5 @@
-// Misst den Abgleich an einem künstlichen Produkt: rund 10.000 Positionen der EBOM gegen 44.000 Einbauorte, 3 % davon weichen ab.
-// Aufruf gegen PostgreSQL: PLM_TEST_PG=postgres://… node scripts/measure-alignment.ts [Durchläufe]
+// Misst Abgleich, Vergleich und Mengenübersicht an einem künstlichen Produkt: rund 10.000 Positionen der EBOM gegen 45.000 Einbauorte, 3 % davon weichen ab.
+// Aufruf gegen PostgreSQL: PLM_TEST_PG=postgres://… node scripts/measure-bom.ts [Durchläufe]
 import { buildTemplates, startSystem } from '@plm/testdata/testing';
 import { workbench, type LineSpec, type PlaceSpec } from '@plm/testdata/workbench';
 
@@ -46,4 +46,9 @@ async function measure(name: string, run: () => Promise<string>): Promise<void> 
 }
 await measure('Ganzes Produkt', async () => { const a = await s.app.call('alignmentTree', { id: b.revision['produkt']!, body: {} }, { userId }); return `${a.assemblies} Baugruppen, ${a.counts['open']} Abweichungen`; });
 await measure('Eine flache Baugruppe', async () => { const a = await s.app.call('alignmentGet', { id: b.revision['flach']!, body: {} }, { userId }); return `${a.rows.length} Zeilen, ${a.rows.reduce((n, r) => n + r.designCount, 0)} Orte, ${a.counts['open']} Abweichungen`; });
+const root = b.revision['produkt']!, side = (kind: 'ebom' | 'design', revisionId: number) => ({ kind, revisionId, rule: 'latest' });
+await measure('Vergleich Design gegen EBOM, mehrstufig', async () => { const c = await s.app.call('bomCompare', { body: { left: side('design', b.model['produkt']!), right: side('ebom', root), multiLevel: true } }, { userId }); return `${c.rows.length} Unterschiede, ${c.same} gleich`; });
+await measure('Vergleich EBOM gegen EBOM, mehrstufig', async () => { const c = await s.app.call('bomCompare', { body: { left: side('ebom', root), right: { ...side('ebom', root), rule: 'released' }, multiLevel: true } }, { userId }); return `${c.rows.length} Unterschiede, ${c.same} gleich`; });
+await measure('Mengenübersicht mit Masse', async () => { const t = await s.app.call('ebomTotals', { id: root, body: {} }, { userId }); return `${t.rows.length} Teile, ${t.massMissing} ohne Masse`; });
+await measure('Verwendung bis zum Produkt', async () => { const w = await s.app.call('whereUsed', { id: b.part['t1']!, all: true, body: {} }, { userId }); return `${w.total} Baugruppen`; });
 await s.stop();

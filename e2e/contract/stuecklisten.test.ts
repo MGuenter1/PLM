@@ -55,4 +55,21 @@ describe.each(adapters)('Stücklisten, Zugang %s', (_, open) => {
     await s.client.call('ebomEditMany', { body: { edits: done.edits.map(e => ({ revisionId: e.revisionId, version: e.version, ops: e.undo })) } });
     expect((await s.client.call('alignmentTree', { id, body: {} })).counts).toEqual(all.counts);
   });
+  it('ebomTotals rechnet Mengen und Masse über alle Ebenen', async () => {
+    const t = await s.client.call('ebomTotals', { id: s.system.revision['100100B']!, rule: 'released', body: {} });
+    expect(t).toMatchObject({ massKg: expect.any(Number), massEstimated: true });   // das Öl ist aus der Dichte gerechnet
+    expect(t.rows.find(r => r.part.number === '100601')).toMatchObject({ quantity: 2.4, unit: 'l', mass: 2.136, massEstimated: true });
+  });
+  it('bomCompare vergleicht zwei Stände und das 3D-Modell mit der EBOM', async () => {
+    const id = s.system.revision['100400B']!, [old, now] = [{ kind: 'ebom' as const, revisionId: s.system.revision['100400A']!, rule: 'as_released' }, { kind: 'ebom' as const, revisionId: id, rule: 'latest' }];
+    const revisions = await s.client.call('bomCompare', { body: { left: old, right: now, multiLevel: false } });
+    expect(revisions.rows.find(r => r.fields.includes('part'))).toMatchObject({ change: 'changed', left: { part: { number: '100413' } }, right: { part: { number: '100416' } } });
+    const { designRevisionId } = await s.client.call('alignmentGet', { id, body: {} }), model = await s.client.call('bomCompare', { body: { left: { kind: 'design', revisionId: designRevisionId!, rule: 'latest' }, right: now, multiLevel: true } });
+    expect(model.rows.map(r => r.change).sort()).toEqual(['added', 'changed', 'removed']);
+  });
+  it('baselineCreate und baselineList', async () => {
+    const rootRevisionId = s.system.revision['100100A']!, made = await s.client.call('baselineCreate', { body: { name: 'Auslieferung', rootRevisionId, rule: 'as_released' } });
+    expect((await s.client.call('baselineList', { id: s.system.part['100411']!, body: {} })).map(b => b.id)).toContain(made.id);
+    expect(await problem(s.client.call('baselineCreate', { body: { name: 'Offen', rootRevisionId: s.system.revision['100100B']!, rule: 'latest' } }))).toMatchObject({ code: 'checks_failed', current: { missing: expect.any(Array) } });
+  });
 });

@@ -132,6 +132,30 @@ describe('Begründete Ausnahmen', () => {
   });
 });
 
+describe('Alternativteile und gleiche Teile in zwei Positionen', () => {
+  let b: Bench;
+  beforeAll(async () => {
+    b = await workbench(s.db, w => {
+      for (const k of ['stift', 'ersatz', 'buchse']) w.part(k);
+      w.assembly('gelenk', { places: ['stift', 'ersatz', 'buchse'], lines: [{ part: 'stift', quantity: 2, substitutes: ['ersatz'] }, { part: 'buchse' }] });
+      w.assembly('kette', { places: ['stift', 'stift', 'stift'], lines: [{ part: 'stift', findNo: 10, quantity: 2, paths: ['stift#1', 'stift#2'] }, { part: 'stift', findNo: 20, paths: ['stift#3'] }] });
+    }, 'G');
+    await reload();
+  });
+  it('nimmt ein Alternativteil im 3D-Modell an und meldet es, sobald es in der EBOM nicht mehr erlaubt ist', async () => {
+    const id = b.revision['gelenk']!, lineUid = (await lines(id))[0]!.lineUid;
+    expect(await get(id)).toMatchObject({ clean: true, counts: { open: 0 } });
+    await s.app.call('ebomEdit', { id, body: { version: (await get(id)).version, ops: [{ op: 'substitutes', lineUid, partIds: [] }] } }, me);
+    expect(short(await get(id)).filter(r => r[0] !== 'none')).toEqual([['quantity', 10, 'stift', 1, 2], ['only_design', null, 'ersatz', 1, null]]);
+  });
+  it('hält zwei Positionen desselben Teils auseinander und meldet die richtige, wenn im Modell eines fehlt', async () => {
+    const id = b.revision['kette']!;
+    expect(short(await get(id))).toEqual([['none', 10, 'stift', 2, 2], ['none', 20, 'stift', 1, 1]]);
+    await s.db.query("delete from design_position where parent_revision_id = $1 and name = 'stift:3'", [b.model['kette']]);
+    expect(short(await get(id))).toEqual([['none', 10, 'stift', 2, 2], ['only_ebom', 20, 'stift', 0, 1]]);
+  });
+});
+
 describe('Verschobene Unterbaugruppe, Sicht und Freigabe', () => {
   it('meldet eine umgehängte Unterbaugruppe an beiden Stellen und ist danach sauber', async () => {
     const b = await workbench(s.db, w => { w.part('s'); w.assembly('motor', { places: ['s'], lines: [{ part: 's', paths: ['s#1'] }] }); w.assembly('vorn', { places: ['s', 'motor'], lines: [{ part: 's', paths: ['s#1'], origin: 'design' }, { part: 'motor', paths: ['motor#1'], origin: 'design' }] }); w.assembly('hinten', { places: ['s'], lines: [{ part: 's', paths: ['s#1'] }] }); w.assembly('auto', { places: ['vorn', 'hinten'], lines: [{ part: 'vorn', paths: ['vorn#1'] }, { part: 'hinten', paths: ['hinten#1'] }] }); }, 'V');
