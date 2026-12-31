@@ -1,6 +1,6 @@
 export * from './runtime.ts';
 export * from './problem.ts';
-export { record } from './record.ts';
+export { record, recordAll } from './record.ts';
 export { createApp, allHandlers, coreJobs, type App, type AppOptions, type Caller } from './app.ts';
 export { createDispatch, isWrite, type CallRecord, type Dispatch } from './dispatch.ts';
 export { allowedIn, canSee, demand, loadAccess, type Access } from './access/actor.ts';
@@ -10,7 +10,10 @@ export * as expression from './config/expression.ts';
 export { readSnapshot, writeSnapshot, resolveClasses, type Snapshot } from './config/snapshot.ts';
 export { addFile, formatOf, readFile, CHUNK_SIZE } from './files/uploads.ts';
 export { createRunner, enqueue, readJob } from './jobs/runner.ts';
+export { checkPattern, formatNumber, nextNumbers, revisionCode } from './numbers.ts';
 export { readPartDetail } from './parts/read.ts';
+export { createParts, planParts, type Created, type NewPart, type Plan } from './parts/create.ts';
+export { findDuplicates as findDuplicateValues, rebuildUnique } from './parts/unique.ts';
 export { parseRule, validOn } from './rules.ts';
 export { createSimplePartIndex, fold } from './index-parts/index.ts';
 export { createSimpleStructureIndex } from './index-structure/index.ts';

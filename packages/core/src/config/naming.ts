@@ -20,15 +20,20 @@ export function displayValue(config: Snapshot, def: AttributeDef | undefined, va
   return label(value);
 }
 
+/** Benennungsregel der Klasse, sonst die der nächsten Oberklasse mit Regel */
+export function nameRuleOf(config: Snapshot, classKey: string): string | undefined {
+  const { classes } = lookup(config);
+  for (let at = classes.get(classKey), n = 0; at && n < 50; at = at.parentKey ? classes.get(at.parentKey) : undefined, n++) if (at.nameRule) return at.nameRule;
+  return undefined;
+}
+
 /**
  * Setzt die Benennung nach der Regel der Klasse zusammen, sonst nach der nächsten Oberklasse mit Regel.
  * Fehlen Angaben, bleiben keine losen Trennzeichen stehen: aus „Welle 20× – “ wird „Welle 20“.
  */
 export function buildName(config: Snapshot, classKey: string, attrs: Attrs, locale: Locale = 'de'): string {
   const { classes, defs } = lookup(config);
-  const own = classes.get(classKey);
-  let rule: string | undefined;
-  for (let at = own, n = 0; at && !rule && n < 50; at = at.parentKey ? classes.get(at.parentKey) : undefined, n++) rule = at.nameRule;
+  const own = classes.get(classKey), rule = nameRuleOf(config, classKey);
   const fallback = own ? (locale === 'en' && own.label.en) || own.label.de : '';
   if (!rule) return fallback;
   let text: string;
