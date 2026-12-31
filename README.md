@@ -18,6 +18,25 @@ npm ci
 npm test          # alle Tests, ohne Docker
 npm run test:pg   # dieselben Tests auf PostgreSQL 19 in Docker
 npm run typecheck
+npm run dev       # Server unter http://127.0.0.1:3000, ohne Docker, mit dem Beispielgetriebe SG-200
 ```
+
+Mit eigener Datenbank und vielen künstlichen Teilen:
+
+```sh
+export PLM_DATABASE_URL=postgres://benutzer:kennwort@127.0.0.1:5432/plm
+npm run seed -- 100000
+npm run dev
+```
+
+| Einstellung | Bedeutung | Vorgabe |
+| --- | --- | --- |
+| `PLM_DATABASE_URL` | PostgreSQL 19. Ohne Angabe läuft es eingebettet, nur zum Entwickeln | leer |
+| `PLM_DATABASE_POOL` | Verbindungen zur Datenbank | 10 |
+| `PLM_DATA_DIR` | Ordner für Dateien und die eingebettete Datenbank | `.data` |
+| `PLM_JOBS` | Hintergrundaufträge gleichzeitig, 0 = keine | 2 |
+| `PLM_DEV_LOGIN` | Mit `1` ist die Anmeldung ohne Kennwort auch bei `NODE_ENV=production` erlaubt. Nur in einem geschützten Netz. | aus |
+| `PLM_SESSION_SECRET` | Schlüssel für Sitzungen. Ohne Angabe gelten sie nur bis zum Neustart. | zufällig |
+| `HOST`, `PORT` | Adresse des Servers | `127.0.0.1`, `3000` |
 
 Alle Daten in diesem Repository sind künstlich erzeugt.

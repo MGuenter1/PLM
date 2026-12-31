@@ -1,0 +1,19 @@
+{
+  "name": "@plm/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/server.ts",
+    "./stores": "./src/stores.ts",
+    "./auth": "./src/auth.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@plm/contracts": "0.1.0",
+    "@plm/core": "0.1.0",
+    "@plm/db": "0.1.0",
+    "@plm/testdata": "0.1.0",
+    "fastify": "5.12.10"
+  }
+}
