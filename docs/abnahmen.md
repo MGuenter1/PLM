@@ -17,6 +17,19 @@ Was je Arbeitspaket verlangt war und womit es belegt ist. Jedes Paket ergänzt s
 | Vorschau, erster Start mit Anlegen der Daten | 3,9 s, danach 1,9 s, Container ohne Grafikkarte |
 | Generator auf PostgreSQL 19 | 100.000 Teile in 20 s, 1 Mio. Teile in 4 min (2,3 GB) |
 
+## AP2 Design-System und App-Rahmen, 31.12.2026
+
+| Abnahme | Beleg |
+| --- | --- |
+| Galerie zeigt jeden Baustein in allen Zuständen, hell und dunkel | Seite `/bausteine`, Bilder: [hell](bilder/ap2-bausteine-hell.png), [dunkel](bilder/ap2-bausteine-dunkel.png), [Rahmen](bilder/ap2-rahmen.png). `e2e/bausteine.spec.ts` macht sie bei jedem Lauf neu |
+| Tabelle und Baum rollen mit 50.000 Zeilen ohne ausgelassene Bilder | `e2e/tempo.spec.ts`, Container ohne Grafikkarte, Rechenzeit je Bild p95, höchstens 16,7 ms: Tabelle 4,6 ms beim langsamen und 7,8 ms beim schnellen Rollen, Baum 4,7 ms und 10,0 ms. 0 von 180 Bildern verspätet, keine leeren Zeilen. Über mehrere Läufe höchstens 13,6 ms |
+| Automatische Prüfung auf Barrierefreiheit ohne Befund | axe mit WCAG 2.2 AA und Empfehlungen, hell und dunkel: alle Bausteine, geöffnete Fenster und die mit Bild geprüften Seiten des Rahmens |
+| Alles mit der Tastatur bedienbar | `e2e/bausteine.spec.ts` für die Bausteine, `e2e/preview.spec.ts` für die Suche mit Strg+K |
+
+| Weitere Zahlen | Wert |
+| --- | --- |
+| Beim Start geladen | 138,5 kB gepackt, erlaubt 250 kB |
+
 ## AP3 Konfigurierbare Attribute, 31.12.2026
 
 Gemessen mit `scripts/measure-config.ts`: zwei Serverprozesse an einem PostgreSQL 19 mit 100.038 Teilen und 149.194 Revisionen, 4 Kerne.

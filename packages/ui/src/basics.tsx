@@ -17,7 +17,7 @@ export const State = ({ state, children }: { state: string; children: ReactNode 
 export type Tone = 'info' | 'good' | 'warn' | 'bad';
 export const Badge = ({ tone, children }: { tone?: Tone; children: ReactNode }) => <span className={`badge ${tone ?? ''}`}>{children}</span>;
 export const Loading = ({ children }: { children: ReactNode }) => <div className="loading" role="status">{children}</div>;
-export const Empty = ({ title, icon, children }: { title: string; icon?: IconName; children?: ReactNode }) => <div className="empty">{icon && <Icon name={icon} />}<strong>{title}</strong>{children}</div>;
+export const Empty = ({ title, icon, page, children }: { title: string; icon?: IconName; /** Füllt die ganze Seite, dann ist der Titel die Überschrift */ page?: boolean; children?: ReactNode }) => <div className="empty">{icon && <Icon name={icon} />}{page ? <h1>{title}</h1> : <strong>{title}</strong>}{children}</div>;
 export const Notice = ({ kind, action, children }: { kind?: 'bad' | 'calm' | 'good'; action?: ReactNode; children: ReactNode }) => <div className={`notice ${kind ?? ''}`} role={kind === 'bad' ? 'alert' : undefined}>{kind !== 'calm' && <Icon name={kind === 'good' ? 'check' : 'warn'} />}<span className="grow">{children}</span>{action}</div>;
 export const Meter = ({ share, label }: { share: number; label: string }) => <div className="meter" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}><i style={{ width: `${share * 100}%` }} /></div>;
 export const Key = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;

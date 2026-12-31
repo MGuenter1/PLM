@@ -51,10 +51,12 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Texte, die ein Baustein selbst mitbringt, stehen in `packages/ui/src/texts.ts`.
 - Farben nur über die Variablen aus `style.css`, dort gibt es hell und dunkel zugleich.
 - Seiten liegen in `apps/web/src/features/<Bereich>`, eingetragen in `app.tsx`. Große Pakete wie den 3D-Viewer erst beim Öffnen der Seite nachladen (`lazy`).
-- Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`) sagt, welche Live-Meldung die Daten auffrischt.
+- Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`, `notification`) sagt, welche Live-Meldung die Daten auffrischt.
 - Jeder Text steht in `src/texts/de.ts` und `en.ts`. Attribute, Klassen und Listen bringen ihre Namen aus der Konfiguration mit.
 - Verweise nur mit `Link` und `router.go`. In einem Artifact kommen in der Adresse nur Buchstaben, Ziffern und Bindestriche durch, das regelt `hashRouter`.
 - In der Vorschau gehen Herunterladen, `alert` und `confirm` nicht. Rückfragen stehen in der Seite.
+- Jede Seite setzt ihren Titel mit `useTitle` und hat genau eine `h1`. Befehle für Strg+K meldet sie mit `useCommands` an, die Liste mit `useMemo`. Hell und dunkel schaltet `theme.ts` über `data-theme`.
+- Benachrichtigungen legen ihren Text als `payload: { text: { de, en }, partId? }` ab, siehe `bell.tsx`.
 - Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` und Bilder in hell und dunkel.
 
 ## Pull Requests

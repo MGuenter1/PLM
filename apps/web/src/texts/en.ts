@@ -2,7 +2,10 @@ import type { TextKey } from './de.ts';
 
 export const en: Record<TextKey, string> = {
   'nav.start': 'Home', 'nav.parts': 'Parts', 'nav.structure': 'Structure', 'nav.changes': 'Changes', 'nav.admin': 'Administration', 'nav.skip': 'Skip to content',
-  'search.placeholder': 'Number, name or value', 'search.label': 'Search parts',
+  'search.placeholder': 'Part, assembly or command', 'search.label': 'Search',
+  'nav.label': 'Areas', 'search.parts': 'Parts', 'search.structure': 'Open structure', 'search.commands': 'Commands', 'search.all': 'Show all matches for “{text}” in the list', 'search.results': 'Matches', 'search.none': 'No part matches “{text}”', 'search.keys': 'Arrow keys select, Enter opens, Esc closes', 'search.key': 'Ctrl K', 'command.go': 'go to',
+  'bell.title': 'Notifications', 'bell.unread': 'Notifications, {n} new', 'bell.unreadOne': 'Notifications, one new', 'bell.new': 'new', 'bell.none': 'Nothing new.', 'bell.failed': 'Notifications are not available right now.',
+  'user.theme': 'Colours', 'theme.auto': 'Same as system', 'theme.light': 'Light', 'theme.dark': 'Dark', 'unknown.title': 'This page does not exist', 'unknown.hint': 'The link may be old or incomplete. The search above finds every part.', 'unknown.start': 'Go to overview', 'error.page': 'This view could not be shown. Your data is not affected.',
   'loading': 'Loading', 'retry': 'Try again', 'none': 'no value', 'yes': 'Yes', 'no': 'No', 'close': 'Close',
   'error.title': 'Something went wrong', 'error.forbidden': 'You are not allowed to see this', 'soon.title': 'This area is being built', 'soon.changes': 'Changes, approvals and comments follow in one of the next steps.',
   'role.admin': 'Administration', 'role.approver': 'Release', 'role.bom': 'Bill of materials', 'role.designer': 'Design', 'role.reader': 'Reader',

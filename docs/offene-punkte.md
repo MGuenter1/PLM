@@ -15,3 +15,5 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Nach dem Veröffentlichen baut jeder Server den Filterindex neu auf, bei 100.000 Teilen rund 3 s. So lange wartet, wer gerade speichert. | AP3 | AP5 |
 | Nach einem Typwechsel können Werte stehen bleiben, die nicht zum neuen Typ passen, zum Beispiel „Halle 3“ in einer Zahl. Der Filterindex muss sie wie leere Werte behandeln, Masken müssen sie anzeigen. | AP3 | AP5, AP9 |
 | Ändert sich die Benennungsregel einer Klasse, behalten vorhandene Teile ihren Namen. Neu bilden lässt er sich je Revision mit leerer Benennung, für viele Teile auf einmal fehlt das noch in der Massenänderung. Die Verwaltung sollte darauf hinweisen. | AP3 | AP4, AP11 |
+| Die Glocke zeigt `payload.text` (`de`, `en`) und führt mit `partId` zum Teil. Der Vertrag beschreibt den Inhalt einer Benachrichtigung noch nicht, und außer den Beispieldaten legt noch nichts welche an. | AP2 | AP12 |
+| Bereich „Änderungen“ zeigt nur einen Hinweis. | AP2 | AP12 |
