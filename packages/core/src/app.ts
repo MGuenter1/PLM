@@ -1,0 +1,107 @@
+import type { Config, Input, LiveEvent, Output, RouteName } from '@plm/contracts';
+import { handlers as access } from './access/index.ts';
+import { loadAccess, type Access } from './access/actor.ts';
+import { handlers as bom } from './bom/index.ts';
+import { handlers as changes } from './changes/index.ts';
+import { handlers as config } from './config/index.ts';
+import { readSnapshot, type Snapshot } from './config/snapshot.ts';
+import { handlers as design } from './design/index.ts';
+import { createDispatch, type CallRecord } from './dispatch.ts';
+import { cleanup, handlers as files, writeChunk } from './files/uploads.ts';
+import { createSimplePartIndex, handlers as indexParts } from './index-parts/index.ts';
+import { createSimpleStructureIndex, handlers as indexStructure } from './index-structure/index.ts';
+import { handlers as io } from './io/index.ts';
+import { createRunner, enqueue, handlers as jobs } from './jobs/runner.ts';
+import { createHub, watchDatabase } from './live.ts';
+import { handlers as parts } from './parts/index.ts';
+import { toProblemError } from './problem.ts';
+import type { Ctx, Db, FileStore, Handlers, JobHandlers, PartIndex, StructureIndex, UploadStore } from './runtime.ts';
+import { handlers as views } from './views/index.ts';
+
+/** Alle Umsetzungen der Routen. Jedes Paket trägt nur in seinem eigenen Ordner ein. */
+export const allHandlers: Handlers = { ...config, ...files, ...jobs, ...parts, ...indexParts, ...indexStructure, ...bom, ...design, ...changes, ...views, ...io, ...access };
+/** Hintergrundaufträge, die überall laufen. STEP und IGES holt `apps/converter` ab, die Vorschau bringt ihren eigenen Ersatz mit. */
+export const coreJobs: JobHandlers = { 'system.cleanup': cleanup };
+
+export interface AppOptions {
+  db: Db; files: FileStore; uploads: UploadStore;
+  jobs?: JobHandlers;
+  /** 0 = dieser Prozess holt keine Aufträge ab */
+  parallelJobs?: number;
+  checkOutput?: boolean;
+  log?: (level: 'info' | 'error', text: string, detail?: unknown) => void;
+  onCall?: (call: CallRecord) => void;
+}
+export interface Caller { userId: number; requestId?: string | undefined }
+export interface App {
+  call<N extends RouteName>(name: N, input: Input<N>, caller: Caller): Promise<Output<N>>;
+  /** Wie `call`, für ungeprüfte Angaben aus dem Netz */
+  callRaw(name: RouteName, input: unknown, caller: Caller): Promise<unknown>;
+  writeChunk(upload: string, nr: number, data: Uint8Array, caller: Caller): Promise<void>;
+  /** Kontext für Skripte, Tests und Adapter außerhalb des Vertrags */
+  context(userId: number): Omit<Ctx, 'requestId'>;
+  subscribe(userId: number, send: (event: LiveEvent) => void): () => void;
+  enqueue: (kind: string, payload: unknown, o?: Parameters<typeof enqueue>[3]) => ReturnType<typeof enqueue>;
+  stop(): Promise<void>;
+}
+
+/** Setzt das System zusammen. Server, Vorschau und Tests starten genau hier und unterscheiden sich nur in Datenbank und Dateispeicher. */
+export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 1, checkOutput = false, log = () => {}, onCall }: AppOptions): Promise<App> {
+  let snapshot: Snapshot, release: number, access: Access, bare: Config;
+  const loadConfig = async () => {
+    const [row] = await db.query<{ id: number | null }>("select max(id) as id from config_release where state = 'published'");
+    snapshot = await readSnapshot(db); release = row?.id ?? 0;
+  };
+  // Ohne angemeldete Person, für Indizes und Hintergrund
+  const compose = () => { bare = { ...snapshot, release, areas: access.areas, roles: access.roles, me: { id: 0, displayName: '', locale: 'de', settings: {}, grants: [] } }; };
+  await loadConfig();
+  access = await loadAccess(db);
+  compose();
+
+  let structure: StructureIndex;
+  const parts: PartIndex = createSimplePartIndex(db, () => bare, () => structure);
+  structure = createSimpleStructureIndex(db);
+  const hub = createHub(), fail = (what: string) => (error: unknown) => log('error', what, error);
+  // Immer nacheinander: sonst könnte ein langsam gelesener alter Stand einen neueren überschreiben
+  let tail: Promise<unknown> = Promise.resolve();
+  const inTurn = (run: () => Promise<unknown>) => { const mine = tail.then(run); tail = mine.catch(() => {}); return mine; };
+  const refresh = async (ids: number[]) => { await inTurn(() => Promise.all([parts.refresh(ids), structure.refresh(ids)])); };
+  const rebuild = async () => { await inTurn(() => Promise.all([parts.rebuild(), structure.rebuild()])); };
+  const runner = createRunner({ db, files, uploads, jobs: { ...coreJobs, ...jobs }, parallel: parallelJobs, onError: (error, job) => log('error', `Auftrag ${job.kind} ${job.id}`, error) });
+
+  // Erst zuhören, dann einlesen: so geht keine Änderung dazwischen verloren
+  const unwatch = await watchDatabase({
+    db, hub, config: () => release, onError: fail('Meldung der Datenbank'), onJob: () => { if (parallelJobs > 0) runner.wake(); },
+    onParts: async ids => { await refresh(ids); return parts.version; },
+    onConfig: async () => { await loadConfig(); compose(); await inTurn(() => parts.rebuild()); },
+    onAccess: async () => { access = await loadAccess(db); compose(); },
+    onResync: async () => { await loadConfig(); access = await loadAccess(db); compose(); await rebuild(); if (parallelJobs > 0) runner.wake(); },
+  });
+  await rebuild();
+  if (parallelJobs > 0) runner.wake();
+
+  const dispatch = createDispatch({ handlers: allHandlers, checkOutput, onCommitted: refresh, onCall: call => {
+    onCall?.(call);
+    if (call.error && toProblemError(call.error).code === 'internal') log('error', `Aufruf ${call.route}`, call.error);
+  } });
+  const context = (userId: number): Omit<Ctx, 'requestId'> => {
+    const { actor, me } = access.actor(userId);
+    return { db, files, uploads, actor, config: { ...bare, me }, parts, structure, now: new Date() };
+  };
+  // Eine eigene Änderung an Einstellungen gilt sofort, die Meldung der Datenbank käme eine Spur zu spät
+  const own = new Set<RouteName>(['mePatch', 'userCreate', 'userSave', 'roleSave', 'areaSave']);
+  const callRaw = async (name: RouteName, input: unknown, { userId, requestId }: Caller) => {
+    const out = await dispatch(name, input, context(userId), requestId);
+    if (own.has(name)) { access = await loadAccess(db); compose(); }
+    return out;
+  };
+  return {
+    call: (name, input, caller) => callRaw(name, input, caller) as never,
+    callRaw,
+    writeChunk: async (upload, nr, data, { userId }) => writeChunk(context(userId), upload, nr, data),
+    context,
+    subscribe: (userId, send) => hub.subscribe({ actor: context(userId).actor, send }),
+    enqueue: (kind, payload, o) => enqueue(db, kind, payload, o),
+    async stop() { await unwatch(); await runner.stop(); },
+  };
+}

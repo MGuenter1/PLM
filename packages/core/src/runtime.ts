@@ -4,10 +4,18 @@ import type { Alignment, AttrValue, Config, EbomTree, Features, Input, LiveEvent
 /** Eine Datenbank, zwei Umsetzungen: pg (Server) und PGlite (Vorschau, Tests). Fachlogik kennt nur diese Schnittstelle. */
 export interface Db { query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>; tx<T>(run: (db: Db) => Promise<T>): Promise<T>; listen(channel: string, onMessage: (payload: string) => void): Promise<() => Promise<void>> }
 export interface FileStore { put(data: AsyncIterable<Uint8Array> | Uint8Array): Promise<{ sha256: string; size: number }>; get(sha256: string): Promise<ReadableStream<Uint8Array>>; has(sha256: string): Promise<boolean> }
+/** `can(recht)` = in irgendeinem Bereich, `can(recht, bereich)` = genau dort (auch geerbt von oben), `can(recht, null)` = in allen Bereichen. */
 export interface Actor { id: number; can(permission: Permission, areaId?: number | null): boolean; visibleAreas: ReadonlySet<number> | 'all'; roles: ReadonlySet<string> }
-export interface Ctx { db: Db; files: FileStore; actor: Actor; config: Config; parts: PartIndex; structure: StructureIndex; now: Date; requestId: string }
+/** Teile einer Datei, die gerade hochgeladen wird. Nummern beginnen bei 0. */
+export interface UploadStore { write(upload: string, nr: number, data: Uint8Array): Promise<void>; list(upload: string): Promise<{ nr: number; size: number }[]>; read(upload: string, nr: number): Promise<Uint8Array>; remove(upload: string): Promise<void> }
+/** Läuft ein Aufruf schreibend, ist `db` schon die laufende Transaktion. `db.tx` darin nimmt bei einem Fehler nur den inneren Teil zurück. */
+export interface Ctx { db: Db; files: FileStore; uploads: UploadStore; actor: Actor; config: Config; parts: PartIndex; structure: StructureIndex; now: Date; requestId: string }
 export type Handler<N extends RouteName> = (ctx: Ctx, input: Input<N>) => Promise<Output<N>>;
 export type Handlers = { [N in RouteName]?: Handler<N> };
+/** Auftrag im Hintergrund. Läuft außerhalb einer Transaktion und kann nach einem Absturz erneut starten: jeder Schritt muss wiederholbar sein. */
+export interface JobCtx { db: Db; files: FileStore; uploads: UploadStore; jobId: number; createdBy: number | null; now: Date; progress(share: number, step?: string): Promise<void> }
+export type JobHandler = (ctx: JobCtx, payload: unknown) => Promise<unknown>;
+export type JobHandlers = Record<string, JobHandler>;
 /** Schreibt eine Änderung mit Protokoll in derselben Transaktion. Kein Paket schreibt an "event" vorbei. */
 export type Record_ = (db: Db, e: { actorId: number; objectType: string; objectId: string | number; partId?: number; action: string; before?: unknown; after?: unknown; changeId?: number; note?: string; requestId: string }) => Promise<void>;
 
