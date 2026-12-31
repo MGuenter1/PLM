@@ -12,3 +12,6 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Ob der Viewer auf dem Rechner des Auftraggebers mit 10.000 Teilen 60 Bilder je Sekunde erreicht, zeigt erst dessen Messung auf der 3D-Testseite. Im Container fehlt die Grafikkarte. | AP8 | AP8 |
 | `scene` baut die Szene bei jedem Aufruf neu, je Ebene mit wenigen Abfragen. Für Baugruppen mit Zehntausenden Teilen braucht es einen Zwischenspeicher. | AP1 | AP7 |
 | Baugruppen haben noch kein eigenes Vorschaubild, nur einzelne Teile. `scripts/picture.ts` in `packages/testdata` zeichnet Bilder ohne Grafikkarte und taugt als Vorlage. | AP1 | AP7 |
+| Nach dem Veröffentlichen baut jeder Server den Filterindex neu auf, bei 100.000 Teilen rund 3 s. So lange wartet, wer gerade speichert. | AP3 | AP5 |
+| Nach einem Typwechsel können Werte stehen bleiben, die nicht zum neuen Typ passen, zum Beispiel „Halle 3“ in einer Zahl. Der Filterindex muss sie wie leere Werte behandeln, Masken müssen sie anzeigen. | AP3 | AP5, AP9 |
+| Ändert sich die Benennungsregel einer Klasse, behalten vorhandene Teile ihren Namen. Neu bilden lässt er sich je Revision mit leerer Benennung, für viele Teile auf einmal fehlt das noch in der Massenänderung. Die Verwaltung sollte darauf hinweisen. | AP3 | AP4, AP11 |

@@ -4,6 +4,7 @@ import { loadAccess, type Access } from './access/actor.ts';
 import { handlers as bom } from './bom/index.ts';
 import { handlers as changes } from './changes/index.ts';
 import { handlers as config } from './config/index.ts';
+import { recompute } from './config/publish.ts';
 import { readSnapshot, type Snapshot } from './config/snapshot.ts';
 import { handlers as design } from './design/index.ts';
 import { createDispatch, type CallRecord } from './dispatch.ts';
@@ -21,7 +22,7 @@ import { handlers as views } from './views/index.ts';
 /** Alle Umsetzungen der Routen. Jedes Paket trägt nur in seinem eigenen Ordner ein. */
 export const allHandlers: Handlers = { ...config, ...files, ...jobs, ...parts, ...indexParts, ...indexStructure, ...bom, ...design, ...changes, ...views, ...io, ...access };
 /** Hintergrundaufträge, die überall laufen. STEP und IGES holt `apps/converter` ab, die Vorschau bringt ihren eigenen Ersatz mit. */
-export const coreJobs: JobHandlers = { 'system.cleanup': cleanup };
+export const coreJobs: JobHandlers = { 'system.cleanup': cleanup, 'config.recompute': recompute };
 
 export interface AppOptions {
   db: Db; files: FileStore; uploads: UploadStore;

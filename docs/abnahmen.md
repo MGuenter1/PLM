@@ -16,3 +16,13 @@ Was je Arbeitspaket verlangt war und womit es belegt ist. Jedes Paket ergänzt s
 | Beim Start geladen | 116,4 kB gepackt, erlaubt 250 kB |
 | Vorschau, erster Start mit Anlegen der Daten | 3,9 s, danach 1,9 s, Container ohne Grafikkarte |
 | Generator auf PostgreSQL 19 | 100.000 Teile in 20 s, 1 Mio. Teile in 4 min (2,3 GB) |
+
+## AP3 Konfigurierbare Attribute, 31.12.2026
+
+Gemessen mit `scripts/measure-config.ts`: zwei Serverprozesse an einem PostgreSQL 19 mit 100.038 Teilen und 149.194 Revisionen, 4 Kerne.
+
+| Abnahme | Beleg |
+| --- | --- |
+| Neues Attribut an der Klasse Schraube, höchstens 5 s bis überall sichtbar, pflegbar und filterbar | An der Zylinderschraube: sichtbar in beiden Prozessen nach 0,1 s, im zweiten Prozess eingetragen und in beiden gefiltert nach 3,3 s, ohne Neustart. Fast die ganze Zeit braucht der Neuaufbau des Filterindex. Dazu ein Test mit zwei Prozessen in `packages/core/test/draft.test.ts` |
+| Probelauf über 100.000 Teile unter 10 s, gleich einer unabhängigen Abfrage | 2,8 bis 3,9 s für 8 Änderungen auf einmal. Alle 8 Befunde stimmen genau mit SQL überein, zum Beispiel 31.781 Teile über der neuen Höchstlänge. Dieselbe Prüfung mit 11 Befunden läuft als Test auf beiden Datenbanken |
+| Zurücknehmen stellt den vorigen Stand her, Werte bleiben | Konfiguration und Prüfsumme über alle Werte gleich wie vorher, der Wert des zurückgenommenen Attributs bleibt. Auch nach Typwechsel: aus „012“ wird 12 und wieder „012“, belegt in `draft.test.ts` |

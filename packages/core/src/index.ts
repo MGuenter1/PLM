@@ -7,6 +7,12 @@ export { allowedIn, canSee, demand, loadAccess, type Access } from './access/act
 export * from './config/attributes.ts';
 export * from './config/naming.ts';
 export * as expression from './config/expression.ts';
+export { compareSnapshots, completeSnapshot, type ConfigChange } from './config/compare.ts';
+export { converterFor, convertUnit, parseNumber } from './config/convert.ts';
+export { dryRun } from './config/dry-run.ts';
+export { exportConfig, importConfig, mergeConfig, type ConfigFile } from './config/file.ts';
+export { lintSnapshot, type Finding } from './config/lint.ts';
+export { recomputeParts } from './config/publish.ts';
 export { readSnapshot, writeSnapshot, resolveClasses, type Snapshot } from './config/snapshot.ts';
 export { addFile, formatOf, readFile, CHUNK_SIZE } from './files/uploads.ts';
 export { createRunner, enqueue, readJob } from './jobs/runner.ts';

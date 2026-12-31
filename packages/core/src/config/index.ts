@@ -2,8 +2,10 @@
 import { ProblemError } from '../problem.ts';
 import { record } from '../record.ts';
 import type { Handlers } from '../runtime.ts';
+import { handlers as draft } from './draft.ts';
 
 export const handlers: Handlers = {
+  ...draft,
   // Namen gesperrter Bereiche bleiben verborgen, auch in den Stammdaten
   configGet: async ctx => ({ ...ctx.config, areas: ctx.config.areas.filter(a => ctx.actor.visibleAreas === 'all' || ctx.actor.visibleAreas.has(a.id)) }),
   async mePatch(ctx, { body }) {
