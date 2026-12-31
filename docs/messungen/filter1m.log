@@ -1,0 +1,67 @@
+Spaltenindex: 1000000 Zeilen, 44 Attribute, Aufbau 9855 ms, Heap 422 MB, Puffer 269 MB
+
+Schraube M8, 20–60 mm, freigegeben (1539 Treffer)
+  EAV Seite                    p50    228 ms   p95    354 ms
+  EAV Seite+Facetten           p50    222 ms   p95    224 ms
+  JSONB Seite                  p50    119 ms   p95    157 ms
+  JSONB Seite+Facetten         p50    122 ms   p95    123 ms
+  Spalten Seite                p50    3.1 ms   p95    3.9 ms
+  Spalten Seite+Facetten       p50    4.8 ms   p95    7.3 ms
+  Index Seite                  p50     32 ms   p95     52 ms
+  Index Seite+Facetten         p50     44 ms   p95     60 ms
+  Index Seite+alle 47 Facetten p50    128 ms   p95    189 ms
+
+Stahl + Eigenfertigung (103874 Treffer)
+  EAV Seite                    p50   3186 ms   p95   3280 ms
+  EAV Seite+Facetten           p50   4089 ms   p95   4377 ms
+  JSONB Seite                  p50    254 ms   p95    268 ms
+  JSONB Seite+Facetten         p50   1023 ms   p95   1041 ms
+  Spalten Seite                p50    125 ms   p95    126 ms
+  Spalten Seite+Facetten       p50    217 ms   p95    217 ms
+  Index Seite                  p50     18 ms   p95     27 ms
+  Index Seite+Facetten         p50     65 ms   p95     71 ms
+  Index Seite+alle 47 Facetten p50    182 ms   p95    212 ms
+
+Text „welle“, in Arbeit (7457 Treffer)
+  EAV Seite                    p50     70 ms   p95     76 ms
+  EAV Seite+Facetten           p50    105 ms   p95    106 ms
+  JSONB Seite                  p50     66 ms   p95     68 ms
+  JSONB Seite+Facetten         p50    109 ms   p95    109 ms
+  Spalten Seite                p50     25 ms   p95     26 ms
+  Spalten Seite+Facetten       p50     33 ms   p95     37 ms
+  Index Seite                  p50     19 ms   p95     21 ms
+  Index Seite+Facetten         p50     37 ms   p95     55 ms
+  Index Seite+alle 47 Facetten p50    139 ms   p95    159 ms
+
+Nur Status freigegeben (666663 Treffer)
+  EAV Seite                    p50    969 ms   p95    981 ms
+  EAV Seite+Facetten           p50   6217 ms   p95   6439 ms
+  JSONB Seite                  p50   1172 ms   p95   1205 ms
+  JSONB Seite+Facetten         p50   7086 ms   p95   8641 ms
+  Spalten Seite                p50    397 ms   p95    398 ms
+  Spalten Seite+Facetten       p50   1038 ms   p95   1266 ms
+  Index Seite                  p50     13 ms   p95     24 ms
+  Index Seite+Facetten         p50     80 ms   p95     96 ms
+  Index Seite+alle 47 Facetten p50    339 ms   p95    431 ms
+
+1–5 kg, verzinkt, RoHS (15855 Treffer)
+  EAV Seite                    p50    755 ms   p95    863 ms
+  EAV Seite+Facetten           p50   1140 ms   p95   1330 ms
+  JSONB Seite                  p50    113 ms   p95    118 ms
+  JSONB Seite+Facetten         p50    216 ms   p95    224 ms
+  Spalten Seite                p50     59 ms   p95     60 ms
+  Spalten Seite+Facetten       p50     74 ms   p95     75 ms
+  Index Seite                  p50     16 ms   p95     19 ms
+  Index Seite+Facetten         p50     40 ms   p95     48 ms
+  Index Seite+alle 47 Facetten p50    159 ms   p95    170 ms
+
+Über alle Filter
+  EAV Seite                    p50    755 ms   p95   3280 ms   max   3280 ms
+  EAV Seite+Facetten           p50   1140 ms   p95   6439 ms   max   6439 ms
+  JSONB Seite                  p50    119 ms   p95   1205 ms   max   1205 ms
+  JSONB Seite+Facetten         p50    216 ms   p95   8641 ms   max   8641 ms
+  Spalten Seite                p50     59 ms   p95    398 ms   max    398 ms
+  Spalten Seite+Facetten       p50     74 ms   p95   1266 ms   max   1266 ms
+  Index Seite                  p50     19 ms   p95     45 ms   max     52 ms
+  Index Seite+Facetten         p50     44 ms   p95     86 ms   max     96 ms
+  Index Seite+alle 47 Facetten p50    160 ms   p95    381 ms   max    431 ms

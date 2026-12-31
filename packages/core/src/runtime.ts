@@ -1,0 +1,36 @@
+// Innere Schnittstellen zwischen den Paketen (Fassung 2). Ziel im Repository: packages/core/src/runtime.ts und packages/viewer/src/types.ts
+import type { Alignment, AttrValue, Config, EbomTree, Features, Input, LiveEvent, Output, PartRow, PartsQuery, PartsResult, Permission, RouteName, Scene } from '@plm/contracts';
+
+/** Eine Datenbank, zwei Umsetzungen: pg (Server) und PGlite (Vorschau, Tests). Fachlogik kennt nur diese Schnittstelle. */
+export interface Db { query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>; tx<T>(run: (db: Db) => Promise<T>): Promise<T>; listen(channel: string, onMessage: (payload: string) => void): Promise<() => Promise<void>> }
+export interface FileStore { put(data: AsyncIterable<Uint8Array> | Uint8Array): Promise<{ sha256: string; size: number }>; get(sha256: string): Promise<ReadableStream<Uint8Array>>; has(sha256: string): Promise<boolean> }
+export interface Actor { id: number; can(permission: Permission, areaId?: number | null): boolean; visibleAreas: ReadonlySet<number> | 'all'; roles: ReadonlySet<string> }
+export interface Ctx { db: Db; files: FileStore; actor: Actor; config: Config; parts: PartIndex; structure: StructureIndex; now: Date; requestId: string }
+export type Handler<N extends RouteName> = (ctx: Ctx, input: Input<N>) => Promise<Output<N>>;
+export type Handlers = { [N in RouteName]?: Handler<N> };
+/** Schreibt eine Änderung mit Protokoll in derselben Transaktion. Kein Paket schreibt an "event" vorbei. */
+export type Record_ = (db: Db, e: { actorId: number; objectType: string; objectId: string | number; partId?: number; action: string; before?: unknown; after?: unknown; changeId?: number; note?: string; requestId: string }) => Promise<void>;
+
+/** Spaltenindex (AP5). Antwortet nur aus dem Speicher und nur mit Teilen, die der Benutzer sehen darf. */
+export interface PartIndex { version: number; ready: Promise<void>; query(q: PartsQuery, actor: Actor): PartsResult; rows(revisionIds: number[], columns: string[], actor: Actor): PartRow[]; match(q: Pick<PartsQuery, 'text' | 'filters' | 'within' | 'rule'>, actor: Actor): Uint32Array; values(revisionIds: number[], key: string, actor: Actor): (AttrValue | null)[]; refresh(partIds: number[]): Promise<void>; rebuild(): Promise<void> }
+/** Strukturindex (AP5). Liest nur, geschrieben wird immer in die Datenbank. */
+export interface StructureIndex { version: number; ready: Promise<void>; explode(rootRevisionId: number, rule: string, actor: Actor, depth?: number): EbomTree; parents(partId: number, all: boolean): { parentRevisionId: number; quantity: number | null; level: number; top: boolean }[]; contains(ancestorPartId: number, partId: number): boolean; refresh(partIds: number[]): Promise<void>; rebuild(): Promise<void> }
+/** Wird von der Freigabe aufgerufen (AP4) und vom Abgleich bereitgestellt (AP6). */
+export interface AlignmentService { status(db: Db, revisionId: number): Promise<Pick<Alignment, 'clean' | 'counts'>> }
+
+// ---------- 3D-Viewer (AP8): ohne React, ohne Kenntnis der API ----------
+export type NodeKey = number;                                   // Index in Scene.nodes
+export interface Camera { position: [number, number, number]; target: [number, number, number]; up: [number, number, number]; fov: number }
+export interface FrameStats { fps: number; frameMsP95: number; drawCalls: number; triangles: number; vertices: number; pixelRatio: number; level: 0 | 1 | 2; gpu: string }
+export interface Measurement { kind: 'distance' | 'angle' | 'radius' | 'length'; value: number; unit: 'mm' | 'deg'; exact: boolean; points: [number, number, number][] }
+export interface ViewerEvents { select: (nodes: NodeKey[], source: 'click' | 'api') => void; hover: (node: NodeKey | null) => void; measure: (m: Measurement) => void; place: (node: NodeKey, point: [number, number, number]) => void; marker: (id: number) => void; stats: (s: FrameStats) => void; progress: (loaded: number, total: number) => void }
+export interface Viewer {
+  load(scene: Scene, io: { fetchPack(sha256: string): Promise<ArrayBuffer>; fetchFeatures(geometryId: number): Promise<Features> }): Promise<void>;
+  select(nodes: NodeKey[]): void; highlight(node: NodeKey | null): void; show(nodes: NodeKey[] | 'all', visible: boolean): void; isolate(nodes: NodeKey[] | null): void; ghost(nodes: NodeKey[], on: boolean): void;
+  colorize(colors: Map<NodeKey, string> | null): void; section(planes: { normal: [number, number, number]; offset: number }[]): void; explode(factor: number): void; measure(mode: Measurement['kind'] | null): void;
+  markers(items: { id: number; node: NodeKey; point: [number, number, number]; label: string }[]): void; placeMarker(on: boolean): void;   // Kommentare am Modell, der gewählte Punkt kommt als Ereignis "place"
+  compare(other: Scene | null): void; fit(nodes?: NodeKey[]): void; camera(): Camera; setCamera(c: Camera, animate?: boolean): void; snapshot(width: number, height: number): Promise<Blob>;
+  setTheme(theme: 'light' | 'dark'): void; stats(): FrameStats; on<E extends keyof ViewerEvents>(event: E, fn: ViewerEvents[E]): () => void; dispose(): void;
+}
+export type CreateViewer = (canvas: HTMLCanvasElement, opts?: { targetFps?: number; theme?: 'light' | 'dark' }) => Viewer;
+export type { LiveEvent };

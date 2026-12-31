@@ -1,0 +1,17 @@
+Strukturindex: 288667 Zeilen, Aufbau 802 ms, 5 MB
+Testprodukt 100042: 58749 Positionen, voll aufgelöst
+Öffnen, vollständig, nur PostgreSQL (rekursiv, Regel „neueste Revision“): p50 184 ms, p95 203 ms, 58749 Zeilen
+Öffnen, vollständig, nur PostgreSQL (rekursiv, Regel „freigegeben zum Stichtag“): p50 117 ms, p95 192 ms, 29287 Zeilen
+Erste Ebene laden (mit Nummer, Name, Revision, Status): p50 1.2 ms, p95 1.4 ms, 41 Zeilen
+Öffnen, vollständig, Strukturindex: Auflösen p50 7.0 ms, p95 13 ms; Packen p50 29 ms, p95 45 ms; Komprimieren p50 8.3 ms, p95 13 ms; Übertragung 0.43 MB (roh 2.0 MB), 30091 verschiedene Teile
+Verwendung direkt, häufigstes Teil (4745 Baugruppen): p50 15 ms, p95 26 ms, 500 Zeilen
+Verwendung bis zum Endprodukt, häufigstes Teil, PostgreSQL: p50 216 ms, p95 223 ms, 429 Zeilen
+Verwendung bis zum Endprodukt, häufigstes Teil, Strukturindex: p50 0.3 ms, p95 2.5 ms, 429 Endprodukte
+Verwendung direkt, typisches Teil (3 Baugruppen): p50 0.9 ms, p95 1.3 ms, 3 Zeilen
+Verwendung bis zum Endprodukt, typisches Teil, PostgreSQL: p50 94 ms, p95 143 ms, 12 Zeilen
+Verwendung bis zum Endprodukt, typisches Teil, Strukturindex: p50 0.0 ms, p95 0.0 ms, 12 Endprodukte
+Abgleich über 544 Baugruppen, 10013 EBOM-Positionen: p50 20 ms, p95 24 ms, 953 Zeilen
+   verglichen mit 44380 Design-Positionen, 953 Abweichungen
+Abgleich über 2848 Baugruppen, 49818 EBOM-Positionen: p50 113 ms, p95 121 ms, 4760 Zeilen
+   verglichen mit 224310 Design-Positionen, 4760 Abweichungen
+Massenänderung mit Protokoll: p50 604 ms, p95 678 ms (je 10000 Teile)

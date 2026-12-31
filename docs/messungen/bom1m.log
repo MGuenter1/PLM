@@ -1,0 +1,13 @@
+Strukturindex: 2901909 Zeilen, Aufbau 4692 ms, 54 MB
+Testprodukt 100230: 56994 Positionen, voll aufgelöst
+Öffnen, vollständig, nur PostgreSQL (rekursiv, Regel „neueste Revision“): p50 237 ms, p95 239 ms, 56994 Zeilen
+Öffnen, vollständig, nur PostgreSQL (rekursiv, Regel „freigegeben zum Stichtag“): p50 171 ms, p95 173 ms, 36460 Zeilen
+Erste Ebene laden (mit Nummer, Name, Revision, Status): p50 1.1 ms, p95 1.5 ms, 43 Zeilen
+Öffnen, vollständig, Strukturindex: Auflösen p50 9.2 ms, p95 11 ms; Packen p50 50 ms, p95 63 ms; Komprimieren p50 14 ms, p95 59 ms; Übertragung 0.57 MB (roh 2.4 MB), 42047 verschiedene Teile
+Verwendung direkt, häufigstes Teil (40153 Baugruppen): p50 38 ms, p95 41 ms, 500 Zeilen
+Verwendung bis zum Endprodukt, häufigstes Teil, PostgreSQL: p50 1598 ms, p95 2240 ms, 4124 Zeilen
+Verwendung bis zum Endprodukt, häufigstes Teil, Strukturindex: p50 2.8 ms, p95 8.7 ms, 4124 Endprodukte
+Verwendung direkt, typisches Teil (3 Baugruppen): p50 0.9 ms, p95 1.1 ms, 3 Zeilen
+Verwendung bis zum Endprodukt, typisches Teil, PostgreSQL: p50 1057 ms, p95 1071 ms, 29 Zeilen
+Verwendung bis zum Endprodukt, typisches Teil, Strukturindex: p50 0.1 ms, p95 0.3 ms, 29 Endprodukte
+Massenänderung mit Protokoll: p50 621 ms, p95 635 ms (je 10000 Teile)

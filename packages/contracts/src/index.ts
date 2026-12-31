@@ -1,0 +1,335 @@
+// PLM-System: gemeinsamer Vertrag zwischen Oberfläche, Server, Browser-Vorschau und Schnittstelle (Fassung 2).
+// Ziel im Repository: packages/contracts/src/index.ts. Jede Änderung hier ist eine eigene, kleine Pull Request.
+// Regeln: Datenbank snake_case, Vertrag camelCase. Fehlender Schlüssel = leer, null in "set" löscht den Wert.
+// Zahlen stehen immer in der am Attribut hinterlegten Einheit, umgerechnet wird nur zur Anzeige.
+// Pfad- und Abfrageparameter kommen über HTTP als Text an: vor der Prüfung mit Value.Convert umwandeln.
+import { Type as T, type Static, type TSchema } from '@sinclair/typebox';
+
+// ---------- Grundtypen ----------
+export const Id = T.Integer({ minimum: 1 });
+export const Uid = T.String({ pattern: '^[0-9a-f-]{36}$' });
+export const Key = T.String({ pattern: '^[$a-z][a-z0-9_]{0,63}$' });
+export const Sha256 = T.String({ pattern: '^[0-9a-f]{64}$' });
+export const Day = T.String({ pattern: '^\\d{4}-\\d{2}-\\d{2}$' });
+export const Instant = T.String({ description: 'ISO 8601 in UTC' });
+export const Label = T.Object({ de: T.String(), en: T.Optional(T.String()) });
+export type Label = Static<typeof Label>;
+const Null = <S extends TSchema>(s: S) => T.Union([s, T.Null()]);
+const Enum = <const V extends string[]>(...v: V) => T.Unsafe<V[number]>(T.Union(v.map(x => T.Literal(x))));
+
+export const Range = T.Object({ min: T.Optional(T.Number()), max: T.Optional(T.Number()) });
+/** text, longtext, link, date, list = string · number, integer, reference = number · boolean · multilist = string[] · range = {min,max} */
+export const AttrValue = T.Union([T.String(), T.Number(), T.Boolean(), T.Array(T.String()), Range]);
+export type AttrValue = Static<typeof AttrValue>;
+export const Attrs = T.Record(T.String(), AttrValue);
+export type Attrs = Static<typeof Attrs>;
+export const AttrPatch = T.Record(T.String(), Null(AttrValue));
+
+/** Ansichtsregel: latest | released | as_released | date:2027-03-01 | baseline:17 */
+export const Rule = T.String({ pattern: '^(latest|released|as_released|date:\\d{4}-\\d{2}-\\d{2}|baseline:\\d+)$', default: 'latest' });
+
+export const ErrorCode = Enum('validation', 'conflict', 'locked', 'transition', 'checks_failed', 'cycle', 'duplicate', 'forbidden', 'unauthenticated', 'not_found', 'too_large', 'unavailable', 'internal');
+export const FieldError = T.Object({ path: T.String(), code: T.String(), message: Label });
+/** Antwort bei jedem Fehler. conflict: current = aktueller Stand zum Zusammenführen. */
+export const Problem = T.Object({ code: ErrorCode, status: T.Integer(), message: Label, fields: T.Optional(T.Array(FieldError)), current: T.Optional(T.Unknown()), requestId: T.String() });
+export type Problem = Static<typeof Problem>;
+
+// ---------- Konfiguration ----------
+export const DataType = Enum('text', 'longtext', 'number', 'integer', 'boolean', 'date', 'list', 'multilist', 'reference', 'link', 'range', 'computed');
+export const Scope = Enum('part', 'revision', 'design', 'ebom_line', 'change');
+export const StateKey = Enum('in_work', 'in_review', 'released', 'superseded', 'withdrawn');
+export const Permission = Enum('read', 'comment', 'part.edit', 'design.edit', 'ebom.edit', 'revision.submit', 'revision.release', 'change.edit', 'change.approve', 'config.manage', 'user.manage', 'system.operate');
+export type Permission = Static<typeof Permission>;
+export const Unit = T.Object({ code: T.String(), dimension: T.String(), label: Label, factor: T.Number(), shift: T.Number() });
+export const ValueItem = T.Object({ key: T.String(), label: Label, sort: T.Integer(), parentKey: T.Optional(T.String()), color: T.Optional(T.String()), active: T.Boolean() });
+export const ValueList = T.Object({ key: Key, label: Label, active: T.Boolean(), items: T.Array(ValueItem) });
+export const AttributeDef = T.Object({
+  key: Key, label: Label, help: T.Optional(Label), groupKey: T.Optional(Key), sort: T.Integer(), scope: T.Array(Scope, { minItems: 1 }), dataType: DataType,
+  listKey: T.Optional(Key), refTarget: T.Optional(Enum('part', 'design', 'user')), unit: T.Optional(T.String()), decimals: T.Optional(T.Integer({ minimum: 0, maximum: 10 })),
+  minValue: T.Optional(T.Number()), maxValue: T.Optional(T.Number()), maxLength: T.Optional(T.Integer()), pattern: T.Optional(T.String()),
+  isUnique: T.Boolean(), filterable: T.Boolean(), facet: T.Boolean(), editableAfterRelease: T.Boolean(), origin: Enum('manual', 'cad', 'erp', 'computed'),
+  formula: T.Optional(T.String()), visibleIf: T.Optional(T.String()), readRoles: T.Optional(T.Array(T.String())), writeRoles: T.Optional(T.Array(T.String())), remindDays: T.Optional(T.Integer()),
+  state: Enum('draft', 'active', 'retired'),
+});
+export type AttributeDef = Static<typeof AttributeDef>;
+export const ClassAttribute = T.Object({ attributeKey: Key, requiredFrom: T.Optional(StateKey), defaultValue: T.Optional(AttrValue), allowed: T.Optional(T.Array(T.String())), minValue: T.Optional(T.Number()), maxValue: T.Optional(T.Number()), sort: T.Integer(), inheritedFrom: T.Optional(Key) });
+export const PartClass = T.Object({
+  key: Key, parentKey: T.Optional(Key), label: Label, icon: T.Optional(T.String()), sort: T.Integer(), kind: Enum('component', 'assembly', 'standard', 'raw', 'consumable', 'software'), selectable: T.Boolean(),
+  defaultUnit: T.Optional(T.String()), nameRule: T.Optional(T.String()), numberScheme: Key, revisionScheme: Key, active: T.Boolean(),
+  attributes: T.Array(ClassAttribute, { description: 'eigene und geerbte Attribute, fertig aufgelöst' }),
+});
+export type PartClass = Static<typeof PartClass>;
+export const LifecycleState = T.Object({ key: StateKey, label: Label, color: T.String(), sort: T.Integer(), editable: T.Boolean(), released: T.Boolean(), final: T.Boolean() });
+export const Transition = T.Object({ from: StateKey, to: StateKey, label: Label, permission: T.String(), commentRequired: T.Boolean(), secondPerson: T.Boolean(), signature: T.Boolean(), checks: T.Array(T.String()) });
+export const Area = T.Object({ id: Id, key: T.String(), name: Label, parentId: T.Optional(Id), restricted: T.Boolean(), active: T.Boolean() });
+export const Role = T.Object({ key: Key, label: Label, permissions: T.Array(Permission) });
+export const RevisionScheme = T.Object({ key: Key, label: Label, alphabet: T.String({ description: 'erlaubte Zeichen in Reihenfolge, z. B. ABCDEFGHJKLMNPRTUVWY' }) });
+export const NumberScheme = T.Object({ key: Key, label: Label, pattern: T.String({ description: 'z. B. {seq:6}' }), nextValue: T.Integer() });
+/** Vollständige, übertragbare Konfiguration. Entwurf, veröffentlichter Stand, Ausgabe und Einlesen haben dieselbe Form. */
+export const ConfigSnapshot = T.Object({ units: T.Array(Unit), lists: T.Array(ValueList), groups: T.Array(T.Object({ key: Key, label: Label, sort: T.Integer() })), attributes: T.Array(AttributeDef), classes: T.Array(PartClass), numberSchemes: T.Array(NumberScheme), revisionSchemes: T.Array(RevisionScheme), states: T.Array(LifecycleState), transitions: T.Array(Transition) });
+export const Me = T.Object({ id: Id, displayName: T.String(), locale: Enum('de', 'en'), settings: T.Record(T.String(), T.Unknown()), grants: T.Array(T.Object({ areaId: Null(Id), permissions: T.Array(Permission) }), { description: 'areaId null = alle Bereiche' }) });
+export const Config = T.Composite([ConfigSnapshot, T.Object({ release: T.Integer(), areas: T.Array(Area), roles: T.Array(Role), me: Me })]);
+export type Config = Static<typeof Config>;
+export const ConfigCheck = T.Object({ ok: T.Boolean(), findings: T.Array(T.Object({ severity: Enum('error', 'warning'), attributeKey: T.Optional(Key), classKey: T.Optional(Key), message: Label, count: T.Integer(), samplePartIds: T.Array(Id) })), added: T.Integer(), changed: T.Integer(), retired: T.Integer() });
+export const ConfigRelease = T.Object({ id: Id, state: Enum('draft', 'published'), note: T.String(), publishedAt: T.Optional(Instant), publishedBy: T.Optional(Id) });
+
+// ---------- Bauteile und Revisionen ----------
+export const PartRow = T.Object({
+  id: Id, number: T.String(), revisionId: Id, revision: T.String(), state: StateKey, name: T.String(), classKey: Key, areaId: Id, usage: Enum('active', 'phase_out', 'blocked'),
+  thumbnail: T.Optional(Sha256), missing: T.Integer({ description: 'fehlende Angaben bis zur nächsten Stufe' }), updatedAt: Instant, hidden: T.Optional(T.Boolean({ description: 'nicht einsehbar: Nummer und Name sind leer' })), attrs: Attrs,
+});
+export type PartRow = Static<typeof PartRow>;
+/** Schlüssel eines Attributs oder Systemfeld: $class $state $area $usage $revision $updated_at $created_by $has_geometry $used $missing $open_change */
+export const Filter = T.Object({ key: Key, op: Enum('in', 'not_in', 'range', 'contains', 'empty', 'not_empty'), values: T.Optional(T.Array(T.Union([T.String(), T.Number(), T.Boolean()]))), min: T.Optional(T.Number()), max: T.Optional(T.Number()), text: T.Optional(T.String()) });
+export const PartSelection = T.Object({ text: T.Optional(T.String({ maxLength: 200 })), filters: T.Array(Filter), within: T.Optional(T.Object({ partId: Id, rule: Rule })), rule: T.Optional(Enum('latest', 'released')) });
+export const PartsQuery = T.Composite([PartSelection, T.Object({ sort: T.Array(T.Object({ key: Key, dir: Enum('asc', 'desc') })), columns: T.Array(Key), facets: T.Array(Key), offset: T.Integer({ minimum: 0 }), limit: T.Integer({ minimum: 0, maximum: 500 }) })]);
+export type PartsQuery = Static<typeof PartsQuery>;
+export const Facet = T.Union([
+  T.Object({ kind: T.Literal('values'), items: T.Array(T.Object({ value: T.Union([T.String(), T.Number(), T.Boolean()]), count: T.Integer() })), more: T.Integer(), empty: T.Integer() }),
+  T.Object({ kind: T.Literal('range'), min: Null(T.Number()), max: Null(T.Number()), histogram: T.Array(T.Integer()), empty: T.Integer() }),
+]);
+export const PartsResult = T.Object({ total: T.Integer(), rows: T.Array(PartRow), facets: T.Record(T.String(), Facet), tookMs: T.Number(), indexVersion: T.Integer() });
+export type PartsResult = Static<typeof PartsResult>;
+
+export const MissingItem = T.Object({ check: Enum('required_attributes', 'children_released', 'alignment_clean'), message: Label, attributeKey: T.Optional(Key), partId: T.Optional(Id), revisionId: T.Optional(Id) });
+export const RevisionHead = T.Object({ id: Id, code: T.String(), seq: T.Integer(), state: StateKey, name: T.String(), reason: T.Optional(T.String()), changeId: T.Optional(Id), validFrom: T.Optional(Day), releasedAt: T.Optional(Instant), releasedBy: T.Optional(Id), createdAt: Instant, createdBy: Id });
+export const DesignLink = T.Object({ designId: Id, designRevisionId: Id, label: T.String({ description: 'z. B. B.3' }), kind: Enum('part', 'assembly'), role: Enum('primary', 'alternative', 'simplified') });
+export const Revision = T.Composite([RevisionHead, T.Object({ partId: Id, names: T.Record(T.String(), T.String()), attrs: Attrs, updatedAt: Instant, version: T.Integer(), missing: T.Array(MissingItem), designs: T.Array(DesignLink), attachments: T.Array(T.Object({ id: Id, kind: T.String(), title: T.String(), sha256: Sha256, name: T.String(), size: T.Integer() })), thumbnail: T.Optional(Sha256) })]);
+export type Revision = Static<typeof Revision>;
+export const Part = T.Object({ id: Id, number: T.String(), classKey: Key, baseUnit: T.String(), areaId: Id, usage: Enum('active', 'phase_out', 'blocked'), replacedBy: T.Optional(Id), predecessorId: T.Optional(Id), mergedInto: T.Optional(Id), attrs: Attrs, version: T.Integer(), latestRevisionId: Id, releasedRevisionId: T.Optional(Id), revisions: T.Array(RevisionHead), may: T.Array(Permission) });
+export type Part = Static<typeof Part>;
+export const PartDetail = T.Object({ part: Part, revision: Revision });
+export const CreatePart = T.Object({ classKey: Key, areaId: Id, name: T.Optional(T.String({ description: 'leer = nach Benennungsregel der Klasse' })), baseUnit: T.Optional(T.String()), attrs: Attrs, copyFrom: T.Optional(T.Object({ revisionId: Id, ebom: T.Boolean() })), designRevisionId: T.Optional(Id), duplicateNote: T.Optional(T.String()) });
+export const DuplicateQuery = T.Object({ classKey: T.Optional(Key), name: T.Optional(T.String()), attrs: T.Optional(Attrs), shapeHash: T.Optional(T.String()), limit: T.Optional(T.Integer({ maximum: 20 })) });
+export const DuplicateHit = T.Object({ part: PartRow, reasons: T.Array(Enum('name', 'standard_and_size', 'geometry')), score: T.Number({ minimum: 0, maximum: 1 }) });
+export const PatchRevision = T.Object({ version: T.Integer(), set: T.Optional(AttrPatch), name: T.Optional(T.String()), names: T.Optional(T.Record(T.String(), T.String())), reason: T.Optional(T.String()), validFrom: T.Optional(Null(Day)) });
+export const PatchPart = T.Object({ version: T.Integer(), set: T.Optional(AttrPatch), usage: T.Optional(Enum('active', 'phase_out', 'blocked')), areaId: T.Optional(Id), replacedBy: T.Optional(Null(Id)), classKey: T.Optional(Key) });
+export const NewRevision = T.Object({ fromRevisionId: Id, reason: T.String({ minLength: 1 }), changeId: T.Optional(Id) });
+export const DoTransition = T.Object({ version: T.Integer(), to: StateKey, comment: T.Optional(T.String()), signature: T.Optional(T.Object({ token: T.String({ description: 'frischer Nachweis der Anmeldung' }) })), withChildren: T.Optional(T.Boolean()) });
+export const BulkChange = T.Object({ selection: T.Object({ revisionIds: T.Optional(T.Array(Id)), query: T.Optional(PartSelection) }), set: T.Optional(AttrPatch), usage: T.Optional(Enum('active', 'phase_out', 'blocked')), areaId: T.Optional(Id), onReleased: Enum('skip', 'new_revision'), changeTitle: T.Optional(T.String()) });
+export const BulkPreview = T.Object({ token: T.String({ description: 'gilt nur, solange sich nichts geändert hat' }), total: T.Integer(), direct: T.Integer(), newRevisions: T.Integer(), skipped: T.Integer(), errors: T.Array(T.Object({ partId: Id, fields: T.Array(FieldError) })), samples: T.Array(T.Object({ part: PartRow, before: T.Record(T.String(), Null(AttrValue)), after: T.Record(T.String(), Null(AttrValue)) })) });
+export const BulkResult = T.Object({ changed: T.Integer(), newRevisions: T.Integer(), changeId: T.Optional(Id), undoToken: T.Optional(T.String()) });
+export const EventRow = T.Object({ id: Id, at: Instant, actorId: Null(Id), objectType: T.String(), objectId: T.String(), partId: T.Optional(Id), action: T.String(), before: T.Optional(T.Unknown()), after: T.Optional(T.Unknown()), changeId: T.Optional(Id), note: T.Optional(T.String()) });
+export const RevisionCompare = T.Object({ attributes: T.Array(T.Object({ key: Key, left: Null(AttrValue), right: Null(AttrValue) })), ebom: T.Array(T.Unsafe<CompareRow>(T.Object({}, { additionalProperties: true }))), geometry: T.Object({ changed: T.Boolean(), leftDesignRevisionId: T.Optional(Id), rightDesignRevisionId: T.Optional(Id) }) });
+
+// ---------- EBOM ----------
+export const EbomLine = T.Object({ id: Id, lineUid: Uid, findNo: T.Integer({ minimum: 1 }), part: PartRow, quantity: Null(T.Number()), asRequired: T.Boolean(), unit: T.String(), origin: Enum('design', 'manual'), geometryExpected: T.Boolean(), attrs: Attrs, substitutes: T.Array(Id), hasChildren: T.Boolean(), positions: T.Integer({ description: 'zugeordnete Einbauorte' }), version: T.Integer() });
+export type EbomLine = Static<typeof EbomLine>;
+/** Große Strukturen kommen spaltenweise: nodes verweist mit Index auf parts, Attribute lädt die Oberfläche nur für sichtbare Zeilen nach. */
+export const EbomTree = T.Object({
+  rule: Rule, rootRevisionId: Id, truncated: T.Boolean(),
+  parts: T.Object({ id: T.Array(Id), revisionId: T.Array(Id), number: T.Array(T.String()), revision: T.Array(T.String()), name: T.Array(T.String()), classKey: T.Array(Key), state: T.Array(StateKey), hidden: T.Array(T.Integer({ description: 'Indizes nicht einsehbarer Teile' })) }),
+  nodes: T.Object({ part: T.Array(T.Integer()), parent: T.Array(T.Integer({ description: '-1 = Wurzel' })), lineId: T.Array(T.Integer()), findNo: T.Array(T.Integer()), quantity: T.Array(Null(T.Number())), unit: T.Array(T.String()) }),
+});
+export type EbomTree = Static<typeof EbomTree>;
+export const EbomOp = T.Union([
+  T.Object({ op: T.Literal('add'), lineUid: T.Optional(Uid), partId: Id, quantity: T.Optional(T.Number()), asRequired: T.Optional(T.Boolean()), unit: T.Optional(T.String()), findNo: T.Optional(T.Integer()), attrs: T.Optional(Attrs), origin: T.Optional(Enum('design', 'manual')) }),
+  T.Object({ op: T.Literal('update'), lineUid: Uid, partId: T.Optional(Id), quantity: T.Optional(Null(T.Number())), asRequired: T.Optional(T.Boolean()), unit: T.Optional(T.String()), findNo: T.Optional(T.Integer()), set: T.Optional(AttrPatch), geometryExpected: T.Optional(T.Boolean()) }),
+  T.Object({ op: T.Literal('remove'), lineUid: Uid }),
+  T.Object({ op: T.Literal('move'), lineUid: Uid, toRevisionId: Id, findNo: T.Optional(T.Integer()) }),
+  T.Object({ op: T.Literal('substitutes'), lineUid: Uid, partIds: T.Array(Id) }),
+  T.Object({ op: T.Literal('renumber'), start: T.Integer(), step: T.Integer() }),
+]);
+export type EbomOp = Static<typeof EbomOp>;
+export const EbomEdit = T.Object({ version: T.Integer({ description: 'Version der Revision' }), ops: T.Array(EbomOp, { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
+export const EbomEditResult = T.Object({ version: T.Integer(), lines: T.Array(EbomLine), undo: T.Array(EbomOp) });
+export const WhereUsedRow = T.Object({ parent: PartRow, quantity: Null(T.Number()), unit: T.String(), level: T.Integer(), top: T.Boolean() });
+export const CompareSide = T.Object({ kind: Enum('ebom', 'design'), revisionId: Id, rule: Rule });
+export const CompareRow = T.Object({ change: Enum('added', 'removed', 'changed', 'moved', 'same'), lineUid: T.Optional(Uid), positionPath: T.Optional(T.Array(Uid)), left: T.Optional(EbomLine), right: T.Optional(EbomLine), fields: T.Array(T.String()) });
+export type CompareRow = Static<typeof CompareRow>;
+export const TotalsRow = T.Object({ part: PartRow, quantity: T.Number(), unit: T.String(), mass: T.Optional(T.Number()), massEstimated: T.Optional(T.Boolean()) });
+export const Totals = T.Object({ rows: T.Array(TotalsRow), massKg: Null(T.Number()), massMissing: T.Integer({ description: 'Teile ohne Masse' }) });
+export const Baseline = T.Object({ id: Id, name: T.String(), kind: Enum('release', 'milestone'), rootRevisionId: Id, rule: Rule, note: T.Optional(T.String()), createdAt: Instant, createdBy: Id });
+
+// ---------- Design-BOM von Hand ----------
+const DesignRole = Enum('primary', 'alternative', 'simplified');
+const Transform = T.Array(T.Number(), { minItems: 12, maxItems: 12, description: 'zeilenweise 3×4 in mm, relativ zum Elternknoten' });
+export const DesignRevisionHead = T.Object({ id: Id, label: T.String({ description: 'Modellstand, z. B. B.3' }), code: T.String(), iteration: T.Integer({ minimum: 1 }), state: StateKey, fileId: T.Optional(Id), hasGeometry: T.Boolean(), version: T.Integer(), createdAt: Instant, createdBy: Id });
+export const Design = T.Object({ id: Id, number: T.String(), name: T.String(), kind: Enum('part', 'assembly'), areaId: Id, reservedBy: Null(Id), latestRevisionId: Id, revisions: T.Array(DesignRevisionHead), parts: T.Array(T.Object({ partId: Id, role: DesignRole })), version: T.Integer(), may: T.Array(Permission) });
+export type Design = Static<typeof Design>;
+/** Ändert den Modellstand in Arbeit direkt. Ein neuer Modellstand entsteht nur durch eine neue 3D-Datei oder eine neue Revision. */
+export const DesignOp = T.Union([
+  T.Object({ op: T.Literal('add'), positionUid: T.Optional(Uid), designId: Id, name: T.Optional(T.String()), transform: T.Optional(Transform), reference: T.Optional(T.Boolean()) }),
+  T.Object({ op: T.Literal('update'), positionUid: Uid, designId: T.Optional(Id), name: T.Optional(T.String()), transform: T.Optional(Transform), reference: T.Optional(T.Boolean()) }),
+  T.Object({ op: T.Literal('remove'), positionUid: Uid }),
+  T.Object({ op: T.Literal('move'), positionUid: Uid, toDesignRevisionId: Id }),
+]);
+export type DesignOp = Static<typeof DesignOp>;
+export const DesignEdit = T.Object({ version: T.Integer({ description: 'Version des Modellstands' }), ops: T.Array(DesignOp, { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
+export const DesignEditResult = T.Object({ version: T.Integer(), undo: T.Array(DesignOp) });
+
+// ---------- 3D-Dateien und Anzeige ----------
+export const Upload = T.Object({ id: T.String(), chunkSize: T.Integer(), received: T.Array(T.Integer()) });
+export const FileInfo = T.Object({ id: Id, sha256: Sha256, name: T.String(), format: T.String(), size: T.Integer() });
+export const StartImport = T.Object({ fileId: Id, areaId: Id, targetDesignId: T.Optional(Id), unit: T.Optional(Enum('mm', 'cm', 'm', 'inch')), createParts: Enum('propose', 'none'), sourceSystem: T.Optional(T.String()) });
+export const Job = T.Object({ id: Id, kind: T.String(), state: Enum('waiting', 'running', 'done', 'failed'), progress: Null(T.Number()), step: T.Optional(T.String()), result: T.Optional(T.Unknown()), error: T.Optional(Label), createdAt: Instant, finishedAt: T.Optional(Instant) });
+export const ImportRow = T.Object({ rowId: T.String(), path: T.Array(T.String()), name: T.String(), count: T.Integer(), method: Enum('source_id', 'name_and_part', 'geometry', 'location', 'none'), confidence: T.Number(), designId: T.Optional(Id), part: T.Optional(PartRow), candidates: T.Array(PartRow), decision: Enum('link', 'create', 'reference', 'ignore', 'open') });
+export const ImportReport = T.Object({ designId: Id, designRevisionId: Id, kept: T.Integer(), added: T.Integer(), removed: T.Integer(), uncertain: T.Integer(), hasStructure: T.Boolean(), rows: T.Array(ImportRow) });
+export const ConfirmImport = T.Object({ decisions: T.Array(T.Object({ rowId: T.String(), decision: Enum('link', 'create', 'reference', 'ignore'), partId: T.Optional(Id), create: T.Optional(CreatePart) })) });
+/** Anzeigepaket = GLB mit KHR_mesh_quantization und EXT_meshopt_compression, Einheit mm. Ein Netz je Form und Stufe, Name "<shape>:<stufe>", Kanten als Linien "<shape>:edges". */
+export const Pack = T.Object({ sha256: Sha256, level: T.Integer({ minimum: 0, maximum: 2, description: '0 = fein, 2 = grob' }), bytes: T.Integer(), shapes: T.Array(T.Integer({ description: 'Index in shapes' })) });
+export const Shape = T.Object({ geometryId: Id, bbox: T.Array(T.Number(), { minItems: 6, maxItems: 6 }), triangles: T.Array(T.Integer(), { minItems: 3, maxItems: 3 }), deviation: T.Array(T.Number(), { minItems: 3, maxItems: 3, description: 'größte Abweichung je Stufe in mm' }), exact: T.Boolean() });
+export const Scene = T.Object({
+  designRevisionId: Id, unit: T.Literal('mm'), bbox: T.Array(T.Number(), { minItems: 6, maxItems: 6 }), shapes: T.Array(Shape), packs: T.Array(Pack),
+  nodes: T.Object({ parent: T.Array(T.Integer()), uid: T.Array(Uid), name: T.Array(T.String()), designId: T.Array(Id), partId: T.Array(Null(Id)), revisionId: T.Array(Null(Id)), shape: T.Array(T.Integer({ description: '-1 = Baugruppe' })), transform: T.Array(T.Number(), { description: '12 Zahlen je Knoten, zeilenweise 3×4, relativ zum Elternknoten' }), color: T.Array(Null(T.String())), reference: T.Array(T.Integer({ description: 'Indizes der Referenzgeometrie' })) }),
+});
+export type Scene = Static<typeof Scene>;
+const Vec3 = T.Array(T.Number(), { minItems: 3, maxItems: 3 });
+/** Exakte Merkmale zum Messen, Bereiche beziehen sich auf Stufe 0. */
+export const Features = T.Object({
+  faces: T.Array(T.Object({ kind: Enum('plane', 'cylinder', 'cone', 'sphere', 'torus', 'other'), triangles: T.Tuple([T.Integer(), T.Integer()]), origin: T.Optional(Vec3), axis: T.Optional(Vec3), radius: T.Optional(T.Number()), area: T.Number() })),
+  edges: T.Array(T.Object({ kind: Enum('line', 'circle', 'other'), segments: T.Tuple([T.Integer(), T.Integer()]), start: T.Optional(Vec3), end: T.Optional(Vec3), center: T.Optional(Vec3), radius: T.Optional(T.Number()), length: T.Number() })),
+});
+export type Features = Static<typeof Features>;
+
+// ---------- Abgleich ----------
+export const AlignmentRow = T.Object({ rowId: T.String(), deviation: Enum('none', 'only_design', 'only_ebom', 'quantity', 'other_part'), lineUid: T.Optional(Uid), positionPaths: T.Array(T.Array(Uid)), designPart: T.Optional(PartRow), ebomPart: T.Optional(PartRow), designCount: T.Integer(), ebomQuantity: Null(T.Number()), unit: T.Optional(T.String()), proposal: T.Array(EbomOp), exception: T.Optional(T.Object({ reason: T.String(), decidedBy: Id, decidedAt: Instant, stale: T.Boolean() })) });
+export const Alignment = T.Object({ revisionId: Id, version: T.Integer(), designRevisionId: Null(Id), clean: T.Boolean(), counts: T.Record(T.String(), T.Integer()), rows: T.Array(AlignmentRow) });
+export type Alignment = Static<typeof Alignment>;
+export const ApplyAlignment = T.Object({ version: T.Integer(), rowIds: T.Array(T.String(), { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
+export const AlignmentException = T.Object({ version: T.Integer(), rowId: T.String(), reason: T.String({ minLength: 3 }) });
+
+// ---------- Änderungen, Zusammenarbeit, Verwaltung ----------
+export const ChangeState = Enum('draft', 'in_review', 'approved', 'implemented', 'rejected', 'cancelled');
+export const ChangeItem = T.Object({ part: PartRow, action: Enum('new', 'revise', 'replace', 'withdraw'), fromRevisionId: T.Optional(Id), toRevisionId: T.Optional(Id), note: T.Optional(T.String()), missing: T.Array(MissingItem) });
+export const Approval = T.Object({ id: Id, step: T.Integer(), roleKey: T.Optional(Key), assigneeId: T.Optional(Id), decision: T.Optional(Enum('approved', 'rejected')), decidedBy: T.Optional(Id), decidedAt: T.Optional(Instant), comment: T.Optional(T.String()) });
+export const Change = T.Object({ id: Id, number: T.String(), title: T.String(), description: T.String(), reasonKey: T.Optional(T.String()), state: ChangeState, areaId: Id, ownerId: Id, dueOn: T.Optional(Day), effectiveOn: T.Optional(Day), attrs: Attrs, items: T.Array(ChangeItem), approvals: T.Array(Approval), version: T.Integer(), createdAt: Instant });
+export const EditChange = T.Object({ version: T.Optional(T.Integer()), title: T.Optional(T.String()), description: T.Optional(T.String()), reasonKey: T.Optional(T.String()), areaId: T.Optional(Id), ownerId: T.Optional(Id), dueOn: T.Optional(Null(Day)), effectiveOn: T.Optional(Null(Day)), set: T.Optional(AttrPatch), addParts: T.Optional(T.Array(T.Object({ partId: Id, action: Enum('new', 'revise', 'replace', 'withdraw') }))), removeParts: T.Optional(T.Array(Id)) });
+export const SavedView = T.Object({ id: Id, name: T.String(), target: Enum('parts', 'structure'), definition: T.Unknown(), shared: Enum('private', 'area', 'all'), areaId: T.Optional(Id), ownerId: Id, version: T.Integer() });
+export const Comment = T.Object({ id: Id, partId: Id, revisionId: T.Optional(Id), parentId: T.Optional(Id), body: T.String(), anchor: T.Optional(T.Object({ designRevisionId: Id, path: T.Array(Uid), point: Vec3, camera: T.Unknown() })), authorId: Id, createdAt: Instant, resolvedAt: T.Optional(Instant) });
+export const Notification = T.Object({ id: Id, kind: T.String(), payload: T.Unknown(), createdAt: Instant, readAt: T.Optional(Instant) });
+export const TableImport = T.Object({ fileId: Id, target: Enum('parts', 'ebom'), revisionId: T.Optional(Id), areaId: T.Optional(Id), mapping: T.Optional(T.Record(T.String(), T.String())), dryRun: T.Boolean() });
+export const TableImportReport = T.Object({ columns: T.Array(T.Object({ header: T.String(), proposed: T.Optional(T.String()), samples: T.Array(T.String()) })), rows: T.Integer(), created: T.Integer(), updated: T.Integer(), unchanged: T.Integer(), errors: T.Array(T.Object({ row: T.Integer(), column: T.Optional(T.String()), message: Label })) });
+export const User = T.Object({ id: Id, displayName: T.String(), email: T.Optional(T.String()), active: T.Boolean(), lastLoginAt: T.Optional(Instant), roles: T.Array(T.Object({ roleKey: Key, areaId: Null(Id) })) });
+export const Webhook = T.Object({ id: Id, url: T.String(), events: T.Array(T.String()), active: T.Boolean(), lastStatus: T.Optional(T.Integer()), lastAt: T.Optional(Instant) });
+export const ApiToken = T.Object({ id: Id, name: T.String(), userId: Id, expiresAt: T.Optional(Instant), lastUsedAt: T.Optional(Instant), createdAt: Instant });
+const Secret = T.Optional(T.String({ description: 'nur in dieser einen Antwort enthalten' }));
+export const SystemStatus = T.Object({
+  version: T.String(), startedAt: Instant, indexes: T.Array(T.Object({ name: T.String(), version: T.Integer(), rows: T.Integer(), checkedAt: T.Optional(Instant), checkOk: T.Optional(T.Boolean()) })),
+  jobs: T.Object({ waiting: T.Integer(), running: T.Integer(), failed: T.Integer() }), storage: T.Object({ usedBytes: T.Integer(), freeBytes: Null(T.Integer()) }),
+  calls: T.Array(T.Object({ route: T.String(), count: T.Integer(), errors: T.Integer(), p95Ms: T.Number() })), backupAt: T.Optional(Instant), restoreTestAt: T.Optional(Instant),
+});
+/** Meldungen über GET /api/events (Server-Sent Events) */
+export const LiveEvent = T.Union([
+  T.Object({ type: T.Literal('parts'), partIds: T.Array(Id), indexVersion: T.Integer() }), T.Object({ type: T.Literal('config'), release: T.Integer() }),
+  T.Object({ type: T.Literal('job'), job: Job }), T.Object({ type: T.Literal('notification'), notification: Notification }), T.Object({ type: T.Literal('resync') }),
+]);
+export type LiveEvent = Static<typeof LiveEvent>;
+
+// ---------- Routen ----------
+export interface Route<P extends TSchema = TSchema, Q extends TSchema = TSchema, B extends TSchema = TSchema, R extends TSchema = TSchema> { method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; path: string; needs: Permission; params: P; query: Q; body: B; res: R; idempotent?: boolean }
+const None = T.Object({}), IdP = T.Object({ id: Id });
+function route<P extends TSchema = typeof None, Q extends TSchema = typeof None, B extends TSchema = typeof None, R extends TSchema = typeof None>(call: `${Route['method']} /api/${string}`, needs: Permission, o: { params?: P; query?: Q; body?: B; res?: R } = {}): Route<P, Q, B, R> {
+  const [method, path] = call.split(' ') as [Route['method'], string];
+  return { method, path, needs, params: (o.params ?? None) as P, query: (o.query ?? None) as Q, body: (o.body ?? None) as B, res: (o.res ?? None) as R };
+}
+const Page = T.Object({ before: T.Optional(Id), limit: T.Optional(T.Integer({ maximum: 200 })) }), RuleQ = T.Object({ rule: T.Optional(Rule) });
+
+export const routes = {
+  // AP1 Fundament
+  configGet: route('GET /api/config', 'read', { res: Config }),
+  mePatch: route('PATCH /api/me', 'read', { body: T.Object({ locale: T.Optional(Enum('de', 'en')), settings: T.Optional(T.Record(T.String(), T.Unknown())) }), res: Me }),
+  // Hochladen: der Handler verlangt zusätzlich ein beliebiges Schreibrecht, reine Leser dürfen nicht
+  uploadStart: route('POST /api/uploads', 'read', { body: T.Object({ name: T.String(), size: T.Integer(), sha256: T.Optional(Sha256) }), res: T.Union([Upload, FileInfo]) }),
+  uploadFinish: route('POST /api/uploads/:upload/finish', 'read', { params: T.Object({ upload: T.String() }), res: FileInfo }),   // Teile: PUT /api/uploads/:upload/:nr, roh
+  jobGet: route('GET /api/jobs/:id', 'read', { params: IdP, res: Job }),
+  // AP3 Attribute
+  draftGet: route('GET /api/admin/config/draft', 'config.manage', { res: T.Object({ base: T.Integer(), version: T.Integer(), snapshot: ConfigSnapshot }) }),
+  draftPut: route('PUT /api/admin/config/draft', 'config.manage', { body: T.Object({ version: T.Integer(), snapshot: ConfigSnapshot }), res: T.Object({ version: T.Integer() }) }),
+  draftDiscard: route('DELETE /api/admin/config/draft', 'config.manage'),
+  draftCheck: route('POST /api/admin/config/draft/check', 'config.manage', { res: ConfigCheck }),
+  draftPublish: route('POST /api/admin/config/draft/publish', 'config.manage', { body: T.Object({ version: T.Integer(), note: T.String() }), res: ConfigRelease }),
+  configReleases: route('GET /api/admin/config/releases', 'config.manage', { res: T.Array(ConfigRelease) }),
+  configRestore: route('POST /api/admin/config/releases/:id/restore', 'config.manage', { params: IdP, res: T.Object({ version: T.Integer() }) }),
+  // AP4 Bauteile und Revisionen
+  partCreate: route('POST /api/parts', 'part.edit', { body: CreatePart, res: PartDetail }),
+  partGet: route('GET /api/parts/:id', 'read', { params: IdP, query: T.Object({ revision: T.Optional(Id), rule: T.Optional(Rule) }), res: PartDetail }),
+  partPatch: route('PATCH /api/parts/:id', 'part.edit', { params: IdP, body: PatchPart, res: PartDetail }),
+  partDelete: route('DELETE /api/parts/:id', 'part.edit', { params: IdP }),
+  partMerge: route('POST /api/parts/:id/merge', 'part.edit', { params: IdP, body: T.Object({ intoPartId: Id, dryRun: T.Optional(T.Boolean()) }), res: T.Object({ affected: T.Array(PartRow) }) }),
+  partReplace: route('POST /api/parts/:id/replace', 'ebom.edit', { params: IdP, body: T.Object({ withPartId: Id, parentPartIds: T.Optional(T.Array(Id)), dryRun: T.Optional(T.Boolean()) }), res: T.Object({ affected: T.Array(PartRow), changeId: T.Optional(Id) }) }),
+  partHistory: route('GET /api/parts/:id/history', 'read', { params: IdP, query: Page, res: T.Array(EventRow) }),
+  duplicates: route('POST /api/parts/duplicates', 'read', { body: DuplicateQuery, res: T.Array(DuplicateHit) }),
+  namePreview: route('POST /api/parts/name-preview', 'read', { body: T.Object({ classKey: Key, attrs: Attrs }), res: T.Object({ name: T.String() }) }),
+  revisionCreate: route('POST /api/parts/:id/revisions', 'part.edit', { params: IdP, body: NewRevision, res: PartDetail }),
+  revisionPatch: route('PATCH /api/revisions/:id', 'part.edit', { params: IdP, body: PatchRevision, res: PartDetail }),
+  revisionTransition: route('POST /api/revisions/:id/transition', 'read', { params: IdP, body: DoTransition, res: PartDetail }),
+  revisionCompare: route('GET /api/revisions/:id/compare/:other', 'read', { params: T.Object({ id: Id, other: Id }), res: RevisionCompare }),
+  attachmentAdd: route('POST /api/revisions/:id/attachments', 'part.edit', { params: IdP, body: T.Object({ fileId: Id, kind: Enum('drawing', 'specification', 'certificate', 'image', 'other'), title: T.String() }), res: Revision }),
+  attachmentRemove: route('DELETE /api/revisions/:id/attachments/:attachment', 'part.edit', { params: T.Object({ id: Id, attachment: Id }), res: Revision }),
+  bulkPreview: route('POST /api/parts/bulk/preview', 'part.edit', { body: BulkChange, res: BulkPreview }),
+  bulkExecute: route('POST /api/parts/bulk/execute', 'part.edit', { body: T.Object({ token: T.String() }), res: BulkResult }),
+  bulkUndo: route('POST /api/parts/bulk/undo', 'part.edit', { body: T.Object({ token: T.String() }), res: BulkResult }),
+  // AP5 Indizes
+  partsQuery: route('POST /api/parts/query', 'read', { body: PartsQuery, res: PartsResult }),
+  partsRows: route('POST /api/parts/rows', 'read', { body: T.Object({ revisionIds: T.Array(Id, { maxItems: 500 }), columns: T.Array(Key) }), res: T.Array(PartRow) }),
+  partsMatch: route('POST /api/parts/match', 'read', { body: PartSelection, res: T.Object({ revisionIds: T.Array(Id), truncated: T.Boolean(), indexVersion: T.Integer() }) }),   // Filter in Stückliste und 3D
+  partsValues: route('POST /api/parts/values', 'read', { body: T.Object({ revisionIds: T.Array(Id, { maxItems: 100000 }), key: Key }), res: T.Object({ values: T.Array(Null(AttrValue), { description: 'gleiche Reihenfolge wie revisionIds' }) }) }),   // Einfärben nach Attribut
+  suggest: route('GET /api/suggest', 'read', { query: T.Object({ q: T.String(), limit: T.Optional(T.Integer({ maximum: 20 })) }), res: T.Array(PartRow) }),
+  // AP6 Stücklisten und Abgleich
+  ebomLines: route('GET /api/revisions/:id/ebom', 'read', { params: IdP, query: RuleQ, res: T.Object({ version: T.Integer(), lines: T.Array(EbomLine) }) }),
+  ebomTree: route('GET /api/revisions/:id/ebom/tree', 'read', { params: IdP, query: T.Object({ rule: T.Optional(Rule), depth: T.Optional(T.Integer()) }), res: EbomTree }),
+  ebomEdit: route('POST /api/revisions/:id/ebom/ops', 'ebom.edit', { params: IdP, body: EbomEdit, res: EbomEditResult }),
+  ebomTotals: route('GET /api/revisions/:id/ebom/totals', 'read', { params: IdP, query: RuleQ, res: Totals }),
+  whereUsed: route('GET /api/parts/:id/where-used', 'read', { params: IdP, query: T.Object({ rule: T.Optional(Rule), all: T.Optional(T.Boolean()) }), res: T.Array(WhereUsedRow) }),
+  bomCompare: route('POST /api/bom/compare', 'read', { body: T.Object({ left: CompareSide, right: CompareSide, multiLevel: T.Boolean() }), res: T.Array(CompareRow) }),
+  baselineCreate: route('POST /api/baselines', 'ebom.edit', { body: T.Object({ name: T.String(), rootRevisionId: Id, rule: Rule, note: T.Optional(T.String()) }), res: Baseline }),
+  baselineList: route('GET /api/parts/:id/baselines', 'read', { params: IdP, res: T.Array(Baseline) }),
+  alignmentGet: route('GET /api/revisions/:id/alignment', 'read', { params: IdP, res: Alignment }),
+  alignmentApply: route('POST /api/revisions/:id/alignment/apply', 'ebom.edit', { params: IdP, body: ApplyAlignment, res: EbomEditResult }),
+  alignmentException: route('POST /api/revisions/:id/alignment/exceptions', 'ebom.edit', { params: IdP, body: AlignmentException, res: Alignment }),
+  // AP7 Design-BOM und 3D-Aufbereitung
+  designCreate: route('POST /api/designs', 'design.edit', { body: T.Object({ name: T.String(), kind: Enum('part', 'assembly'), areaId: Id, partId: T.Optional(Id) }), res: Design }),
+  designGet: route('GET /api/designs/:id', 'read', { params: IdP, res: Design }),
+  designEdit: route('POST /api/design-revisions/:id/ops', 'design.edit', { params: IdP, body: DesignEdit, res: DesignEditResult }),
+  designParts: route('PUT /api/designs/:id/parts', 'design.edit', { params: IdP, body: T.Object({ version: T.Integer(), parts: T.Array(T.Object({ partId: Id, role: DesignRole })) }), res: Design }),
+  importStart: route('POST /api/design-imports', 'design.edit', { body: StartImport, res: Job }),
+  // :id beim Einlesen ist die Nummer des Auftrags (Job.id)
+  importReport: route('GET /api/design-imports/:id', 'design.edit', { params: IdP, res: ImportReport }),
+  importConfirm: route('POST /api/design-imports/:id/confirm', 'design.edit', { params: IdP, body: ConfirmImport, res: ImportReport }),
+  scene: route('GET /api/design-revisions/:id/scene', 'read', { params: IdP, query: RuleQ, res: Scene }),
+  features: route('GET /api/geometries/:id/features', 'read', { params: IdP, res: Features }),   // Pakete, Vorschaubilder, Dateien: GET /api/files/:sha256, unveränderlich
+  designReserve: route('POST /api/designs/:id/reserve', 'design.edit', { params: IdP, body: T.Object({ reserve: T.Boolean() }), res: T.Object({ reservedBy: Null(Id) }) }),
+  // AP12 Änderungen und Freigabe
+  changeList: route('GET /api/changes', 'read', { query: T.Object({ state: T.Optional(ChangeState), mine: T.Optional(T.Boolean()) }), res: T.Array(Change) }),
+  changeCreate: route('POST /api/changes', 'change.edit', { body: EditChange, res: Change }),
+  changeGet: route('GET /api/changes/:id', 'read', { params: IdP, res: Change }),
+  changePatch: route('PATCH /api/changes/:id', 'change.edit', { params: IdP, body: EditChange, res: Change }),
+  changeTransition: route('POST /api/changes/:id/transition', 'read', { params: IdP, body: T.Object({ version: T.Integer(), to: ChangeState, comment: T.Optional(T.String()), signature: T.Optional(T.Object({ token: T.String() })) }), res: Change }),
+  commentList: route('GET /api/parts/:id/comments', 'read', { params: IdP, res: T.Array(Comment) }),
+  commentCreate: route('POST /api/parts/:id/comments', 'comment', { params: IdP, body: T.Pick(Comment, ['body', 'parentId', 'revisionId', 'anchor']), res: Comment }),
+  commentResolve: route('POST /api/comments/:id/resolve', 'comment', { params: IdP, res: Comment }),
+  notificationList: route('GET /api/notifications', 'read', { query: Page, res: T.Array(Notification) }),
+  notificationRead: route('POST /api/notifications/read', 'read', { body: T.Object({ upTo: Id }) }),
+  subscribe: route('PUT /api/parts/:id/subscription', 'read', { params: IdP, body: T.Object({ on: T.Boolean() }) }),
+  workList: route('GET /api/worklist', 'read', { res: T.Object({ open: T.Array(PartRow), toDecide: T.Array(T.Object({ approval: Approval, part: T.Optional(PartRow), changeId: T.Optional(Id) })), recent: T.Array(PartRow) }) }),
+  // AP9 Oberfläche Bauteile
+  viewList: route('GET /api/views', 'read', { query: T.Object({ target: Enum('parts', 'structure') }), res: T.Array(SavedView) }),
+  viewSave: route('POST /api/views', 'read', { body: T.Object({ id: T.Optional(Id), version: T.Optional(T.Integer()), name: T.String(), target: Enum('parts', 'structure'), definition: T.Unknown(), shared: Enum('private', 'area', 'all'), areaId: T.Optional(Id) }), res: SavedView }),
+  viewDelete: route('DELETE /api/views/:id', 'read', { params: IdP }),
+  // AP13 Einlesen und Ausgeben
+  tableImport: route('POST /api/table-imports', 'part.edit', { body: TableImport, res: TableImportReport }),
+  exportStart: route('POST /api/exports', 'read', { body: T.Object({ kind: Enum('parts', 'ebom', 'compare'), format: Enum('xlsx', 'csv', 'pdf'), query: T.Optional(PartsQuery), revisionId: T.Optional(Id), rule: T.Optional(Rule), multiLevel: T.Optional(T.Boolean()) }), res: Job }),
+  webhookList: route('GET /api/admin/webhooks', 'system.operate', { res: T.Array(Webhook) }),
+  webhookSave: route('POST /api/admin/webhooks', 'system.operate', { body: T.Object({ id: T.Optional(Id), url: T.String(), events: T.Array(T.String()), active: T.Boolean() }), res: T.Object({ webhook: Webhook, secret: Secret }) }),
+  webhookDelete: route('DELETE /api/admin/webhooks/:id', 'system.operate', { params: IdP }),
+  // AP14 Benutzer und Rechte (Anmelden und Abmelden laufen über /auth/*, nicht über diesen Vertrag)
+  userList: route('GET /api/admin/users', 'user.manage', { res: T.Array(User) }),
+  userCreate: route('POST /api/admin/users', 'user.manage', { body: T.Object({ displayName: T.String(), email: T.String(), roles: T.Array(T.Object({ roleKey: Key, areaId: Null(Id) })) }), res: User }),
+  userSave: route('PUT /api/admin/users/:id', 'user.manage', { params: IdP, body: T.Object({ active: T.Boolean(), roles: T.Array(T.Object({ roleKey: Key, areaId: Null(Id) })) }), res: User }),
+  roleSave: route('PUT /api/admin/roles/:key', 'user.manage', { params: T.Object({ key: Key }), body: Role, res: Role }),
+  areaSave: route('POST /api/admin/areas', 'user.manage', { body: T.Composite([T.Partial(T.Pick(Area, ['id'])), T.Omit(Area, ['id'])]), res: Area }),
+  tokenList: route('GET /api/admin/tokens', 'user.manage', { res: T.Array(ApiToken) }),
+  tokenCreate: route('POST /api/admin/tokens', 'user.manage', { body: T.Object({ name: T.String(), userId: Id, expiresAt: T.Optional(Instant) }), res: T.Object({ token: ApiToken, secret: Secret }) }),
+  tokenRevoke: route('DELETE /api/admin/tokens/:id', 'user.manage', { params: IdP }),
+  auditList: route('GET /api/admin/audit', 'system.operate', { query: T.Composite([Page, T.Object({ actorId: T.Optional(Id), objectType: T.Optional(T.String()), from: T.Optional(Day), to: T.Optional(Day) })]), res: T.Array(EventRow) }),
+  auditCheck: route('POST /api/admin/audit/check', 'system.operate', { res: T.Object({ ok: T.Boolean(), checkedEvents: T.Integer(), firstBroken: Null(Id) }) }),
+  // AP15 Betrieb
+  systemStatus: route('GET /api/admin/status', 'system.operate', { res: SystemStatus }),
+};
+export type Routes = typeof routes;
+export type RouteName = keyof Routes;
+export type Input<N extends RouteName> = Static<Routes[N]['params']> & Static<Routes[N]['query']> & { body: Static<Routes[N]['body']> };
+export type Output<N extends RouteName> = Static<Routes[N]['res']>;
+/** Einziger Zugang der Oberfläche zu Daten. Umsetzung 1 ruft den Server über HTTP, Umsetzung 2 die Fachlogik direkt im Browser. */
+export interface Client { call<N extends RouteName>(name: N, input: Input<N>, opts?: { signal?: AbortSignal }): Promise<Output<N>>; upload(file: Blob, name: string, onProgress?: (part: number) => void): Promise<Static<typeof FileInfo>>; fileUrl(sha256: string): string; live(onEvent: (e: LiveEvent) => void): () => void }
