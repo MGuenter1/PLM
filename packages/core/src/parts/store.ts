@@ -16,8 +16,10 @@ const REVISION = 'r.id, r.part_id as "partId", r.code, r.seq, r.state, r.name, r
 /** Sperrt Bauteile bis zum Ende der Transaktion, immer in derselben Reihenfolge. Verweise auf sie bleiben dabei möglich. */
 export async function lockParts(db: Db, ids: readonly number[]): Promise<Map<number, PartData>> {
   if (ids.length) await db.query('select id from part where id = any($1::bigint[]) order by id for no key update', [ids]);
-  return new Map((await db.query<PartData>(`select ${PART} from part p where p.id = any($1::bigint[]) order by p.id`, [ids])).map(p => [p.id, p]));
+  return readParts(db, ids);
 }
+export const readParts = async (db: Db, ids: readonly number[]): Promise<Map<number, PartData>> =>
+  new Map((await db.query<PartData>(`select ${PART} from part p where p.id = any($1::bigint[]) order by p.id`, [ids])).map(p => [p.id, p]));
 export const readRevisions = async (db: Db, ids: readonly number[]): Promise<Map<number, RevisionData>> =>
   new Map((await db.query<RevisionData>(`select ${REVISION} from part_revision r where r.id = any($1::bigint[])`, [ids])).map(r => [r.id, r]));
 
