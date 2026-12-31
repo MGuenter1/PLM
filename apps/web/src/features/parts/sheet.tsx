@@ -35,7 +35,7 @@ export function PartSheet({ id, revision }: { id: number; revision: number | und
     <article className="sheet">
       <div className="top">
         <div className="grow"><p className="dim row"><span className="num">{part.number}</span><span>{label(cls?.label)}</span><span>{label(config.areas.find(a => a.id === part.areaId)?.name)}</span>{part.usage !== 'active' && <strong>{t(`usage.${part.usage}`)}</strong>}</p><h1>{r.names[locale] ?? r.name}</h1></div>
-        {missing > 0 && <Notice>{missing === 1 ? t('sheet.missingOne') : t('sheet.missing', { n: missing })}</Notice>}
+        {missing > 0 && <Notice>{missing === 1 ? t('sheet.missingOne') : t('sheet.missing', { n: missing })}{r.missing.filter(m => !m.attributeKey).slice(0, 5).map((m, i) => <div key={i}>{label(m.message)}</div>)}</Notice>}
         {cls?.kind === 'assembly' && <Button kind="main" onClick={() => router.go({ path: ['struktur', String(part.id)], query: {} })}>{t('sheet.structure')}</Button>}
       </div>
       <nav className="history" aria-label={t('sheet.revisions')}>{part.revisions.map(x => <Link key={x.id} className={x.state} to={['bauteile', String(id)]} query={x.id === part.latestRevisionId ? {} : { rev: String(x.id) }} aria-current={x.id === r.id ? 'true' : undefined}><b>{t('sheet.revision', { code: x.code })}</b> <span>{states.get(x.state)}</span><small className="dim cut">{showDay(x.releasedAt ?? x.createdAt, locale)}{x.reason && ` · ${x.reason}`}</small></Link>)}</nav>
