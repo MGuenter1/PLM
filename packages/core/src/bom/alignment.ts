@@ -185,5 +185,10 @@ export async function storeMatches(db: Db, revisionIds: readonly number[], userI
   await writePaths(db, [...found.values()].flatMap(c => c.rows.filter(r => r.line && r.deviation !== 'other_part' && r.places.length && moved(r)).map(r => ({ revision: c.sheet.id, uid: r.line!.uid, paths: r.places.map(p => p.path) }))), userId);
 }
 
+/** Zahl der offenen Abweichungen je Revision. Revisionen ohne offene Abweichung fehlen. */
+export async function openDeviations(db: Db, revisionIds: readonly number[]): Promise<Map<number, number>> {
+  const found = await new Aligner(db).compare(await loadSheets(db, revisionIds));
+  return new Map([...found].flatMap(([id, c]) => { const n = c.rows.filter(isOpen).length; return n ? [[id, n] as const] : []; }));
+}
 /** Stand des Abgleichs für die Freigabe, ohne Rücksicht auf die Sicht einzelner Benutzer */
 export const alignmentService: AlignmentService = { async status(db, revisionId) { return tally((await new Aligner(db).compare(await loadSheets(db, [revisionId]))).values()); } };

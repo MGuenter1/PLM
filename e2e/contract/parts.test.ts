@@ -49,6 +49,19 @@ describe.each(adapters)('Bauteile %s', (_, open) => {
     expect(await s.client.call('bulkUndo', { body: { token: shown.token } })).toEqual({ changed: 1, newRevisions: 0, skipped: 0 });
     expect(await length()).toEqual([1, 2]);
   });
+  it('partMerge und partReplace', async () => {
+    const [a, b, top] = [await create({ name: 'Scheibe doppelt' }), await create({ name: 'Scheibe richtig' }), await create({ classKey: 'baugruppe', name: 'Baugruppe mit Scheibe' })];
+    const added = await s.client.call('ebomEdit', { id: top.revision.id, body: { version: top.revision.version, ops: [{ op: 'add', partId: a.part.id, quantity: 3 }] } });
+    expect(added.lines).toHaveLength(1);
+    const child = async () => (await s.client.call('ebomLines', { id: top.revision.id, body: {} })).lines.map(l => [l.part.id, l.quantity]);
+    expect((await s.client.call('partReplace', { id: a.part.id, body: { withPartId: b.part.id, dryRun: true } })).affected.map(p => p.id)).toEqual([top.part.id]);
+    expect(await child()).toEqual([[a.part.id, 3]]);
+    await s.client.call('partReplace', { id: a.part.id, body: { withPartId: b.part.id } });
+    expect(await child()).toEqual([[b.part.id, 3]]);
+    expect((await s.client.call('partMerge', { id: b.part.id, body: { intoPartId: a.part.id } })).affected.map(p => p.id)).toEqual([top.part.id]);
+    expect(await child()).toEqual([[a.part.id, 3]]);
+    expect(await problem(s.client.call('partMerge', { id: b.part.id, body: { intoPartId: a.part.id } }))).toMatchObject({ code: 'locked', status: 423 });
+  });
   it('attachmentAdd und attachmentRemove', async () => {
     const { revision } = await create({ name: 'Teil mit Zeichnung' }), file = await s.client.upload(new Blob(['%PDF-1.7']), 'Zeichnung.pdf');
     const added = await s.client.call('attachmentAdd', { id: revision.id, body: { fileId: file.id, kind: 'drawing', title: 'Zeichnung' } });
