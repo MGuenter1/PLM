@@ -1,4 +1,49 @@
-// AP6 Stücklisten und Abgleich. Neue Routen hier eintragen, der Verteiler findet sie von selbst.
-import type { Handlers } from '../runtime.ts';
+// AP6 Stücklisten und Abgleich
+import type { Static } from '@sinclair/typebox';
+import type { WhereUsedRow } from '@plm/contracts';
+import { canSee } from '../access/actor.ts';
+import { ProblemError } from '../problem.ts';
+import type { Ctx, Handlers } from '../runtime.ts';
+import { editSheets } from './edit.ts';
+import { loadParts, loadSheets, rowsOf, toLines, type Sheet } from './sheet.ts';
 
-export const handlers: Handlers = {};
+export { copyEbom, editEbom, freezeEbom, openChildren, type OpenChild } from './service.ts';
+
+const WHERE_USED_LIMIT = 2000;
+
+/** Stückliste einer Revision, die der Benutzer sehen darf. */
+async function visibleSheet({ db, actor }: Ctx, revisionId: number): Promise<Sheet> {
+  const sheet = (await loadSheets(db, [revisionId])).get(revisionId);
+  if (!sheet || !canSee(actor, sheet.areaId)) throw new ProblemError('not_found');
+  return sheet;
+}
+
+export const handlers: Handlers = {
+  async ebomLines(ctx, { id, rule }) {
+    const sheet = await visibleSheet(ctx, id);
+    return { version: sheet.version, lines: await toLines(ctx, sheet, rule) };
+  },
+  async ebomEdit(ctx, { id, body: { version, ops, dryRun } }) {
+    const { edits: [own], sheets } = await editSheets(ctx, [{ revisionId: id, version, ops }], { dryRun });
+    return { version: own!.version, lines: await toLines(ctx, sheets.get(id)!), undo: own!.undo };
+  },
+  async ebomEditMany(ctx, { body: { edits, dryRun } }) {
+    const { edits: done } = await editSheets(ctx, edits, { dryRun, path: i => `edits.${i}.ops` });
+    return { edits: done };
+  },
+  async whereUsed(ctx, { id, all = false }) {
+    const { db, actor } = ctx, part = (await loadParts(db, [id])).get(id);
+    if (!part || !canSee(actor, part.areaId)) throw new ProblemError('not_found');
+    const found = ctx.structure.parents(id, all).map(p => ({ ...p, revisionId: p.parentRevisionId, substitute: false }));
+    const substitutes = await db.query<{ revisionId: number; quantity: number | null; top: boolean }>(
+      `select l.revision_id as "revisionId", sum(l.quantity * u.factor / b.factor) as quantity, not exists (select 1 from ebom_line x join part o on o.latest_revision_id = x.revision_id where x.child_part_id = p.id) as top
+       from ebom_substitute s join ebom_line l on l.id = s.line_id join part p on p.latest_revision_id = l.revision_id join unit u on u.code = l.unit join unit b on b.code = $2 where s.part_id = $1 group by l.revision_id, p.id`, [id, part.baseUnit]);
+    const all_ = [...found, ...substitutes.map(s => ({ ...s, level: 1, substitute: true }))].sort((a, b) => a.level - b.level || Number(a.substitute) - Number(b.substitute));
+    const rows = await rowsOf(ctx, all_.slice(0, WHERE_USED_LIMIT).map(p => p.revisionId));
+    return {
+      total: all_.length,
+      rows: all_.slice(0, WHERE_USED_LIMIT).map((p): Static<typeof WhereUsedRow> => ({ parent: rows.get(p.revisionId)!, quantity: p.quantity, unit: part.baseUnit, level: p.level, top: p.top, ...(p.substitute && { substitute: true }) }))
+        .sort((a, b) => a.level - b.level || Number(a.substitute ?? false) - Number(b.substitute ?? false) || a.parent.number.localeCompare(b.parent.number)),
+    };
+  },
+};
