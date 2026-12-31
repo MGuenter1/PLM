@@ -1,0 +1,18 @@
+# Abnahmen
+
+Was je Arbeitspaket verlangt war und womit es belegt ist. Jedes Paket ergänzt seinen Abschnitt.
+
+## AP1 Fundament, 31.12.2026
+
+| Abnahme | Beleg |
+| --- | --- |
+| `npm ci && npm test` ohne Docker | Frischer Klon von `main`, ohne Zugriff auf Docker: 190 von 190 Tests in 22 s einschließlich Installation. Dasselbe in der CI mit Node 22 und 26 |
+| 34 Regeltests auf beiden Datenbanken | `packages/db/test/regeln.test.ts`: 34 von 34 auf PGlite und auf PostgreSQL 19.0 |
+| `configGet`, `partGet` und Hochladen über beide Zugänge | `e2e/contract/adapter.test.ts`: dieselben 9 Prüfungen über HTTP und direkt im Browser, 18 von 18 |
+| Vorschau im Artifact mit Daten aus PGlite | Dort geprüft: startet ohne Fehler, zeigt 2.038 Bauteile, hell und dunkel. Dazu 5 Browsertests in `e2e/preview.spec.ts` |
+
+| Weitere Zahlen | Wert |
+| --- | --- |
+| Beim Start geladen | 116,4 kB gepackt, erlaubt 250 kB |
+| Vorschau, erster Start mit Anlegen der Daten | 3,9 s, danach 1,9 s, Container ohne Grafikkarte |
+| Generator auf PostgreSQL 19 | 100.000 Teile in 20 s, 1 Mio. Teile in 4 min (2,3 GB) |
