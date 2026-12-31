@@ -12,5 +12,5 @@ export { addFile, formatOf, readFile, CHUNK_SIZE } from './files/uploads.ts';
 export { createRunner, enqueue, readJob } from './jobs/runner.ts';
 export { readPartDetail } from './parts/read.ts';
 export { parseRule, validOn } from './rules.ts';
-export { createSimplePartIndex, fold } from './index-parts/index.ts';
-export { createSimpleStructureIndex } from './index-structure/index.ts';
+export { fold } from './index-store/fold.ts';
+export { createIndexes, type IndexCheck, type Indexes } from './index-store/indexes.ts';

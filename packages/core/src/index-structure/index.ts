@@ -10,4 +10,3 @@ export const handlers: Handlers = {
     return ctx.structure.explode(id, rule ?? 'latest', ctx.actor, depth);
   },
 };
-export { createSimpleStructureIndex } from './simple.ts';
