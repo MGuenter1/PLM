@@ -1,0 +1,29 @@
+# Regeln für die Arbeit an diesem Repository
+
+Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/arbeitspakete.md`. Sprache in Doku, Kommentaren, Oberfläche und Commits: Deutsch. Bezeichner im Code: Englisch.
+
+## Befehle
+
+- `npm ci`, `npm run typecheck`, `npm test` (PGlite, ohne Docker), `npm run test:pg` (PostgreSQL 19 in Docker, vorher `dockerd` starten)
+- Einzelner Test: `npx vitest run packages/db/test/regeln.test.ts`
+
+## Grundsätze
+
+1. PostgreSQL ist die einzige Quelle. Indizes im Arbeitsspeicher sind Kopien.
+2. `packages/core` kennt weder Node noch Browser. Es wird ohne DOM und ohne Node-Typen geprüft und bekommt alles über `Ctx`.
+3. Die Oberfläche spricht nur über `Client.call(...)` mit den Routen aus `packages/contracts`. Änderungen am Vertrag sind eigene, kleine Pull Requests.
+4. Fertig heißt: läuft auf dem Server und in der Vorschau.
+5. Nichts geschieht still. Ableiten, Abgleichen, Massenänderung, Einlesen und Zusammenführen zeigen zuerst eine Vorschau.
+
+## Datenbank
+
+- Migrationen in `packages/db/migrations`, nur vorwärts, nie eine zusammengeführte ändern. Nummern je Paket: AP1 `0010–0019`, AP3 `0030–0039`, AP4 `0040–0049` und so weiter.
+- SQL nur mit Parametern. JSON-Werte immer als `JSON.stringify(wert)` übergeben, sonst verhalten sich `pg` und PGlite verschieden.
+- Beide Umsetzungen liefern `bigint` und `numeric` als Zahl, `date` als `JJJJ-MM-TT` und Zeitpunkte als ISO 8601.
+- PGlite hat nur eine Verbindung. In einer Transaktion immer das übergebene `db` benutzen, sonst wartet der Aufruf ewig.
+
+## Pull Requests
+
+- Klein halten, Squash-Merge, nur bei grüner CI zusammenführen. Kein Test wird abgeschaltet, um grün zu werden.
+- Neue Abhängigkeit nur mit Begründung in der Pull Request und erlaubter Lizenz (MIT, ISC, BSD, Apache-2.0, 0BSD, MPL-2.0).
+- Das Repository ist öffentlich: keine Zugangsdaten, keine Personen- oder Kundendaten, keine Lizenzdatei.

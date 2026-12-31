@@ -1,0 +1,13 @@
+// Fachlogik kennt weder Node noch Browser. Deshalb wird packages/core ohne DOM und ohne Node-Typen geprüft.
+// Hier steht das Wenige, das es in beiden Umgebungen gleich gibt. Mehr kommt nur mit gutem Grund hinzu.
+interface ReadableStream<R = unknown> { getReader(): { read(): Promise<{ done: boolean; value: R | undefined }>; releaseLock(): void; cancel(reason?: unknown): Promise<void> } }
+interface AbortSignal { readonly aborted: boolean; readonly reason: unknown }
+interface Blob { readonly size: number; readonly type: string; arrayBuffer(): Promise<ArrayBuffer>; slice(start?: number, end?: number): Blob }
+interface HTMLCanvasElement { width: number; height: number }
+declare const crypto: { randomUUID(): string };
+declare const performance: { now(): number };
+declare const console: { log(...a: unknown[]): void; warn(...a: unknown[]): void; error(...a: unknown[]): void };
+declare function setTimeout(run: () => void, ms?: number): unknown;
+declare function clearTimeout(id: unknown): void;
+declare class TextEncoder { encode(text: string): Uint8Array }
+declare class TextDecoder { decode(bytes: Uint8Array): string }

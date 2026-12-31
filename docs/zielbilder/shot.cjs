@@ -1,0 +1,8 @@
+const { chromium } = require('/opt/node-tools/node_modules/playwright-core'); const http = require('http'), fs = require('fs'), path = require('path');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.woff2': 'font/woff2' };
+const srv = http.createServer((q, a) => { const f = path.join(__dirname, decodeURIComponent(q.url.split('?')[0]).replace(/\.\./g, '')); fs.readFile(f.endsWith('/') ? f + 'index.html' : f, (e, d) => { a.writeHead(e ? 404 : 200, { 'content-type': types[path.extname(f)] || 'text/html' }); a.end(e ? '' : d); }); }).listen(8123);
+(async () => { const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const views = process.argv.slice(2).length ? process.argv.slice(2) : ['struktur', 'teil', 'attribute', 'liste'];
+  for (const v of views) { const p = await b.newPage({ viewport: { width: 1280, height: 780 }, deviceScaleFactor: 2 }); p.on('pageerror', e => console.log(v, 'FEHLER', e.message)); p.on('console', m => m.type() === 'error' && console.log(v, m.text())); await p.goto('http://127.0.0.1:8123/index.html?v=' + v); await p.waitForSelector('body[data-ready]', { timeout: 60000 }); await p.waitForTimeout(300); await p.screenshot({ path: v + '.png' });
+    const over = await p.evaluate(() => [...document.querySelectorAll('.col,.pad,.attr,.dev,.f,.at,.tr>span,.head')].filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 2).map(e => e.className + ': ' + e.textContent.trim().slice(0, 40)).slice(0, 12)); console.log(v, 'Überlauf:', over.join(' | ') || 'keiner'); await p.close(); }
+  await b.close(); srv.close(); })();
