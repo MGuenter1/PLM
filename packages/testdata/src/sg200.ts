@@ -4,9 +4,9 @@ import type { Db, FileStore } from '@plm/core/runtime';
 import type { Assets } from './assets.ts';
 import { createLoader, type Row } from './loader.ts';
 import { addPeople, uid, type Base } from './people.ts';
-import { DEVIATIONS, ENVIRONMENT, GROUPS, PARTS, PLACES, WITHOUT_GEOMETRY, type GroupKey, type PartDef, type Place } from './sg200-data.ts';
+import { colorOf, DEVIATIONS, ENVIRONMENT, GROUPS, PARTS, PLACES, WITHOUT_GEOMETRY, type GroupKey, type PartDef, type Place } from './sg200-data.ts';
 
-export { DEVIATIONS, ENVIRONMENT, GROUPS, PARTS, PLACES, WITHOUT_GEOMETRY } from './sg200-data.ts';
+export { colorOf, DEVIATIONS, ENVIRONMENT, GROUPS, PARTS, PLACES, WITHOUT_GEOMETRY } from './sg200-data.ts';
 
 const RELEASED = ['2026-01-12', '2026-04-14', '2026-07-09', '2026-10-08'];
 const REASONS = ['Erste Ausführung', 'Anderer Werkstoff', 'Montage vereinfacht', 'Dichtheit verbessert'];
@@ -46,15 +46,16 @@ export async function installSg200(db: Db, { assets, files }: { assets?: Assets;
     out.change = load.insert('change_order', { number: 'Ä-0001', title: 'Breiteres Zahnrad für höheres Drehmoment', description: 'Das Zahnrad z54 wird 30 statt 28 mm breit. Die Zwischenwelle bekommt abgedichtete Lager.', reason_key: 'verbesserung', state: 'draft', area_id: base.area.getriebe, owner_id: author, attrs: {}, due_on: '2027-02-26', effective_on: null, created_by: author, created_at: '2026-12-01T09:00:00Z', closed_at: null, version: 1 });
 
     // ---------- Formen ----------
-    const geometry = new Map<string, number>();
+    const geometry = new Map<string, number>(), step = assets?.index.files.find(f => f.media === 'model/step');
+    const stepFile = step ? load.insert('file', { sha256: step.sha256, name: step.file, format: 'step', source_system: null, uploaded_by: author, uploaded_at: '2026-01-05T08:00:00Z' }) : null;
     if (assets) {
       for (const f of assets.index.files) {
         if (files) { const saved = await files.put(await assets.read(f.file)); if (saved.sha256 !== f.sha256) throw new Error(`Beispieldatei ${f.file} ist beschädigt`); }
         load.insert('blob', { sha256: f.sha256, size: f.bytes, media_type: f.media, created_at: '2026-01-05T08:00:00Z' });
       }
-      for (const s of assets.index.shapes) geometry.set(s.key, load.insert('geometry', {
+      for (const [at, s] of assets.index.shapes.entries()) geometry.set(s.key, load.insert('geometry', {
         shape_hash: s.hash, thumbnail_sha256: s.thumbnail, bbox: `{${s.bbox.join(',')}}`, volume: s.volume, area: s.area, centroid: `{${s.centroid.join(',')}}`, exact: s.exact, features: null,
-        lods: assets.index.packs.map(p => ({ level: p.level, sha256: p.sha256, triangles: s.triangles[p.level], bytes: p.bytes, deviation: s.deviation[p.level] })),
+        lods: assets.index.packs.map(p => ({ level: p.level, sha256: p.sha256, at, triangles: s.triangles[p.level], bytes: p.bytes, deviation: s.deviation[p.level] })),
       }));
     }
 
@@ -93,7 +94,7 @@ export async function installSg200(db: Db, { assets, files }: { assets?: Assets;
       const list = part ? codes(part) : ['A'], ids: number[] = [];
       list.forEach((code, i) => {
         const state = part ? stateOf(part, i) : 'in_work', open = state === 'in_work', shape = part && i < list.length - 1 ? LATEST_ONLY_GEOMETRY[key] ?? key : key;
-        for (let iteration = 1; iteration <= (part && open ? 2 : 1); iteration++) ids[i] = load.insert('design_revision', { design_id: id, code, iteration, state, file_id: null, geometry_id: geometry.get(shape) ?? null, attrs: {}, import_report: null, created_by: author, created_at: day(i, -12 + iteration), version: 1 });
+        for (let iteration = 1; iteration <= (part && open ? 2 : 1); iteration++) ids[i] = load.insert('design_revision', { design_id: id, code, iteration, state, file_id: key === '100100' && i === list.length - 1 ? stepFile : null, geometry_id: geometry.get(shape) ?? null, attrs: kind === 'part' ? { color: colorOf(key) } : {}, import_report: null, created_by: author, created_at: day(i, -12 + iteration), version: 1 });
         if (part) load.insert('revision_design', { revision_id: out.revision[part.nr + code], design_revision_id: ids[i] });
       });
       if (part) load.insert('part_design', { part_id: out.part[part.nr], design_id: id, role: 'primary' });

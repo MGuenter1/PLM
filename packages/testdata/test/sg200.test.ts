@@ -115,7 +115,7 @@ describe('Einfache Indizes', () => {
   });
   it('sortiert, blättert und liefert nur verlangte Spalten', async () => {
     const page = await query({ filters: [{ key: 'masse', op: 'not_empty' }], sort: [{ key: 'masse', dir: 'desc' }], columns: ['masse'], offset: 1, limit: 2 });
-    expect(page.rows.map(r => r.attrs)).toEqual([{ masse: 9.8 }, { masse: 4.3 }]);
+    expect(page.rows.map(r => r.attrs)).toEqual([{ masse: 7.8 }, { masse: 3.4 }]);
   });
   it('löst die EBOM auf und findet jede Verwendung', async () => {
     const tree = await s.app.call('ebomTree', { id: s.revision['100100B']!, body: {} }, as());

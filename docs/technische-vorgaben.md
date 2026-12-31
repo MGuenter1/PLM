@@ -81,6 +81,7 @@ npm-Workspaces, kein weiterer Paketmanager. Neue Abhängigkeit nur mit Begründu
 
 - Einheit mm, Z nach oben, rechtshändig, auch in Anzeigepaketen. glTF-Eingaben (m, Y oben) rechnet der Import um.
 - Anzeigepaket: GLB, quantisiert und mit meshopt komprimiert, Aufbau siehe `Pack` in `contracts.ts`. Je Form ein Netz je Stufe und ein Kantennetz. Baugruppen und Lagen stehen in `Scene`, nicht im GLB.
+- `geometry.lods` nennt je Stufe Paket, Stelle der Form im Paket (`at`), Dreiecke und Abweichung. Die Farbe eines Teils steht als `color` in `design_revision.attrs`. Beispiel: `packages/testdata/assets/index.json`.
 - Drei Stufen. Die Abweichung je Stufe wird gemessen und in `Shape.deviation` geschrieben, nicht angenommen.
 - Der Viewer zeichnet direkt mit WebGL 2, ohne three.js: Bündel, Dreiecksstreifen und Zustände je Teil brauchen eigene Grafikprogramme. Begründung in `packages/viewer/README.md`. Andere Pakete benutzen nur `Viewer` aus `runtime.ts`.
 - Zielzahlen für den 10.000er-Test: höchstens 200 Zeichenbefehle, 3,3 Mio. Dreiecke im Stand, 2,5 Mio. in Bewegung, p95 der Bildzeit 16,7 ms.

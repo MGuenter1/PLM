@@ -9,7 +9,7 @@ import { connect, serve, type Port } from '@plm/preview/rpc';
 import { buildServer } from '@plm/server';
 import { devAuth } from '@plm/server/auth';
 import { diskFiles, diskUploads } from '@plm/server/stores';
-import { memoryFiles, startSystem, until, type TestSystem } from '@plm/testdata/testing';
+import { memoryFiles, putSamples, startSystem, until, type TestSystem } from '@plm/testdata/testing';
 import { ClientError } from '@plm/web/client/error';
 import { createHttpClient } from '@plm/web/client/http';
 
@@ -17,6 +17,7 @@ interface Setup { system: TestSystem; client: Client; /** meldet eine andere Per
 
 async function http(): Promise<Setup> {
   const dir = await mkdtemp(join(tmpdir(), 'plm-')), files = diskFiles(dir), system = await startSystem({ files, uploads: diskUploads(dir) });
+  await putSamples(files);
   const server = await buildServer({ app: system.app, db: system.db, files, auth: devAuth(system.db) }), base = await server.listen({ port: 0, host: '127.0.0.1' });
   const signIn = async (userId: number) => {
     const response = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ userId }) }), cookie = response.headers.get('set-cookie')!.split(';')[0]!;
@@ -30,6 +31,7 @@ async function local(): Promise<Setup> {
   const store = memoryFiles(), urls: Record<string, string> = {};
   const tell = new Set<(sha256: string, url: string) => void>();
   const files = { ...store, async put(data: Parameters<typeof store.put>[0]) { const saved = await store.put(data); if (!urls[saved.sha256]) { urls[saved.sha256] = URL.createObjectURL(await new Response(await store.get(saved.sha256)).blob()); tell.forEach(run => run(saved.sha256, urls[saved.sha256]!)); } return saved; } };
+  await putSamples(files);
   const system = await startSystem({ files }), channels: MessageChannel[] = [];
   const as = async (userId: number) => {
     const channel = new MessageChannel();
@@ -66,6 +68,13 @@ describe.each([['über HTTP', http], ['direkt im Browser', local]])('Zugang %s',
   it('partsQuery filtert und zählt', async () => {
     const out = await s.client.call('partsQuery', { body: { text: 'zahnrad', filters: [], sort: [], columns: ['zaehnezahl'], facets: ['$class'], offset: 0, limit: 10 } });
     expect(out.rows.map(r => [r.number, r.attrs['zaehnezahl']])).toEqual([['100411', 54], ['100511', 57]]);
+  });
+  it('scene liefert die 3D-Szene, Pakete und Bilder lassen sich lesen', async () => {
+    const { part } = await s.client.call('partGet', { id: s.system.part['100100']!, body: {} }), detail = await s.client.call('partGet', { id: part.id, body: {} }), scene = await s.client.call('scene', { id: detail.revision.designs[0]!.designRevisionId, body: {} });
+    expect(scene.nodes.parent).toHaveLength(77);
+    const coarse = scene.packs.find(p => p.level === 2)!, gear = await s.client.call('partGet', { id: s.system.part['100411']!, body: {} });
+    expect(Buffer.from((await s.read(s.client.fileUrl(coarse.sha256))).slice(0, 4)).toString()).toBe('glTF');
+    expect(Buffer.from((await s.read(s.client.fileUrl(gear.revision.thumbnail!))).slice(1, 4)).toString()).toBe('PNG');
   });
   it('lädt eine Datei in Teilen hoch und liest sie wieder', async () => {
     const bytes = new Uint8Array(9_500_000).map((_, i) => i * 13 % 253), shares: number[] = [];
