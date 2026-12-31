@@ -6,14 +6,14 @@ import { uploadInParts } from '@plm/web/client/upload';
 
 export interface Person { id: number; name: string; roles: string[] }
 export interface Hello { userId: number; users: Person[]; /** Adressen aller Dateien, die der Browser schon hat */ files: Record<string, string>; /** Daten bleiben nach dem Schließen erhalten */ kept: boolean }
-type Ask = { id: number } & ({ call: RouteName; input: unknown; requestId: string } | { chunk: string; nr: number; data: ArrayBuffer } | { signIn: number } | { hello: true } | { reset: true });
+type Ask = { id: number } & ({ call: RouteName; input: unknown; requestId: string } | { chunk: string; nr: number; data: ArrayBuffer } | { signIn: number } | { hello: true });
 type Answer = { id: number; ok: unknown } | { id: number; problem: unknown } | { event: LiveEvent } | { file: string; url: string };
 /** Browser und Node haben beide MessagePort, aber mit verschiedenen Typen */
 export interface Port { postMessage(message: unknown, transfer?: Transferable[]): void; addEventListener(type: 'message', run: (event: MessageEvent) => void): void; start?(): void }
 
-export interface ServeOptions { app: App; port: Port; userId: number; users: Person[]; kept: boolean; files: () => Record<string, string>; /** meldet jede neue Datei */ onFile(run: (sha256: string, url: string) => void): void; reset(): Promise<void> }
+export interface ServeOptions { app: App; port: Port; userId: number; users: Person[]; kept: boolean; files: () => Record<string, string>; /** meldet jede neue Datei */ onFile(run: (sha256: string, url: string) => void): void }
 /** Seite des Workers */
-export function serve({ app, port, userId, users, kept, files, onFile, reset }: ServeOptions): void {
+export function serve({ app, port, userId, users, kept, files, onFile }: ServeOptions): void {
   const send = (answer: Answer) => port.postMessage(answer), listen = () => app.subscribe(userId, event => send({ event }));
   let off = listen();
   onFile((file, url) => send({ file, url }));
@@ -21,7 +21,6 @@ export function serve({ app, port, userId, users, kept, files, onFile, reset }: 
     if ('call' in ask) return app.callRaw(ask.call, ask.input, { userId, requestId: ask.requestId });
     if ('chunk' in ask) return app.writeChunk(ask.chunk, ask.nr, new Uint8Array(ask.data), { userId });
     if ('signIn' in ask) { userId = ask.signIn; off(); off = listen(); return {}; }
-    if ('reset' in ask) return reset();
     return { userId, users, files: files(), kept } satisfies Hello;
   };
   port.addEventListener('message', async event => {
@@ -32,7 +31,7 @@ export function serve({ app, port, userId, users, kept, files, onFile, reset }: 
   port.start?.();
 }
 
-export interface LocalClient { client: Client; hello: Hello; signIn(userId: number): Promise<void>; reset(): Promise<void> }
+export interface LocalClient { client: Client; hello: Hello; signIn(userId: number): Promise<void> }
 /** Seite der Oberfläche */
 export async function connect(port: Port): Promise<LocalClient> {
   const open = new Map<number, { done: (v: unknown) => void; fail: (e: unknown) => void }>(), listeners = new Set<(event: LiveEvent) => void>();
@@ -60,5 +59,5 @@ export async function connect(port: Port): Promise<LocalClient> {
     fileUrl: sha256 => files[sha256] ?? '',
     live(onEvent) { listeners.add(onEvent); return () => { listeners.delete(onEvent); }; },
   };
-  return { client, hello, signIn: async id => { await ask({ signIn: id }); }, reset: async () => { await ask({ reset: true }); } };
+  return { client, hello, signIn: async id => { await ask({ signIn: id }); } };
 }

@@ -87,7 +87,7 @@ export async function buildServer({ app, db, files, auth, web, logger = false }:
   server.get('/health', async () => { await db.query('select 1 as ok'); return { ok: true }; });
   auth.register(server);
 
-  if (web && existsSync(join(web, 'index.html'))) serveWeb(server, web);
-  server.setNotFoundHandler((request, reply) => { reply.status(404).send(toProblem(new ProblemError('not_found'), request.id)); });
+  const page = web && existsSync(join(web, 'index.html')) ? serveWeb(server, web) : () => false;
+  server.setNotFoundHandler((request, reply) => { if (!page(request, reply)) reply.status(404).send(toProblem(new ProblemError('not_found'), request.id)); });
   return server;
 }

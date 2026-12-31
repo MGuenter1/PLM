@@ -18,7 +18,15 @@ npm ci
 npm test          # alle Tests, ohne Docker
 npm run test:pg   # dieselben Tests auf PostgreSQL 19 in Docker
 npm run typecheck
-npm run dev       # Server unter http://127.0.0.1:3000, ohne Docker, mit dem Beispielgetriebe SG-200
+npm run build && npm run dev   # Server unter http://127.0.0.1:3000, ohne Docker, mit dem Beispielgetriebe SG-200
+npm run dev:web                # daneben: Oberfläche mit sofortigem Nachladen unter http://127.0.0.1:5173
+```
+
+Die Vorschau ist dieselbe Anwendung ohne Server: Datenbank und Fachlogik laufen im Browser. Sie besteht nur aus Dateien und lässt sich aus jedem Ordner ausliefern.
+
+```sh
+npm run build:preview     # apps/preview/dist
+npm run test:ui           # beide Fassungen im echten Browser prüfen, Bilder in test-results/bilder
 ```
 
 Mit eigener Datenbank und vielen künstlichen Teilen:

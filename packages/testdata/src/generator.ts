@@ -1,6 +1,6 @@
 // Erzeugt beliebig viele glaubhafte Teile mit Revisionen, Attributen und Stücklisten. Gleiche Angaben ergeben immer denselben Bestand.
 import type { AttributeDef, Attrs, AttrValue, PartClass } from '@plm/contracts';
-import { buildName, readSnapshot } from '@plm/core';
+import { buildName, computeAttrs, readSnapshot } from '@plm/core';
 import type { Db } from '@plm/core/runtime';
 import { createLoader } from './loader.ts';
 import { addPeople, uid } from './people.ts';
@@ -8,7 +8,10 @@ import { addPeople, uid } from './people.ts';
 export interface GeneratorOptions { parts: number; seed?: number; /** erste Teilenummer */ from?: number; /** so viele Teile auf einmal schreiben */ batch?: number; onProgress?: (text: string) => void }
 export interface Generated { parts: number; revisions: number; lines: number; assemblies: number; /** Teile der obersten Ebene */ tops: number[]; ms: number }
 
-const CODES = 'ABCDEFGH', THREADS = [3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 30, 36], STEEL = ['s235jr', 's355j2', 'c45', '42crmo4', '16mncr5'];
+const CODES = 'ABCDEFGH', THREADS = [3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 30, 36], STEEL = ['s235jr', 's355j2', 'c45', '42crmo4', 'x5crni18_10', 'en_aw_6060'], FASTENER = ['stahl', 'stahl', 'stahl', 'x5crni18_10'];
+/** Werkstoffe, die zur Klasse passen. Alle anderen Klassen bekommen Stahl oder Aluminium. */
+const MATERIAL: Record<string, string[]> = { zylinderschraube: FASTENER, sechskantschraube: FASTENER, mutter: FASTENER, scheibe: FASTENER, stift: ['c45_c', '100cr6'], lager: ['100cr6'], dichtung: ['nbr', 'fkm', 'ptfe'], zahnrad: ['16mncr5', '42crmo4'], gussteil: ['en_gjl_250', 'en_gjs_400'], kaufteil: ['pa66', 'pom', 'stahl'], betriebsstoff: ['mineraloel'] };
+const STRENGTH: Record<string, string[]> = { mutter: ['8', '10'], default: ['8_8', '8_8', '10_9', '12_9', 'a2_70'] };
 const NAMES: Record<string, string[]> = {
   baugruppe: ['Antrieb', 'Pumpe', 'Ventilblock', 'Greifer', 'Spindel', 'Förderband', 'Spannvorrichtung', 'Kupplung', 'Lagerung', 'Schlitten'], drehteil: ['Welle', 'Buchse', 'Flansch', 'Bolzen', 'Distanzhülse', 'Nabe', 'Laufrolle'], fraesteil: ['Grundplatte', 'Halter', 'Führungsleiste', 'Lagerbock', 'Klemmstück'],
   blechteil: ['Abdeckung', 'Haltewinkel', 'Schutzblech', 'Lasche', 'Konsole'], gussteil: ['Gehäuse', 'Lagerschild', 'Deckel', 'Fußplatte'], kaufteil: ['Schmiernippel', 'Endschalter', 'Näherungssensor', 'Kabelverschraubung', 'Schlauch', 'Griff'], software: ['Steuerungsprogramm', 'Parametersatz'],
@@ -39,7 +42,8 @@ export async function generateParts(db: Db, { parts: total, seed = 42, from = 20
     const valueOf = (def: AttributeDef, allowed: string[], cls: string): AttrValue | undefined => {
       if (def.key === 'norm') return pick(NORM[cls] ?? ['iso_4762']);
       if (def.key === 'gewinde') return `m${pick(THREADS)}`;
-      if (def.key === 'werkstoff' && ['drehteil', 'fraesteil', 'blechteil', 'zahnrad'].includes(cls) && rnd() < .8) return pick(STEEL);
+      if (def.key === 'werkstoff') return pick(MATERIAL[cls] ?? STEEL);
+      if (def.key === 'festigkeitsklasse') return pick(STRENGTH[cls] ?? STRENGTH['default']!);
       if (def.key === 'masse') return Math.round(Math.pow(10, -2.5 + rnd() * 3.5) * 1000) / 1000;
       if (def.key === 'modul') return pick([1, 1.5, 2, 2.5, 3, 4, 5]);
       if (def.key === 'zaehnezahl') return 12 + R(140);
@@ -74,7 +78,7 @@ export async function generateParts(db: Db, { parts: total, seed = 42, from = 20
       }
       if (cls === 'software') delete revision['masse'];
       const own = NAMES[cls], size = [revision['durchmesser'] !== undefined ? `Ø ${revision['durchmesser']}` : revision['laenge'], revision['breite'], revision['hoehe'], revision['durchmesser'] !== undefined ? revision['laenge'] : undefined].filter(v => v !== undefined).slice(0, 3).join('×');
-      return { revision, part, name: own ? cls === 'baugruppe' ? `${pick(own)} ${pick(['K', 'M', 'S', 'T'])}${10 + R(90)}-${R(1000)}, montiert` : `${pick(own)}${size ? ' ' + size.replace(/\./g, ',') : ` ${100 + R(900)}`}` : '' };
+      return { revision: computeAttrs(config, cls, revision), part, name: own ? cls === 'baugruppe' ? `${pick(own)} ${pick(['K', 'M', 'S', 'T'])}${10 + R(90)}-${R(1000)}, montiert` : `${pick(own)}${size ? ' ' + size.replace(/\./g, ',') : ` ${100 + R(900)}`}` : '' };
     };
 
     // ---------- Teile und Revisionen ----------

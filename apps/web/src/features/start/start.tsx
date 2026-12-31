@@ -1,0 +1,48 @@
+import { useState, type DragEvent } from 'react';
+import type { Output, PartsQuery } from '@plm/contracts';
+import { Icon, Meter, Notice, State } from '@plm/ui';
+import { showCount, showSize } from '../../format.ts';
+import { Link, problemOf, useCall, useSession } from '../../session.tsx';
+import type { TextKey } from '../../texts/de.ts';
+import { filterText } from '../parts/list.tsx';
+import { Waiting } from '../problem.tsx';
+
+function PartsBox({ title, none, filters }: { title: TextKey; none: TextKey; filters: PartsQuery['filters'] }) {
+  const { label, locale, look, t } = useSession(), found = useCall('part', 'partsQuery', { body: { filters, sort: [{ key: '$updated_at', dir: 'desc' }], columns: [], facets: [], offset: 0, limit: 7 } });
+  return <section className="box"><h2>{t(title)}{found.data && <span className="count">{showCount(found.data.total, locale)}</span>}</h2>
+    {!found.data ? <Waiting error={found.error} retry={found.refetch} /> : found.data.total === 0 ? <p className="dim">{t(none)}</p> : <>
+      <ul className="links">{found.data.rows.map(r => <li key={r.id}><Link to={['bauteile', String(r.id)]}><span className="num dim">{r.number}</span><span className="grow cut strong">{r.name}</span><span className="dim cut">{label(look.classes.get(r.classKey)?.label)}</span>{r.missing > 0 && <span className="missing">{t('parts.missing', { n: r.missing })}</span>}</Link></li>)}</ul>
+      {found.data.total > 7 && <Link to={['bauteile']} query={{ filter: filterText(filters) }}>{t('start.all', { n: showCount(found.data.total, locale) })}</Link>}</>}
+  </section>;
+}
+
+type Sending = { id: string; name: string; share: number; file?: Output<'uploadFinish'>; error?: string };
+function UploadBox() {
+  const { client, config, label, locale, t } = useSession(), [items, setItems] = useState<Sending[]>([]), [over, setOver] = useState(false);
+  const may = config.me.grants.some(g => g.permissions.some(p => p.endsWith('.edit') || p === 'config.manage'));
+  const send = async (files: Iterable<File>) => {
+    for (const file of files) {
+      const id = crypto.randomUUID(), update = (more: Partial<Sending>) => setItems(old => old.map(x => x.id === id ? { ...x, ...more } : x));
+      setItems(old => [{ id, name: file.name, share: 0 }, ...old].slice(0, 6));
+      try { update({ file: await client.upload(file, file.name, share => update({ share })), share: 1 }); }
+      catch (error) { const p = problemOf(error); update({ error: p ? label(p.message) : t('error.title') }); }
+    }
+  };
+  const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); void send(e.dataTransfer.files); };
+  return <section className="box"><h2>{t('upload.title')}</h2>
+    {!may ? <Notice kind="calm">{t('upload.forbidden')}</Notice> : <label className={`drop ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}><Icon name="upload" /><span>{t('upload.drop')} <b>{t('upload.pick')}</b></span><small className="dim">{t('upload.hint')}</small><input id="upload" type="file" multiple className="hide" onChange={e => { void send([...e.target.files ?? []]); e.target.value = ''; }} /></label>}
+    <ul className="sent" aria-live="polite">{items.map(x => <li key={x.id}>{x.error ? <Notice kind="bad">{x.name}: {x.error}</Notice> : <><div className="row"><Icon name={x.file ? 'check' : 'file'} /><span className="grow cut strong">{x.name}</span><span className="dim">{x.file ? t('upload.done', { size: showSize(x.file.size, locale) }) : `${Math.round(x.share * 100)} %`}</span></div>{!x.file && <Meter share={x.share} label={t('upload.running', { name: x.name })} />}</>}</li>)}</ul>
+  </section>;
+}
+
+export function StartPage() {
+  const { config, label, locale, preview, t } = useSession(), all = useCall('part', 'partsQuery', { body: { filters: [], sort: [], columns: [], facets: ['$state'], offset: 0, limit: 0 } }), facet = all.data?.facets['$state'], counts = new Map(facet?.kind === 'values' ? facet.items.map(i => [i.value, i.count]) : []);
+  return (
+    <div className="start">
+      <div className="top"><h1>{t('start.title')}</h1>{preview && <p className="dim">{t(preview.kept ? 'preview.kept' : 'preview.lost')}</p>}</div>
+      <ul className="tiles"><li><Link to={['bauteile']}><strong className="num">{all.data ? showCount(all.data.total, locale) : '…'}</strong><span>{t('start.parts')}</span></Link></li>
+        {config.states.filter(s => counts.has(s.key)).sort((a, b) => a.sort - b.sort).map(s => <li key={s.key}><Link to={['bauteile']} query={{ filter: filterText([{ key: '$state', op: 'in', values: [s.key] }]) }}><strong className="num">{showCount(counts.get(s.key)!, locale)}</strong><State state={s.key}>{label(s.label)}</State></Link></li>)}</ul>
+      <div className="boxes"><PartsBox title="start.missing" none="start.missingNone" filters={[{ key: '$missing', op: 'range', min: 1 }]} /><PartsBox title="start.review" none="start.reviewNone" filters={[{ key: '$state', op: 'in', values: ['in_review'] }]} /><UploadBox /></div>
+    </div>
+  );
+}

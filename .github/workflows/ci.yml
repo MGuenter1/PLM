@@ -45,3 +45,21 @@ jobs:
         with: { node-version: 26, cache: npm }
       - run: npm ci
       - run: npm test
+
+  oberflaeche:
+    name: Oberfläche und Vorschau
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run size
+      - run: npm run build:preview
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm run test:ui -- --trace off
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: bilder, path: test-results/bilder, if-no-files-found: ignore, retention-days: 14 }

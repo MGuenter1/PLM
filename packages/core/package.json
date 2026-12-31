@@ -1,1 +1,16 @@
-{ "name": "@plm/core", "version": "0.1.0", "private": true, "type": "module", "exports": { ".": "./src/index.ts", "./runtime": "./src/runtime.ts" }, "dependencies": { "@plm/contracts": "0.1.0", "@sinclair/typebox": "0.34.52" } }
+{
+  "name": "@plm/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./runtime": "./src/runtime.ts",
+    "./attributes": "./src/config/attributes.ts",
+    "./naming": "./src/config/naming.ts"
+  },
+  "dependencies": {
+    "@plm/contracts": "0.1.0",
+    "@sinclair/typebox": "0.34.52"
+  }
+}

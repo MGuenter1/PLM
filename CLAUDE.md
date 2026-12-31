@@ -6,6 +6,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 
 - `npm ci`, `npm run typecheck`, `npm test` (PGlite, ohne Docker), `npm run test:pg` (PostgreSQL 19 in Docker, vorher `dockerd` starten)
 - `npm run dev` startet den Server mit eingebetteter Datenbank und Beispielgetriebe, `npm run seed -- 100000` füllt eine PostgreSQL-Datenbank, `npm run licenses` prüft Lizenzen
+- `npm run build && npm run build:preview && npm run test:ui` prüft Server und Vorschau im echten Browser, `npm run size` die Größe beim Start (höchstens 250 kB gepackt)
 - Einzelner Test: `npx vitest run packages/db/test/regeln.test.ts`
 
 ## Grundsätze
@@ -39,6 +40,16 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Ein eigener Eintrag einer Klasse ersetzt den geerbten vollständig. Bei Fehlern in Attributen ist `path` der Schlüssel des Attributs.
 - Werte aus `attrs` nach Schlüssel nur mit `scopeOf` oder `Object.hasOwn` lesen.
 - Tests: `startSystem()` aus `@plm/testdata/testing` liefert ein laufendes System mit dem Getriebe SG-200 auf beiden Datenbanken.
+
+## Oberfläche
+
+- Bausteine und Farben liegen in `packages/ui`. Farben nur über die Variablen aus `style.css`, dort gibt es hell und dunkel zugleich.
+- Seiten liegen in `apps/web/src/features/<Bereich>`, eingetragen in `app.tsx`. Große Pakete wie three.js erst beim Öffnen der Seite nachladen (`lazy`).
+- Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`) sagt, welche Live-Meldung die Daten auffrischt.
+- Jeder Text steht in `src/texts/de.ts` und `en.ts`. Attribute, Klassen und Listen bringen ihre Namen aus der Konfiguration mit.
+- Verweise nur mit `Link` und `router.go`. In einem Artifact kommen in der Adresse nur Buchstaben, Ziffern und Bindestriche durch, das regelt `hashRouter`.
+- In der Vorschau gehen Herunterladen, `alert` und `confirm` nicht. Rückfragen stehen in der Seite.
+- Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` und Bilder in hell und dunkel.
 
 ## Pull Requests
 

@@ -1,5 +1,5 @@
 import type { Attrs } from '@plm/contracts';
-import { buildName, readSnapshot } from '@plm/core';
+import { buildName, computeAttrs, readSnapshot } from '@plm/core';
 import type { Db, FileStore } from '@plm/core/runtime';
 import type { Assets } from './assets.ts';
 import { createLoader, type Row } from './loader.ts';
@@ -68,7 +68,7 @@ export async function installSg200(db: Db, { assets, files }: { assets?: Assets;
       const partId = out.part[p.nr] = load.insert('part', { number: p.nr, class_key: p.cls, base_unit: p.unit ?? 'Stk', area_id: area, usage_state: 'active', replaced_by: null, predecessor_id: null, merged_into: null, latest_revision_id: null, released_revision_id: null, attrs: p.part ?? {}, created_by: author, created_at: created, version: 1 });
       const ids = codes(p).map((code, i) => {
         const state = stateOf(p, i), was = state !== 'in_work' && state !== 'in_review', at = i ? day(i, offset(p) - 40) : created;
-        const values = i < last && p.before ? { ...attrs, ...p.before } : attrs;
+        const values = computeAttrs(config, p.cls, i < last && p.before ? { ...attrs, ...p.before } : attrs);
         const change = p.nr + code === '100411C' || p.nr + code === '100400B' ? out.change : null;
         const name = p.name ?? buildName(config, p.cls, values);
         const id = out.revision[p.nr + code] = load.insert('part_revision', {
