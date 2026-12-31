@@ -38,6 +38,8 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Gesperrte Bereiche: in Listen als `hidden` ohne Nummer und Namen, einzeln als `not_found`. Prüfen mit `canSee`.
 - `missing` zählt alles, was bis zur Freigabe fehlt. „Zur Prüfung geben“ verlangt dasselbe (`goalOf`).
 - Ein eigener Eintrag einer Klasse ersetzt den geerbten vollständig. Bei Fehlern in Attributen ist `path` der Schlüssel des Attributs.
+- Konfiguration ändern nur über Entwurf, Probelauf und Veröffentlichen (`packages/core/src/config`). Neue Prüfungen am Entwurf gehören in `lint.ts`, Auswirkungen auf vorhandene Werte in `dry-run.ts`. Beides nutzt die Verwaltung im Browser über `@plm/core/config-draft`, soweit es keine Datenbank braucht.
+- Ein Wert in `attrs` kann nach einem Typwechsel einen anderen Typ haben als sein Attribut. Vor dem Rechnen `typeof` prüfen.
 - Werte aus `attrs` nach Schlüssel nur mit `scopeOf` oder `Object.hasOwn` lesen.
 - 3D-Beispieldaten in `packages/testdata/assets` erzeugt `packages/testdata/scripts/sg200-assets.ts` aus einem Modell in OpenCASCADE: STEP, Anzeigepakete in drei Stufen, Vorschaubilder, eine Datei wie aus Blender. Nie von Hand ändern, die Prüfsummen stehen in `index.json`.
 - Tests: `startSystem()` aus `@plm/testdata/testing` liefert ein laufendes System mit dem Getriebe SG-200 auf beiden Datenbanken.

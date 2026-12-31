@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./runtime": "./src/runtime.ts",
     "./attributes": "./src/config/attributes.ts",
+    "./config-draft": "./src/config/browser.ts",
     "./naming": "./src/config/naming.ts",
     "./scene": "./src/design/scene.ts"
   },
