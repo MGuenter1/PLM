@@ -1,5 +1,5 @@
 // Lesen, Sperren und Schreiben von Bauteilen und Revisionen. Alles arbeitet mit Listen, damit ein Teil und zehntausend Teile denselben Weg gehen.
-import type { Attrs, Part, PartRow } from '@plm/contracts';
+import type { Attrs, Part, PartRow, Permission } from '@plm/contracts';
 import { canSee, demand } from '../access/actor.ts';
 import { ProblemError } from '../problem.ts';
 import { recordAll } from '../record.ts';
@@ -16,23 +16,25 @@ const REVISION = 'r.id, r.part_id as "partId", r.code, r.seq, r.state, r.name, r
 /** Sperrt Bauteile bis zum Ende der Transaktion, immer in derselben Reihenfolge. Verweise auf sie bleiben dabei möglich. */
 export async function lockParts(db: Db, ids: readonly number[]): Promise<Map<number, PartData>> {
   if (ids.length) await db.query('select id from part where id = any($1::bigint[]) order by id for no key update', [ids]);
-  return new Map((await db.query<PartData>(`select ${PART} from part p where p.id = any($1::bigint[]) order by p.id`, [ids])).map(p => [p.id, p]));
+  return readParts(db, ids);
 }
+export const readParts = async (db: Db, ids: readonly number[]): Promise<Map<number, PartData>> =>
+  new Map((await db.query<PartData>(`select ${PART} from part p where p.id = any($1::bigint[]) order by p.id`, [ids])).map(p => [p.id, p]));
 export const readRevisions = async (db: Db, ids: readonly number[]): Promise<Map<number, RevisionData>> =>
   new Map((await db.query<RevisionData>(`select ${REVISION} from part_revision r where r.id = any($1::bigint[])`, [ids])).map(r => [r.id, r]));
 
 /** Ein Bauteil zum Ändern: vorhanden, sichtbar, mit Recht im Bereich und nicht zusammengeführt. */
-export async function openPart(ctx: Ctx, id: number, permission: 'part.edit' | 'ebom.edit' = 'part.edit'): Promise<PartData> {
+export async function openPart(ctx: Ctx, id: number, permission: Permission = 'part.edit'): Promise<PartData> {
   const part = (await lockParts(ctx.db, [id])).get(id);
   if (!part || !canSee(ctx.actor, part.areaId)) throw new ProblemError('not_found');
   demand(ctx.actor, permission, part.areaId);
   notMerged(part);
   return part;
 }
-export async function openRevision(ctx: Ctx, id: number): Promise<{ part: PartData; revision: RevisionData }> {
+export async function openRevision(ctx: Ctx, id: number, permission: Permission = 'part.edit'): Promise<{ part: PartData; revision: RevisionData }> {
   const [row] = await ctx.db.query<{ part: number }>('select part_id as part from part_revision where id = $1', [id]);
   if (!row) throw new ProblemError('not_found');
-  const part = await openPart(ctx, row.part), revision = (await readRevisions(ctx.db, [id])).get(id);
+  const part = await openPart(ctx, row.part, permission), revision = (await readRevisions(ctx.db, [id])).get(id);
   if (!revision) throw new ProblemError('not_found');
   return { part, revision };
 }

@@ -36,10 +36,15 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Schreibende Routen laufen vollständig in einer Transaktion und sind über `X-Request-Id` wiederholbar. Immer `ctx.db` benutzen und jede Änderung mit `record(...)` und `requestId` festhalten: daraus frischt der Verteiler die Indizes auf, bevor die Antwort hinausgeht.
 - Fehler als `ProblemError('conflict', …)` werfen. Meldungen der Datenbank übersetzt `toProblem`, Einzelheiten gehören nie in die Antwort.
 - Gesperrte Bereiche: in Listen als `hidden` ohne Nummer und Namen, einzeln als `not_found`. Prüfen mit `canSee`.
+- Bauteile und Revisionen nur über `createParts`, `createRevisions`, `moveRevisions`, `writeParts` und `writeRevisions` ändern. Sie arbeiten mit Listen und führen Protokoll, eindeutige Werte und Zeiger mit.
 - `missing` zählt alles, was bis zur Freigabe fehlt. „Zur Prüfung geben“ verlangt dasselbe (`goalOf`).
 - Ein eigener Eintrag einer Klasse ersetzt den geerbten vollständig. Bei Fehlern in Attributen ist `path` der Schlüssel des Attributs.
+- Konfiguration ändern nur über Entwurf, Probelauf und Veröffentlichen (`packages/core/src/config`). Neue Prüfungen am Entwurf gehören in `lint.ts`, Auswirkungen auf vorhandene Werte in `dry-run.ts`. Beides nutzt die Verwaltung im Browser über `@plm/core/config-draft`, soweit es keine Datenbank braucht.
+- Ein Wert in `attrs` kann nach einem Typwechsel einen anderen Typ haben als sein Attribut. Vor dem Rechnen `typeof` prüfen.
 - Werte aus `attrs` nach Schlüssel nur mit `scopeOf` oder `Object.hasOwn` lesen.
 - 3D-Beispieldaten in `packages/testdata/assets` erzeugt `packages/testdata/scripts/sg200-assets.ts` aus einem Modell in OpenCASCADE: STEP, Anzeigepakete in drei Stufen, Vorschaubilder, eine Datei wie aus Blender. Nie von Hand ändern, die Prüfsummen stehen in `index.json`.
+- Stücklisten ändern immer über `editSheets` oder `editEbom` in `packages/core/src/bom`, nie mit eigenem SQL: nur dort laufen Kreisprüfung, Protokoll und Rückgängig. Der Kern des Abgleichs (`bom/align.ts`) ist reine Rechnung, neue Regeln bekommen dort zuerst ein Beispiel in `abgleich-kern.test.ts`.
+- `workbench()` aus `@plm/testdata/workbench` beschreibt kleine Produkte mit EBOM, Design-BOM und Zuordnung in wenigen Zeilen.
 - Tests: `startSystem()` aus `@plm/testdata/testing` liefert ein laufendes System mit dem Getriebe SG-200 auf beiden Datenbanken.
 
 ## Oberfläche
@@ -49,10 +54,12 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Texte, die ein Baustein selbst mitbringt, stehen in `packages/ui/src/texts.ts`.
 - Farben nur über die Variablen aus `style.css`, dort gibt es hell und dunkel zugleich.
 - Seiten liegen in `apps/web/src/features/<Bereich>`, eingetragen in `app.tsx`. Große Pakete wie den 3D-Viewer erst beim Öffnen der Seite nachladen (`lazy`).
-- Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`) sagt, welche Live-Meldung die Daten auffrischt.
+- Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`, `notification`) sagt, welche Live-Meldung die Daten auffrischt.
 - Jeder Text steht in `src/texts/de.ts` und `en.ts`. Attribute, Klassen und Listen bringen ihre Namen aus der Konfiguration mit.
 - Verweise nur mit `Link` und `router.go`. In einem Artifact kommen in der Adresse nur Buchstaben, Ziffern und Bindestriche durch, das regelt `hashRouter`.
 - In der Vorschau gehen Herunterladen, `alert` und `confirm` nicht. Rückfragen stehen in der Seite.
+- Jede Seite setzt ihren Titel mit `useTitle` und hat genau eine `h1`. Befehle für Strg+K meldet sie mit `useCommands` an, die Liste mit `useMemo`. Hell und dunkel schaltet `theme.ts` über `data-theme`.
+- Benachrichtigungen legen ihren Text als `payload: { text: { de, en }, partId? }` ab, siehe `bell.tsx`.
 - Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` und Bilder in hell und dunkel.
 
 ## Pull Requests

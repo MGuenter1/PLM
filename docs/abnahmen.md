@@ -27,3 +27,57 @@ Was je Arbeitspaket verlangt war und womit es belegt ist. Jedes Paket ergänzt s
 | Auswahl von außen im nächsten Bild | `e2e/viewer.spec.ts`, im Browser an den Farben des ersten Bilds geprüft |
 | Messen auf 0,001 mm genau | `packages/viewer/test/messen.test.ts`: Körper mit bekannten Merkmalen, Abweichung unter 0,0005 mm. **Offen:** dieselbe Prüfung mit Merkmalen aus STEP, sobald AP7 sie liefert |
 | Bilder mit Vergleichsbildern geprüft | 12 Bilder in `e2e/vergleich`, hell und dunkel, auch vom Getriebe SG-200. Dazu Maus, Tastatur, Kommentarpunkte, Bildausgabe und Verlust der Grafikkarte |
+## AP2 Design-System und App-Rahmen, 31.12.2026
+
+| Abnahme | Beleg |
+| --- | --- |
+| Galerie zeigt jeden Baustein in allen Zuständen, hell und dunkel | Seite `/bausteine`, Bilder: [hell](bilder/ap2-bausteine-hell.png), [dunkel](bilder/ap2-bausteine-dunkel.png), [Rahmen](bilder/ap2-rahmen.png). `e2e/bausteine.spec.ts` macht sie bei jedem Lauf neu |
+| Tabelle und Baum rollen mit 50.000 Zeilen ohne ausgelassene Bilder | `e2e/tempo.spec.ts`, Container ohne Grafikkarte, Rechenzeit je Bild p95, höchstens 16,7 ms: Tabelle 4,6 ms beim langsamen und 7,8 ms beim schnellen Rollen, Baum 4,7 ms und 10,0 ms. 0 von 180 Bildern verspätet, keine leeren Zeilen. Über mehrere Läufe höchstens 13,6 ms |
+| Automatische Prüfung auf Barrierefreiheit ohne Befund | axe mit WCAG 2.2 AA und Empfehlungen, hell und dunkel: alle Bausteine, geöffnete Fenster und die mit Bild geprüften Seiten des Rahmens |
+| Alles mit der Tastatur bedienbar | `e2e/bausteine.spec.ts` für die Bausteine, `e2e/preview.spec.ts` für die Suche mit Strg+K |
+
+| Weitere Zahlen | Wert |
+| --- | --- |
+| Beim Start geladen | 138,5 kB gepackt, erlaubt 250 kB |
+
+## AP3 Konfigurierbare Attribute, 31.12.2026
+
+Gemessen mit `scripts/measure-config.ts`: zwei Serverprozesse an einem PostgreSQL 19 mit 100.038 Teilen und 149.194 Revisionen, 4 Kerne.
+
+| Abnahme | Beleg |
+| --- | --- |
+| Neues Attribut an der Klasse Schraube, höchstens 5 s bis überall sichtbar, pflegbar und filterbar | An der Zylinderschraube: sichtbar in beiden Prozessen nach 0,1 s, im zweiten Prozess eingetragen und in beiden gefiltert nach 3,3 s, ohne Neustart. Fast die ganze Zeit braucht der Neuaufbau des Filterindex. Dazu ein Test mit zwei Prozessen in `packages/core/test/draft.test.ts` |
+| Probelauf über 100.000 Teile unter 10 s, gleich einer unabhängigen Abfrage | 2,8 bis 3,9 s für 8 Änderungen auf einmal. Alle 8 Befunde stimmen genau mit SQL überein, zum Beispiel 31.781 Teile über der neuen Höchstlänge. Dieselbe Prüfung mit 11 Befunden läuft als Test auf beiden Datenbanken |
+| Zurücknehmen stellt den vorigen Stand her, Werte bleiben | Konfiguration und Prüfsumme über alle Werte gleich wie vorher, der Wert des zurückgenommenen Attributs bleibt. Auch nach Typwechsel: aus „012“ wird 12 und wieder „012“, belegt in `draft.test.ts` |
+
+## AP6 Stücklisten und Abgleich, 31.12.2026
+
+| Abnahme | Beleg |
+| --- | --- |
+| Mindestens 40 Tests mit kleinen, von Hand geprüften Beispielen | 93 Tests auf PGlite und PostgreSQL 19: 30 für den Kern des Abgleichs (`abgleich-kern.test.ts`), 21 für Ableiten, Begründen und Freigabe (`abgleich.test.ts`), 26 für Bearbeiten und Verwendung (`stuecklisten.test.ts`), 16 für Mengen, Masse, Vergleich und Baselines (`stuecklisten-auswertung.test.ts`), alle in `packages/core/test`. Dazu 9 Vertragstests über beide Zugänge |
+| Gliederungsbaugruppen, Referenzgeometrie, Meterware, Alternativteile, gleiche Teile in zwei Positionen, verschobene Unterbaugruppe | Jeder Fall hat eigene Beispiele mit Datenbank in `abgleich.test.ts`. Gliederungen, Meterware, Alternativteile und geteilte Positionen prüft zusätzlich der Test des Kerns. Am Getriebe SG-200 findet der Abgleich genau die fünf eingebauten Abweichungen |
+| Ableiten, dann Abgleich ergibt keine Abweichung | `abgleich-zufall.test.ts`: 24 zufällige Produkte mit je vier Baugruppen und verschachtelten Gliederungen, danach stimmt auch jede Menge mit einer unabhängigen Zählung überein |
+| Jede eingestreute Abweichung wird mit der richtigen Art gefunden | Derselbe Test, Änderungen an EBOM und 3D-Modell: jede Art mehr als 30-mal, nichts übersehen und nichts zu viel gemeldet. Dazu 3.000 zufällige Paare für den Kern |
+| 10.000 EBOM-Zeilen gegen 44.000 Positionen, p95 unter 500 ms | 10.559 Zeilen gegen 45.898 Einbauorte in 541 Baugruppen: p95 339 ms. Alles in einer flachen Baugruppe mit 10.000 Zeilen: p95 473 ms. Je 100 Durchläufe |
+
+Gemessen mit `scripts/measure-bom.ts` auf PostgreSQL 19.0, 4 Kerne, nur Serverseite. Weitere Zahlen an demselben Produkt, je 30 Durchläufe, p95:
+
+| Vorgang | Wert |
+| --- | --- |
+| Vergleich Design gegen EBOM, alle Ebenen | 484 ms |
+| Vergleich EBOM gegen EBOM, alle Ebenen | 285 ms |
+| Mengenübersicht mit Masse, 7.020 verschiedene Teile | 99 ms |
+| Verwendung eines Teils bis zum Produkt | 9 ms |
+## AP4 Bauteile und Revisionen, 31.12.2026
+
+Gemessen mit `scripts/measure-parts.ts` an einem PostgreSQL 19 mit 100.038 Teilen, `fsync` an, 4 Kerne.
+
+| Abnahme | Beleg |
+| --- | --- |
+| Tests für jede Regel, auch gleichzeitige Änderung durch zwei Personen | `parts`, `revisions`, `bulk`, `combine` und `numbers` in `packages/core/test`, auf PGlite und PostgreSQL 19. Wer zu spät speichert, bekommt `conflict` mit dem aktuellen Stand |
+| 200 gleichzeitige Anlagen ergeben 200 verschiedene Nummern | 200 von 200, zusammen in 3,2 s. Auch dann, wenn von Hand vergebene Nummern dazwischenliegen |
+| Massenänderung über 10.000 Teile unter 2 s, mit vollständigem Protokoll | 1,7 s für Angaben am Bauteil, 1,8 s für Angaben an der Revision, je 10.000 Einträge im Protokoll. Vorschau 0,6 und 1,2 s, Rückgängig 1,8 und 2,1 s |
+
+| Weitere Zahlen | Wert |
+| --- | --- |
+| 10.000 neue Revisionen auf einmal, fast alle Baugruppen mit zusammen 189.747 Positionen | 9,1 s, Rückgängig 7,9 s. Das Ziel von 2 s gilt nur für direkte Änderungen |

@@ -13,7 +13,9 @@ import { StartPage } from './features/start/start.tsx';
 import { TreePage } from './features/structure/tree.tsx';
 import { Frame } from './frame.tsx';
 import type { Router } from './router.ts';
-import { problemOf, SessionProvider, translator, usePlace, useSession, type Auth, type Person, type Preview } from './session.tsx';
+import { Link, problemOf, SessionProvider, translator, usePlace, useSession, useTitle, type Auth, type Person, type Preview } from './session.tsx';
+
+import { applyTheme, rememberedTheme } from './theme.ts';
 
 const Gallery = lazy(() => import('@plm/ui/gallery'));
 
@@ -25,6 +27,7 @@ function refreshOn(queries: QueryClient): (event: LiveEvent) => void {
     if (event.type === 'resync') void queries.invalidateQueries();
     if (event.type === 'parts') void queries.invalidateQueries({ queryKey: ['part'] });
     if (event.type === 'config') { void queries.invalidateQueries({ queryKey: ['config'] }); void queries.invalidateQueries({ queryKey: ['part'] }); }
+    if (event.type === 'notification') void queries.invalidateQueries({ queryKey: ['notification'] });
     if (event.type === 'job') void queries.invalidateQueries({ queryKey: ['job'] });
   };
 }
@@ -33,7 +36,14 @@ class Guard extends Component<{ children: ReactNode; reset: string }, { failed: 
   override state = { failed: false, reset: this.props.reset };
   static getDerivedStateFromError() { return { failed: true }; }
   static getDerivedStateFromProps(props: { reset: string }, state: { reset: string }) { return props.reset === state.reset ? null : { failed: false, reset: props.reset }; }
-  override render() { return this.state.failed ? <Empty title={browser('error.title')}><Button onClick={() => this.setState({ failed: false })}>{browser('retry')}</Button></Empty> : this.props.children; }
+  override render() { return this.state.failed ? <Empty icon="warn" title={browser('error.title')}><p>{browser('error.page')}</p><Button onClick={() => this.setState({ failed: false })}>{browser('retry')}</Button></Empty> : this.props.children; }
+}
+
+/** Adresse ohne Seite, zum Beispiel aus einem alten Link */
+function Unknown() {
+  const { t } = useSession();
+  useTitle(t('unknown.title'));
+  return <Empty page icon="find" title={t('unknown.title')}><p>{t('unknown.hint')}</p><Link className="button" to={[]}>{t('unknown.start')}</Link></Empty>;
 }
 
 function Pages() {
@@ -43,9 +53,9 @@ function Pages() {
     case 'bauteile': return id === undefined ? <PartList /> : <PartSheet key={id} id={number} revision={query['rev'] ? Number(query['rev']) : undefined} />;
     case 'struktur': return <TreePage key={id} id={id === undefined ? undefined : number} rule={query['ansicht'] ?? 'latest'} />;
     case 'verwaltung': return <ClassPage classKey={more && look.classes.has(more) ? more : 'bauteil'} />;
-    case 'aenderungen': return <Empty title={t('soon.title')}><p>{t('soon.changes')}</p></Empty>;
+    case 'aenderungen': return <Empty page icon="compare" title={t('soon.title')}><p>{t('soon.changes')}</p></Empty>;
     case 'bausteine': return <Suspense fallback={<Loading>{t('loading')}</Loading>}><Gallery /></Suspense>;
-    default: return <Empty title="404" />;
+    default: return <Unknown />;
   }
 }
 
@@ -65,16 +75,17 @@ function Root({ client, auth, router, preview }: AppParts) {
   const config = useQuery<Config, ClientError>({ queryKey: ['config'], queryFn: () => client.call('configGet', { body: {} }) }), place = usePlace(router), signedIn = config.data !== undefined;
   const [queries] = useState(() => refreshOn(root!));
   useEffect(() => signedIn ? client.live(queries) : undefined, [client, queries, signedIn, config.data?.me.id]);
-  useEffect(() => { if (config.data) document.documentElement.lang = config.data.me.locale; }, [config.data]);
+  useEffect(() => { if (config.data) { document.documentElement.lang = config.data.me.locale; applyTheme(config.data.me.settings['theme']); } }, [config.data]);
   if (problemOf(config.error)?.code === 'unauthenticated') return <SignIn auth={auth} done={() => { root!.clear(); void config.refetch(); }} />;
   if (config.data) return <SessionProvider {...{ client, auth, router, preview }} config={config.data}><UiLocale value={config.data.me.locale}><ToastProvider><Frame><Guard reset={place.path.join('/')}><Pages /></Guard></Frame></ToastProvider></UiLocale></SessionProvider>;
-  if (config.error) return <Empty title={browser('error.title')}><p>{config.error.problem.message.de}</p><Button onClick={() => void config.refetch()}>{browser('retry')}</Button></Empty>;
+  if (config.error) return <Empty icon="warn" title={browser('error.title')}><p>{config.error.problem.message.de}</p><Button onClick={() => void config.refetch()}>{browser('retry')}</Button></Empty>;
   return <Loading>{browser('loading')}</Loading>;
 }
 
 let root: QueryClient | null = null;
 /** Startet die Oberfläche. Server und Vorschau unterscheiden sich nur in den vier Teilen, die sie hier übergeben. */
 export function startApp(parts: AppParts, element: HTMLElement): void {
+  applyTheme(rememberedTheme());
   root = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: (n, error) => n < 2 && problemOf(error)?.code === 'unavailable', refetchOnWindowFocus: false } } });
   createRoot(element).render(<StrictMode><QueryClientProvider client={root}><Root {...parts} /></QueryClientProvider></StrictMode>);
 }

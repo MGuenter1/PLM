@@ -12,17 +12,17 @@ export type AttrPatch = Record<string, AttrValue | null>;
 
 export interface Entry { def: AttributeDef; rule: ClassAttribute }
 interface Lookup { defs: Map<string, AttributeDef>; classes: Map<string, PartClass>; lists: Map<string, Map<string, Snapshot['lists'][number]['items'][number]>>; stage: Map<string, number>; entries: Map<string, Entry[]> }
-const lookups = new WeakMap<object, Lookup>();
+const lookups = new WeakMap<object, WeakMap<object, { lists: object; hit: Lookup }>>();
 /** Nachschlagetabellen je Konfigurationsstand, entstehen beim ersten Gebrauch. */
 export function lookup(config: Snapshot): Lookup {
-  let hit = lookups.get(config.attributes);
-  if (!hit) {
-    hit = {
-      defs: new Map(config.attributes.map(a => [a.key, a])), classes: new Map(config.classes.map(c => [c.key, c])), entries: new Map(),
-      lists: new Map(config.lists.map(l => [l.key, new Map(l.items.map(i => [i.key, i]))])), stage: new Map(config.states.map(s => [s.key, s.sort])),
-    };
-    lookups.set(config.attributes, hit);
-  }
+  // Im Entwurf ändert sich oft nur eines davon: alle drei gehören zum Schlüssel
+  const byClasses = lookups.get(config.attributes) ?? lookups.set(config.attributes, new WeakMap()).get(config.attributes)!, known = byClasses.get(config.classes);
+  if (known?.lists === config.lists) return known.hit;
+  const hit: Lookup = {
+    defs: new Map(config.attributes.map(a => [a.key, a])), classes: new Map(config.classes.map(c => [c.key, c])), entries: new Map(),
+    lists: new Map(config.lists.map(l => [l.key, new Map(l.items.map(i => [i.key, i]))])), stage: new Map(config.states.map(s => [s.key, s.sort])),
+  };
+  byClasses.set(config.classes, { lists: config.lists, hit });
   return hit;
 }
 /** Aktive Attribute einer Klasse, eigene und geerbte, in Anzeigereihenfolge. */
@@ -97,9 +97,10 @@ export function computeAttrs(config: Snapshot, classKey: string, attrs: Attrs): 
 
 const number = (v: number, lang: string) => v.toLocaleString(lang, { maximumFractionDigits: 10, useGrouping: false });
 const t = (def: AttributeDef, de: string, en: string): Text => ({ de: `${def.label.de}: ${de}`, en: `${def.label.en ?? def.label.de}: ${en}` });
-const isDay = (v: string) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v); if (!m) return false; const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v); };
+export const isDay = (v: string) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v); if (!m) return false; const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v); };
 
-function valueError(config: Snapshot, { def, rule }: Entry, value: AttrValue, before: AttrValue | undefined): Field | null {
+/** Prüft einen einzelnen Wert. `before` = voriger Wert, ein stillgelegter Listeneintrag darf dort stehen bleiben. */
+export function checkValue(config: Snapshot, { def, rule }: Entry, value: AttrValue, before?: AttrValue): Field | null {
   const fail = (code: string, de: string, en: string): Field => ({ path: def.key, code, message: t(def, de, en) });
   const unit = def.unit && def.unit !== '1' ? ` ${def.unit}` : '';
   const min = Math.max(rule.minValue ?? -Infinity, def.minValue ?? -Infinity), max = Math.min(rule.maxValue ?? Infinity, def.maxValue ?? Infinity);
@@ -167,7 +168,7 @@ export function validateAttrs(config: Snapshot, classKey: string, attrs: Attrs, 
         : { path: key, code: 'unknown', message: { de: `${name.de}: dieses Attribut gibt es in der Klasse nicht.`, en: `${name.en}: this attribute does not exist in the class.` } });
       continue;
     }
-    const error = valueError(config, entry, value, before?.[key]);
+    const error = checkValue(config, entry, value, before?.[key]);
     if (error) errors.push(error);
   }
   for (const def of missingDefs(config, classKey, all, stage)) if (!scope || def.scope.includes(scope)) errors.push({ path: def.key, code: 'required', message: { de: `${def.label.de} fehlt.`, en: `${def.label.en ?? def.label.de} is missing.` } });

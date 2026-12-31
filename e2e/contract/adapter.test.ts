@@ -26,6 +26,17 @@ describe.each(adapters)('Zugang %s', (_, open) => {
     expect(people.find(p => p.id === revision.createdBy)).toEqual({ id: revision.createdBy, name: 'Kim Lang', active: true });
     expect(people.map(p => p.name)).toEqual([...people.map(p => p.name)].sort((a, b) => a.localeCompare(b, 'de')));
   });
+  it('notificationList und notificationRead zeigen jedem nur die eigenen Benachrichtigungen', async () => {
+    const list = await s.client.call('notificationList', { body: {} }), other = await s.as(s.system.user['dev:leser']);
+    expect(list.map(n => [n.kind, n.readAt !== undefined])).toEqual([['comment', false], ['released', true]]);
+    expect(list[0]!.payload).toMatchObject({ text: { de: expect.stringContaining('Zahnrad z54') }, partId: s.system.part['100411'] });
+    expect(await other.call('notificationList', { body: {} })).toEqual([]);
+    expect((await s.client.call('notificationList', { before: list[0]!.id, limit: 1, body: {} })).map(n => n.id)).toEqual([list[1]!.id]);
+    await other.call('notificationRead', { body: { upTo: list[0]!.id } });   // ändert nichts bei anderen
+    expect((await s.client.call('notificationList', { body: {} }))[0]!.readAt).toBeUndefined();
+    await s.client.call('notificationRead', { body: { upTo: list[0]!.id } });
+    expect((await s.client.call('notificationList', { body: {} })).every(n => n.readAt)).toBe(true);
+  });
   it('partsQuery filtert und zählt', async () => {
     const out = await s.client.call('partsQuery', { body: { text: 'zahnrad', filters: [], sort: [], columns: ['zaehnezahl'], facets: ['$class'], offset: 0, limit: 10 } });
     expect(out.rows.map(r => [r.number, r.attrs['zaehnezahl']])).toEqual([['100411', 54], ['100511', 57]]);
