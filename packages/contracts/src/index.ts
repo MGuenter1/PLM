@@ -152,15 +152,21 @@ export const Baseline = T.Object({ id: Id, name: T.String(), kind: Enum('release
 // ---------- Design-BOM von Hand ----------
 const DesignRole = Enum('primary', 'alternative', 'simplified');
 const Transform = T.Array(T.Number(), { minItems: 12, maxItems: 12, description: 'zeilenweise 3×4 in mm, relativ zum Elternknoten' });
-export const DesignRevisionHead = T.Object({ id: Id, label: T.String({ description: 'Modellstand, z. B. B.3' }), code: T.String(), iteration: T.Integer({ minimum: 1 }), state: StateKey, fileId: T.Optional(Id), hasGeometry: T.Boolean(), version: T.Integer(), createdAt: Instant, createdBy: Id });
+export const DesignRevisionHead = T.Object({ id: Id, label: T.String({ description: 'Modellstand, z. B. B.3' }), code: T.String(), iteration: T.Integer({ minimum: 1 }), state: StateKey, fileId: T.Optional(Id), hasGeometry: T.Boolean(), thumbnail: T.Optional(Sha256), version: T.Integer(), createdAt: Instant, createdBy: Id });
 export const Design = T.Object({ id: Id, number: T.String(), name: T.String(), kind: Enum('part', 'assembly'), areaId: Id, reservedBy: Null(Id), latestRevisionId: Id, revisions: T.Array(DesignRevisionHead), parts: T.Array(T.Object({ partId: Id, role: DesignRole })), version: T.Integer(), may: T.Array(Permission) });
 export type Design = Static<typeof Design>;
-/** Ändert den Modellstand in Arbeit direkt. Ein neuer Modellstand entsteht nur durch eine neue 3D-Datei oder eine neue Revision. */
+/** Zum Aussuchen beim Einfügen. `label` ist der neueste Modellstand. */
+export const DesignRow = T.Object({ id: Id, number: T.String(), name: T.String(), kind: Enum('part', 'assembly'), areaId: Id, latestRevisionId: Id, label: T.String(), hasGeometry: T.Boolean(), thumbnail: T.Optional(Sha256), partId: Null(Id) });
+export type DesignRow = Static<typeof DesignRow>;
+/**
+ * Ändert den Modellstand in Arbeit direkt. Ein neuer Modellstand entsteht nur durch eine neue 3D-Datei oder eine neue Revision.
+ * `sort` ist die Stelle in der Liste ab 0. `move` hängt eine Position um: von `fromDesignRevisionId` (leer = der Modellstand des Aufrufs) nach `toDesignRevisionId`, ohne `transform` behält sie ihre Lage relativ zum neuen Elternteil.
+ */
 export const DesignOp = T.Union([
-  T.Object({ op: T.Literal('add'), positionUid: T.Optional(Uid), designId: Id, name: T.Optional(T.String()), transform: T.Optional(Transform), reference: T.Optional(T.Boolean()) }),
-  T.Object({ op: T.Literal('update'), positionUid: Uid, designId: T.Optional(Id), name: T.Optional(T.String()), transform: T.Optional(Transform), reference: T.Optional(T.Boolean()) }),
+  T.Object({ op: T.Literal('add'), positionUid: T.Optional(Uid), designId: Id, name: T.Optional(T.String()), transform: T.Optional(Transform), reference: T.Optional(T.Boolean()), sort: T.Optional(T.Integer({ minimum: 0 })) }),
+  T.Object({ op: T.Literal('update'), positionUid: Uid, designId: T.Optional(Id), name: T.Optional(T.String()), transform: T.Optional(Transform), reference: T.Optional(T.Boolean()), sort: T.Optional(T.Integer({ minimum: 0 })) }),
   T.Object({ op: T.Literal('remove'), positionUid: Uid }),
-  T.Object({ op: T.Literal('move'), positionUid: Uid, toDesignRevisionId: Id }),
+  T.Object({ op: T.Literal('move'), positionUid: Uid, toDesignRevisionId: Id, fromDesignRevisionId: T.Optional(Id), transform: T.Optional(Transform), sort: T.Optional(T.Integer({ minimum: 0 })) }),
 ]);
 export type DesignOp = Static<typeof DesignOp>;
 export const DesignEdit = T.Object({ version: T.Integer({ description: 'Version des Modellstands' }), ops: T.Array(DesignOp, { minItems: 1 }), dryRun: T.Optional(T.Boolean()) });
@@ -171,9 +177,20 @@ export const Upload = T.Object({ id: T.String(), chunkSize: T.Integer(), receive
 export const FileInfo = T.Object({ id: Id, sha256: Sha256, name: T.String(), format: T.String(), size: T.Integer() });
 export const StartImport = T.Object({ fileId: Id, areaId: Id, targetDesignId: T.Optional(Id), unit: T.Optional(Enum('mm', 'cm', 'm', 'inch')), createParts: Enum('propose', 'none'), sourceSystem: T.Optional(T.String()) });
 export const Job = T.Object({ id: Id, kind: T.String(), state: Enum('waiting', 'running', 'done', 'failed'), progress: Null(T.Number()), step: T.Optional(T.String()), result: T.Optional(T.Unknown()), error: T.Optional(Label), createdAt: Instant, finishedAt: T.Optional(Instant) });
-export const ImportRow = T.Object({ rowId: T.String(), path: T.Array(T.String()), name: T.String(), count: T.Integer(), method: Enum('source_id', 'name_and_part', 'geometry', 'location', 'none'), confidence: T.Number(), designId: T.Optional(Id), part: T.Optional(PartRow), candidates: T.Array(PartRow), decision: Enum('link', 'create', 'reference', 'ignore', 'open') });
-export const ImportReport = T.Object({ designId: Id, designRevisionId: Id, kept: T.Integer(), added: T.Integer(), removed: T.Integer(), uncertain: T.Integer(), hasStructure: T.Boolean(), rows: T.Array(ImportRow) });
-export const ConfirmImport = T.Object({ decisions: T.Array(T.Object({ rowId: T.String(), decision: Enum('link', 'create', 'reference', 'ignore'), partId: T.Optional(Id), create: T.Optional(CreatePart) })) });
+/**
+ * Eine Zeile je Modell, gleiche Einbauorte zusammengefasst. Unsichere und entfallene Einbauorte stehen einzeln mit `positionUid`.
+ * `change` vergleicht mit dem vorigen Stand, `previous` nennt den früheren Namen. `uncertain` verlangt eine Entscheidung beim Bestätigen, `confidence` reicht von 0 bis 1.
+ */
+export const ImportRow = T.Object({
+  rowId: T.String(), kind: Enum('part', 'assembly'), path: T.Array(T.String()), name: T.String(), count: T.Integer(), change: Enum('same', 'changed', 'new', 'removed', 'replaced', 'moved'), previous: T.Optional(T.String()), positionUid: T.Optional(Uid),
+  method: Enum('source_id', 'name_and_part', 'geometry', 'location', 'none'), confidence: T.Number(), uncertain: T.Boolean(), designId: T.Optional(Id), thumbnail: T.Optional(Sha256), part: T.Optional(PartRow), candidates: T.Array(PartRow), decision: Enum('link', 'create', 'reference', 'ignore', 'open'), note: T.Optional(Label),
+});
+export type ImportRow = Static<typeof ImportRow>;
+/** `proposed` = noch nichts übernommen, `designRevisionId` lässt sich aber schon als Szene ansehen. `kept`, `added`, `removed` und `uncertain` zählen Einbauorte. */
+export const ImportReport = T.Object({ designId: Id, designRevisionId: Id, state: Enum('proposed', 'confirmed', 'replaced'), fileName: T.String(), kept: T.Integer(), added: T.Integer(), removed: T.Integer(), uncertain: T.Integer(), hasStructure: T.Boolean(), notes: T.Array(Label), rows: T.Array(ImportRow) });
+export type ImportReport = Static<typeof ImportReport>;
+export const ConfirmImport = T.Object({ decisions: T.Array(T.Object({ rowId: T.String(), decision: Enum('link', 'create', 'reference', 'ignore'), same: T.Optional(T.Boolean({ description: 'bei unsicheren Zeilen: false = doch ein neues Modell oder ein neuer Einbauort. Leer = der Treffer stimmt' })), partId: T.Optional(Id), create: T.Optional(CreatePart) }), { description: 'Zeilen ohne Eintrag übernehmen die vorgeschlagene Entscheidung' }) });
+export type ConfirmImport = Static<typeof ConfirmImport>;
 /**
  * Anzeigepaket = GLB mit KHR_mesh_quantization und EXT_meshopt_compression, Einheit mm. Je Form ein Knoten mit einem Netz, dessen Lage das Raster in mm zurückrechnet.
  * Name "<n>:<stufe>", Kanten als Linien "<n>:edges" nur im Paket der Stufe 0. "n" zählt die Formen im Paket ab 0, denn ein Paket kann in vielen Szenen vorkommen.
@@ -297,6 +314,7 @@ export const routes = {
   alignmentException: route('POST /api/revisions/:id/alignment/exceptions', 'ebom.edit', { params: IdP, body: AlignmentException, res: Alignment }),
   // AP7 Design-BOM und 3D-Aufbereitung
   designCreate: route('POST /api/designs', 'design.edit', { body: T.Object({ name: T.String(), kind: Enum('part', 'assembly'), areaId: Id, partId: T.Optional(Id) }), res: Design }),
+  designList: route('GET /api/designs', 'read', { query: T.Object({ text: T.Optional(T.String({ maxLength: 200 })), kind: T.Optional(Enum('part', 'assembly')), unlinked: T.Optional(T.Boolean({ description: 'nur Modelle ohne Bauteil' })), limit: T.Optional(T.Integer({ minimum: 1, maximum: 200 })) }), res: T.Object({ rows: T.Array(DesignRow) }) }),
   designGet: route('GET /api/designs/:id', 'read', { params: IdP, res: Design }),
   designEdit: route('POST /api/design-revisions/:id/ops', 'design.edit', { params: IdP, body: DesignEdit, res: DesignEditResult }),
   designParts: route('PUT /api/designs/:id/parts', 'design.edit', { params: IdP, body: T.Object({ version: T.Integer(), parts: T.Array(T.Object({ partId: Id, role: DesignRole })) }), res: Design }),

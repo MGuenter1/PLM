@@ -27,7 +27,7 @@ export function createSimplePartIndex(db: Db, getConfig: () => Config, structure
     const revRows = await db.query<{ id: number; part_id: number; code: string; state: PartRow['state']; name: string; attrs: Attrs; created_by: number; updated_at: string; change_state: string | null; thumbnail: string | null; geometry: boolean }>(
       `select r.id, r.part_id, r.code, r.state, r.name, r.attrs, r.created_by, r.updated_at, c.state as change_state, x.thumbnail, coalesce(x.geometry, false) as geometry
        from part_revision r left join change_order c on c.id = r.change_id
-       left join (select rd.revision_id, min(g.thumbnail_sha256) as thumbnail, true as geometry from revision_design rd join design_revision dr on dr.id = rd.design_revision_id left join geometry g on g.id = dr.geometry_id where g.id is not null or dr.file_id is not null group by 1) x on x.revision_id = r.id
+       left join (select rd.revision_id, min(coalesce(dr.thumbnail_sha256, g.thumbnail_sha256)) as thumbnail, true as geometry from revision_design rd join design_revision dr on dr.id = rd.design_revision_id left join geometry g on g.id = dr.geometry_id where g.id is not null or dr.file_id is not null group by 1) x on x.revision_id = r.id
        where ${ids ? 'r.part_id = any($1::bigint[])' : '$1::text is null'} order by r.part_id, r.seq`, [ids]);
     const nextParts = new Map(partRows.map(p => [p.id, { id: p.id, latest: p.latest, released: p.released, merged: p.merged_into !== null, revisions: [] as number[] }]));
     const byId = new Map(partRows.map(p => [p.id, p])), nextRevs: Rev[] = [];
