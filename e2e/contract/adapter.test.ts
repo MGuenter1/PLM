@@ -76,8 +76,21 @@ describe.each(adapters)('Zugang %s', (_, open) => {
     const linked = await client.call('designParts', { id: top.id, body: { version: top.version, parts: [{ partId: s.system.part['100110']!, role: 'primary' }] } });
     expect(linked).toEqual(await client.call('designGet', { id: top.id, body: {} }));
     expect(linked.parts).toEqual([{ partId: s.system.part['100110'], role: 'primary' }]);
+    // Ohne exakte Merkmale kommt ein Fehler, dann misst der Viewer am Netz
     const { shapes } = await client.call('scene', { id: screw.latestRevisionId, body: {} });
-    expect(await client.call('features', { id: shapes[0]!.geometryId, body: {} })).toMatchObject({ faces: expect.any(Array), edges: expect.any(Array) });
+    expect(await problem(client.call('features', { id: shapes[0]!.geometryId, body: {} }))).toMatchObject({ code: 'not_found' });
+  });
+  it('liest eine 3D-Datei ein: Auftrag, Bericht, Bestätigung, exakte Merkmale', async () => {
+    const { client } = s, bytes = new Uint8Array([1, 2, 3]), file = await client.upload(new Blob([bytes]), 'halter.step'), [area] = (await client.call('configGet', { body: {} })).areas;
+    const job = await client.call('importStart', { body: { fileId: file.id, areaId: area!.id, createParts: 'propose' } });
+    await until(async () => (await client.call('jobGet', { id: job.id, body: {} })).state === 'done');
+    const report = await client.call('importReport', { id: job.id, body: {} });
+    expect([report.state, report.rows.map(r => [r.name, r.count, r.decision])]).toEqual(['proposed', [['Halter', 1, 'create'], ['Lasche', 2, 'create']]]);
+    const done = await client.call('importConfirm', { id: job.id, body: { decisions: [{ rowId: report.rows[1]!.rowId, decision: 'ignore' }] } });
+    expect([done.state, Boolean(done.rows[0]!.part), done.rows[1]!.part]).toEqual(['confirmed', true, undefined]);
+    const { shapes, nodes } = await client.call('scene', { id: done.designRevisionId, body: {} });
+    expect(nodes.name).toEqual(['Halter', 'Lasche:1', 'Lasche:2']);
+    expect(await client.call('features', { id: shapes[0]!.geometryId, body: {} })).toEqual({ faces: [], edges: [] });
   });
   it('lädt eine Datei in Teilen hoch und liest sie wieder', async () => {
     const bytes = new Uint8Array(9_500_000).map((_, i) => i * 13 % 253), shares: number[] = [];

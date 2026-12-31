@@ -1,5 +1,6 @@
 import type { Static } from '@sinclair/typebox';
 import type { FileInfo } from '@plm/contracts';
+import { dropProposals } from '../design/import.ts';
 import { ProblemError } from '../problem.ts';
 import { record } from '../record.ts';
 import type { Ctx, Db, Handlers, JobHandler, UploadStore } from '../runtime.ts';
@@ -113,5 +114,6 @@ export const cleanup: JobHandler = async (job, payload) => {
   const jobs = await count("delete from job where state = 'done' and finished_at < $1::timestamptz - interval '30 days'");
   // Eine Vorschau gilt einen Tag, Rückgängig 30 Tage
   const bulk = await count("delete from bulk_change where created_at < $1::timestamptz - case when executed_at is null then interval '1 day' else interval '30 days' end");
-  return { uploads: old.length, requests, jobs, bulk };
+  const imports = await dropProposals(job.db, { before: new Date(job.now.getTime() - 30 * 86_400_000).toISOString() });
+  return { uploads: old.length, requests, jobs, bulk, imports };
 };

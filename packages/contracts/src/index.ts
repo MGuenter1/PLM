@@ -203,7 +203,7 @@ export const DesignEditResult = T.Object({ version: T.Integer(), undo: T.Array(D
 export const Upload = T.Object({ id: T.String(), chunkSize: T.Integer(), received: T.Array(T.Integer()) });
 export const FileInfo = T.Object({ id: Id, sha256: Sha256, name: T.String(), format: T.String(), size: T.Integer() });
 export const StartImport = T.Object({ fileId: Id, areaId: Id, targetDesignId: T.Optional(Id), unit: T.Optional(Enum('mm', 'cm', 'm', 'inch')), createParts: Enum('propose', 'none'), sourceSystem: T.Optional(T.String()) });
-export const Job = T.Object({ id: Id, kind: T.String(), state: Enum('waiting', 'running', 'done', 'failed'), progress: Null(T.Number()), step: T.Optional(T.String()), result: T.Optional(T.Unknown()), error: T.Optional(Label), createdAt: Instant, finishedAt: T.Optional(Instant) });
+export const Job = T.Object({ id: Id, kind: T.String(), state: Enum('waiting', 'running', 'done', 'failed'), progress: Null(T.Number()), step: T.Optional(T.String({ description: 'beim Einlesen einer 3D-Datei nacheinander `read`, `mesh`, `prepare`, `save`, `match`' })), result: T.Optional(T.Unknown()), error: T.Optional(Label), createdAt: Instant, finishedAt: T.Optional(Instant) });
 /**
  * Eine Zeile je Modell, gleiche Einbauorte zusammengefasst. Unsichere und entfallene Einbauorte stehen einzeln mit `positionUid`.
  * `change` vergleicht mit dem vorigen Stand, `previous` nennt den früheren Namen. `uncertain` verlangt eine Entscheidung beim Bestätigen, `confidence` reicht von 0 bis 1.
@@ -372,6 +372,7 @@ export const routes = {
   importReport: route('GET /api/design-imports/:id', 'design.edit', { params: IdP, res: ImportReport }),
   importConfirm: route('POST /api/design-imports/:id/confirm', 'design.edit', { params: IdP, body: ConfirmImport, res: ImportReport }),
   scene: route('GET /api/design-revisions/:id/scene', 'read', { params: IdP, query: RuleQ, res: Scene }),
+  // Ohne exakte Merkmale, etwa bei STL, kommt `not_found`: der Viewer misst dann am Netz
   features: route('GET /api/geometries/:id/features', 'read', { params: IdP, res: Features }),   // Pakete, Vorschaubilder, Dateien: GET /api/files/:sha256, unveränderlich
   designReserve: route('POST /api/designs/:id/reserve', 'design.edit', { params: IdP, body: T.Object({ reserve: T.Boolean() }), res: T.Object({ reservedBy: Null(Id) }) }),
   // AP12 Änderungen und Freigabe

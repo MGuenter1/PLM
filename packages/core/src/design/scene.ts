@@ -1,24 +1,20 @@
 // Szene für den Viewer: Aufbau, Lagen und Formen einer Design-BOM in flachen Listen. AP7 liest sie bei großen Baugruppen aus einem Zwischenspeicher.
 import type { Scene } from '@plm/contracts';
 import { canSee } from '../access/actor.ts';
+import { compose } from './match.ts';
 import { ProblemError } from '../problem.ts';
 import { parseRule, validOn, type RuleRevision } from '../rules.ts';
 import type { Ctx } from '../runtime.ts';
 
+export { compose };
 interface Design { id: number; name: string; areaId: number; latest: number; partId: number | null; partAreaId: number | null; partLatest: number | null; partReleased: number | null }
 interface Rev { id: number; designId: number; geometryId: number | null; color: string | null; revisionId: number | null; partId: number | null }
 interface Position { parent: number; uid: string; name: string; design: number; fixed: number | null; transform: number[]; reference: boolean }
 interface Lod { level: 0 | 1 | 2; sha256: string; at: number; triangles: number; bytes: number; deviation: number }
 const ROOT = '00000000-0000-0000-0000-000000000000', IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], NODE_LIMIT = 250_000, DEPTH_LIMIT = 60;
 
-/** Verkettung zweier Lagen, je 12 Zahlen zeilenweise */
-export function compose(a: readonly number[], b: readonly number[]): number[] {
-  const out: number[] = [];
-  for (let r = 0; r < 12; r += 4) for (let c = 0; c < 4; c++) out.push(a[r]! * b[c]! + a[r + 1]! * b[4 + c]! + a[r + 2]! * b[8 + c]! + (c === 3 ? a[r + 3]! : 0));
-  return out;
-}
 
-export async function readScene({ db, actor }: Ctx, rootId: number, ruleText?: string): Promise<Scene> {
+export async function readScene({ db, actor }: Pick<Ctx, 'db' | 'actor'>, rootId: number, ruleText?: string): Promise<Scene> {
   const rule = parseRule(ruleText), designs = new Map<number, Design>(), revs = new Map<number, Rev>(), byDesign = new Map<number, Rev[]>(), positions = new Map<number, Position[]>(), revisions = new Map<number, RuleRevision[]>(), baseline = new Map<number, number>();
 
   // Ein Vorschlag aus einem Import zeigt genau die Stände, die er mitbringt, sonst die neuesten

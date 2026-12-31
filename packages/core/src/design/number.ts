@@ -3,7 +3,15 @@ import { nextNumbers } from '../numbers.ts';
 import type { Db } from '../runtime.ts';
 
 export async function designNumbersFor(db: Db, partNumbers: (string | null)[], now: Date): Promise<string[]> {
-  const wish = partNumbers.map(n => n === null ? null : `M-${n}`), taken = new Set((await db.query<{ number: string }>('select number from design where number = any($1::text[])', [wish.filter(n => n !== null)])).map(r => r.number));
-  const own = wish.map(n => { if (n === null || taken.has(n)) return null; taken.add(n); return n; }), open = own.filter(n => n === null).length, rest = open ? await nextNumbers(db, 'design', open, now) : [];
-  return own.map(n => n ?? rest.shift()!);
+  const taken = new Set<string>(), look = async (numbers: string[]) => { for (const r of await db.query<{ number: string }>('select number from design where number = any($1::text[])', [numbers])) taken.add(r.number); };
+  const wish = partNumbers.map(n => n === null ? null : `M-${n}`);
+  await look(wish.filter(n => n !== null));
+  const own = wish.map(n => { if (n === null || taken.has(n)) return null; taken.add(n); return n; });
+  // Beide Nummernkreise dürfen gleich aussehen: was schon ein Modell mit Bauteil heißt, überspringt der Zähler
+  for (let open = own.flatMap((n, i) => n === null ? [i] : []); open.length; open = open.filter(i => own[i] === null)) {
+    const next = await nextNumbers(db, 'design', open.length, now);
+    await look(next);
+    open.forEach((i, k) => { if (!taken.has(next[k]!)) { own[i] = next[k]!; taken.add(next[k]!); } });
+  }
+  return own.map(n => n!);
 }

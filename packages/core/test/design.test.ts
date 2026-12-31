@@ -80,7 +80,8 @@ describe('Design-BOM von Hand', () => {
     const gone = hidden.filter(h => !seen.some(x => x.id === h.id));
     for (const d of gone) expect(await problem(call('designGet', { id: d.id, body: {} }, 'dev:leser'))).toMatchObject({ code: 'not_found' });
     const [g] = await s.db.query<{ id: number }>('select geometry_id as id from design_revision where geometry_id is not null limit 1');
-    expect(await call('features', { id: g!.id, body: {} })).toEqual({ faces: [], edges: [] });
+    // Ohne exakte Merkmale misst der Viewer am Netz
+    expect((await problem(call('features', { id: g!.id, body: {} }))).message.de).toBe('Diese Form hat keine exakten Maße.');
     expect(await problem(call('features', { id: 999_999, body: {} }))).toMatchObject({ code: 'not_found' });
   });
 

@@ -9,7 +9,8 @@
     "./attributes": "./src/config/attributes.ts",
     "./config-draft": "./src/config/browser.ts",
     "./naming": "./src/config/naming.ts",
-    "./scene": "./src/design/scene.ts"
+    "./scene": "./src/design/scene.ts",
+    "./converted": "./src/design/converted.ts"
   },
   "dependencies": {
     "@plm/contracts": "0.1.0",

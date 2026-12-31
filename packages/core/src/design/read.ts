@@ -10,7 +10,7 @@ export async function designHead({ db, actor }: Pick<Ctx, 'db' | 'actor'>, id: n
   const [d] = await db.query<DesignHead>(
     `select d.id, d.number, d.name, d.kind, d.area_id as "areaId", d.latest_revision_id as "latestRevisionId", d.reserved_by as "reservedBy", d.version, p.area_id as "partArea", p.id as "partId"
      from design d left join lateral (select p.id, p.area_id from part_design pd join part p on p.id = pd.part_id where pd.design_id = d.id and pd.role = 'primary' order by p.id limit 1) p on true where d.id = $1 ${lock ? 'for update of d' : ''}`, [id]);
-  if (!d || !canSee(actor, d.areaId) || (d.partArea !== null && !canSee(actor, d.partArea))) throw new ProblemError('not_found');
+  if (!d || d.latestRevisionId === null || !canSee(actor, d.areaId) || (d.partArea !== null && !canSee(actor, d.partArea))) throw new ProblemError('not_found');
   return d;
 }
 
@@ -38,10 +38,11 @@ export async function listDesigns({ db, actor }: Pick<Ctx, 'db' | 'actor'>, { te
   return { rows: rows.map(({ thumbnail, ...r }) => ({ ...r, ...(thumbnail !== null && { thumbnail }) })) };
 }
 
-/** Leere Listen, wenn die Form keine exakten Merkmale hat, etwa aus STL. Der Viewer misst dann am Netz. */
+/** Exakte Merkmale zum Messen. Eine Form aus STL oder GLB hat keine: das ist ein Fehler, damit der Viewer am Netz misst und das Ergebnis als ungefähr zeigt. */
 export async function readFeatures({ db, actor }: Pick<Ctx, 'db' | 'actor'>, geometryId: number): Promise<Features> {
   const areas = actor.visibleAreas === 'all' ? null : [...actor.visibleAreas];
   const [row] = await db.query<{ features: Features | null }>('select g.features from geometry g where g.id = $1 and exists (select 1 from design_revision dr join design d on d.id = dr.design_id where dr.geometry_id = g.id and ($2::bigint[] is null or d.area_id = any($2)))', [geometryId, areas]);
   if (!row) throw new ProblemError('not_found');
-  return row.features ?? { faces: [], edges: [] };
+  if (!row.features) throw new ProblemError('not_found', { text: { de: 'Diese Form hat keine exakten Maße.', en: 'This shape has no exact dimensions.' } });
+  return row.features;
 }

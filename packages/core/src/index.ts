@@ -19,6 +19,8 @@ export { createRunner, enqueue, readJob } from './jobs/runner.ts';
 export { checkPattern, formatNumber, nextNumbers, revisionCode } from './numbers.ts';
 export { readPartDetail } from './parts/read.ts';
 export { dropModelStates, followPartState, openModelStates, type NewState } from './design/states.ts';
+export { designJobs } from './design/index.ts';
+export { dropProposals } from './design/import.ts';
 export { createParts, planParts, type Created, type NewPart, type Plan } from './parts/create.ts';
 export { createRevisions, refreshPointers, type MadeRevision, type NewRevision } from './parts/revisions.ts';
 export { moveRevisions, type Move } from './parts/transition.ts';
