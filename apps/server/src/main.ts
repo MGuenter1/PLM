@@ -1,7 +1,8 @@
 // Startet den Server. Alle Einstellungen kommen aus Umgebungsvariablen, siehe README.
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { createApp } from '@plm/core';
+import { createConverter, findPython } from '@plm/converter';
+import { createApp, designJobs } from '@plm/core';
 import { migrate, type DbHandle } from '@plm/db';
 import { installCatalog } from '@plm/db/catalog';
 import { readMigrations } from '@plm/db/migrations';
@@ -31,7 +32,10 @@ if (!production && !(await db.query('select 1 as ok from app_user limit 1')).len
   log('Beispielgetriebe SG-200 angelegt');
 }
 
-const app = await createApp({ db, files, uploads: diskUploads(dataDir), checkOutput: !production, parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
+// 3D-Dateien wandelt der Server selbst um, solange kein eigener Dienst das übernimmt (apps/converter)
+const python = findPython(), converting = env.PLM_CONVERTER !== 'extern';
+if (converting && !python) log('Kein Python mit cadquery-ocp gefunden: STEP und IGES lassen sich nicht einlesen, GLB, STL und 3MF schon. Siehe README.');
+const app = await createApp({ db, files, ...(converting && { jobs: designJobs(createConverter({ files, python, log })) }), uploads: diskUploads(dataDir), checkOutput: !production, parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
 const server = await buildServer({ app, db, files, auth: devAuth(db, env.PLM_SESSION_SECRET), web: env.PLM_WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url)) });
 log(`Bereit unter ${await server.listen({ port: Number(env.PORT ?? 3000), host: env.HOST ?? '127.0.0.1' })}`);
 // Aufräumen einmal am Tag. Laufen mehrere Server, erledigt es der erste, der den Auftrag holt.
