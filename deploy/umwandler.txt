@@ -1,0 +1,5 @@
+# Nur das Nötige, mit --no-deps eingespielt: vtk zöge sonst Matplotlib, Pillow und anderes nach, das hier niemand benutzt.
+# Nach einer Änderung: npm run bausteine
+cadquery-ocp==8.0.1.2.0
+cadquery-ocp-proxy==8.0.1.2.0
+vtk==9.6.2

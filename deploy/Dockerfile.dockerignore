@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+.git
+.data
+docs
+e2e
+test-results
+deploy/.env
+deploy/.vorher
+deploy/sicherung
+packages/viewer/demo

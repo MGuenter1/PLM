@@ -1,0 +1,100 @@
+# Das ganze System auf einem Rechner. Bedient wird es mit ./plm, Einstellungen stehen in .env, Anleitung in docs/betrieb.md.
+name: ${PLM_PROJEKT:-plm}
+
+x-dienst: &dienst
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: local, options: { max-size: 20m, max-file: "5" } }
+
+services:
+  db:
+    image: postgres:19
+    restart: unless-stopped
+    command: [postgres, -c, "shared_buffers=${PLM_DB_PUFFER:-512MB}", -c, "max_connections=100", -c, "wal_compression=on", -c, "random_page_cost=1.1", -c, "max_slot_wal_keep_size=20GB", -c, "log_min_duration_statement=2000"]
+    shm_size: 256m
+    environment: { POSTGRES_PASSWORD: "${PLM_DB_ADMIN_KENNWORT:?Erst ./plm start aufrufen}", PLM_DB_KENNWORT: "${PLM_DB_KENNWORT}", PLM_SICHERUNG_KENNWORT: "${PLM_SICHERUNG_KENNWORT}", TZ: "${TZ:-Europe/Berlin}" }
+    volumes: [db:/var/lib/postgresql, ./db:/docker-entrypoint-initdb.d:ro]
+    networks: [innen]
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: local, options: { max-size: 20m, max-file: "5" } }
+    stop_grace_period: 2m
+    healthcheck: { test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U plm -d plm"], interval: 5s, timeout: 5s, retries: 60, start_period: 60s }
+
+  server:
+    <<: *dienst
+    image: plm-server:${PLM_FASSUNG:-neu}
+    build: { context: .., dockerfile: deploy/Dockerfile, target: server, args: { FASSUNG: "${PLM_FASSUNG:-neu}" } }
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      PLM_DATABASE_URL: postgres://plm:${PLM_DB_KENNWORT}@db:5432/plm
+      PLM_PUBLIC_URL: https://${PLM_ADRESSE}
+      PLM_SECRET: ${PLM_SECRET}
+      PLM_TRUST_PROXY: "1"
+      PLM_BACKUP: "1"
+      PLM_DEV_LOGIN: ${PLM_DEV_LOGIN:-}
+      PLM_OIDC_ISSUER: ${PLM_OIDC_ISSUER:-}
+      PLM_OIDC_CLIENT_ID: ${PLM_OIDC_CLIENT_ID:-}
+      PLM_OIDC_CLIENT_SECRET: ${PLM_OIDC_CLIENT_SECRET:-}
+      PLM_OIDC_LABEL: ${PLM_OIDC_LABEL:-}
+      PLM_OIDC_GROUPS: ${PLM_OIDC_GROUPS:-}
+      PLM_LOCAL_LOGIN: ${PLM_LOCAL_LOGIN:-}
+      TZ: ${TZ:-Europe/Berlin}
+    volumes: [dateien:/daten]
+    tmpfs: [/tmp]
+    networks: [innen, aussen]
+    stop_grace_period: 30s
+
+  # Liest fremde 3D-Dateien: eigener Benutzer, kein Weg ins Netz, begrenzter Speicher
+  umwandler:
+    <<: *dienst
+    image: plm-umwandler:${PLM_FASSUNG:-neu}
+    build: { context: .., dockerfile: deploy/Dockerfile, target: umwandler, args: { FASSUNG: "${PLM_FASSUNG:-neu}" } }
+    depends_on: { server: { condition: service_healthy } }
+    environment: { PLM_DATABASE_URL: "postgres://plm:${PLM_DB_KENNWORT}@db:5432/plm", TZ: "${TZ:-Europe/Berlin}" }
+    volumes: [dateien:/daten, umwandler:/tmp]
+    networks: [innen]
+    mem_limit: ${PLM_UMWANDLER_SPEICHER:-6g}
+    pids_limit: 512
+    stop_grace_period: 1m
+
+  sicherung:
+    <<: *dienst
+    image: plm-sicherung:${PLM_FASSUNG:-neu}
+    build: { context: .., dockerfile: deploy/Dockerfile, target: sicherung }
+    depends_on: { db: { condition: service_healthy } }
+    environment: { PLM_BACKUP_URL: "postgres://plm_sicherung:${PLM_SICHERUNG_KENNWORT}@db:5432/plm", PLM_VERSION: "${PLM_FASSUNG:-}", PLM_BACKUP_KEEP_DAYS: "${PLM_SICHERUNG_TAGE:-30}", PLM_BACKUP_HOUR: "${PLM_SICHERUNG_STUNDE:-1}", TZ: "${TZ:-Europe/Berlin}" }
+    volumes: ["dateien:/daten:ro", "${PLM_SICHERUNG_ORDNER:-./sicherung}:/sicherung", probe:/probe]
+    tmpfs: [/tmp]
+    shm_size: 512m
+    networks: [innen]
+    stop_grace_period: 1m
+
+  # Nur für ./plm wiederherstellen: sieht als einziger Dienst die Dateien der angehaltenen Datenbank
+  rueckholen:
+    <<: *dienst
+    restart: "no"
+    image: plm-sicherung:${PLM_FASSUNG:-neu}
+    profiles: [werkzeug]
+    environment: { TZ: "${TZ:-Europe/Berlin}" }
+    volumes: [dateien:/daten, db:/var/lib/postgresql, "${PLM_SICHERUNG_ORDNER:-./sicherung}:/sicherung"]
+    tmpfs: [/tmp]
+    shm_size: 512m
+    network_mode: none
+
+  web:
+    <<: *dienst
+    image: caddy:2
+    cap_add: [NET_BIND_SERVICE]
+    depends_on: { server: { condition: service_started } }
+    environment: { PLM_ADRESSE: "${PLM_ADRESSE}", PLM_TLS: "${PLM_TLS:-}" }
+    ports: ["${PLM_HTTP_PORT:-80}:80", "${PLM_HTTPS_PORT:-443}:443"]
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, ./tls:/tls:ro, caddy:/data]
+    tmpfs: [/config, /tmp]
+    networks: [aussen]
+
+networks:
+  innen: { internal: true }
+  aussen: {}
+volumes: { db: {}, dateien: {}, umwandler: {}, probe: {}, caddy: {} }

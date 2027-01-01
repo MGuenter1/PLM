@@ -9,6 +9,8 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `npm run build && npm run build:preview && npm run build:demo && npm run test:ui` prüft Server, Vorschau und 3D-Viewer im echten Browser, `npm run size` die Größe beim Start (höchstens 250 kB gepackt)
 - `node scripts/measure-structure.ts` misst nach `npm run build` den Arbeitsplatz mit 10.000 Einbauorten und 50.000 Zeilen im Browser
 - `npm run bench:index` misst Filter- und Strukturindex an der Datenbank aus `PLM_DATABASE_URL` gegen die Zielwerte
+- `npm run bausteine` schreibt `docs/bausteine.md` neu, nötig nach jeder neuen oder geänderten Abhängigkeit, mit `-- --pruefen` sucht es Schwachstellen
+- `node scripts/abnahme-betrieb.ts 1000` prüft die Auslieferung in Docker: einrichten, Totalausfall, Zeitpunkt zurückholen, aktualisieren und zurück. Braucht rund drei Minuten
 - Einzelner Test: `npx vitest run packages/db/test/regeln.test.ts`
 
 ## Grundsätze
@@ -72,6 +74,14 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 
 - Filter- und Strukturindex teilen sich einen Speicher (`packages/core/src/index-store`). Neue Angaben je Teil: Spalte in `kinds.ts`, Abfrage in `load.ts`, Auslöser für `plm_part` in einer Migration, Vergleich in `index-sql.test.ts`.
 - Baselines lädt `structure.prepare(rule)`. Für `rule` in der Eingabe einer Route geschieht das von selbst, sonst vorher aufrufen.
+
+## Betrieb
+
+- `deploy/plm` bedient das System, `docs/betrieb.md` ist die Anleitung dazu. Beides zusammen ändern.
+- `apps/backup` schreibt den Ordner der Sicherung. Was zurückgeholt wird und was weg darf, entscheidet reine Rechnung in `repository.ts`, neue Regeln dort zuerst mit Beispiel in `sicherung.test.ts`.
+- Störungen erkennt `packages/core/src/system/trouble.ts`. Dieselbe Liste steht auf der Seite „System“ und geht einmal als Benachrichtigung hinaus.
+- Eine neue Einstellung des Servers gehört in `deploy/compose.yaml`, sonst kommt sie im Betrieb nie an.
+- Im Betrieb ist das Dateisystem schreibgeschützt: schreiben nur nach `PLM_DATA_DIR` und `/tmp`. Der Umwandler und die Sicherung haben kein Internet.
 
 ## Oberfläche
 

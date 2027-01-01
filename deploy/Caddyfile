@@ -1,0 +1,23 @@
+# HTTPS vor dem Server. PLM_TLS ist leer (Zertifikat kommt von selbst), „tls internal“ oder „tls /tls/plm.crt /tls/plm.key“.
+{
+	admin off
+	servers {
+		timeouts {
+			read_header 10s
+			idle 5m
+		}
+	}
+}
+{$PLM_ADRESSE} {
+	{$PLM_TLS}
+	# Live-Meldungen müssen sofort durch, alles andere geht gepackt über die Leitung
+	@packen not path /api/events
+	encode @packen zstd gzip
+	reverse_proxy server:3000 {
+		lb_try_duration 20s
+	}
+	handle_errors 502 503 504 {
+		header Retry-After 30
+		respond "PLM startet gerade oder wird gewartet. Bitte in einer Minute neu laden." 503
+	}
+}

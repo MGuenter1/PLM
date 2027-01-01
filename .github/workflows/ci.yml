@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"   # jeden Montag: neue Schwachstellen in alten Bausteinen
 permissions:
   contents: read
 concurrency:
@@ -57,7 +59,7 @@ jobs:
         with: { node-version: 26, cache: npm }
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - run: python3 -m pip install cadquery-ocp==8.0.1.2.0
+      - run: python3 -m pip install --no-deps -r deploy/umwandler.txt
       - run: npm ci
       - run: npx vitest run apps/converter
 
@@ -72,7 +74,7 @@ jobs:
         with: { node-version: 26, cache: npm }
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - run: python3 -m pip install cadquery-ocp==8.0.1.2.0
+      - run: python3 -m pip install --no-deps -r deploy/umwandler.txt
       - run: npm ci
       - run: npm run build
       - run: npm run size
@@ -83,3 +85,25 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with: { name: bilder, path: test-results/bilder, if-no-files-found: ignore, retention-days: 14 }
+
+  bausteine:
+    name: Bausteine Dritter und Schwachstellen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm run bausteine -- --pruefen
+
+  auslieferung:
+    name: Auslieferung, Totalausfall und Wiederherstellung
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - run: node scripts/abnahme-betrieb.ts 1000 --mit-umwandler

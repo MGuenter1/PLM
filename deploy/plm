@@ -1,0 +1,227 @@
+#!/usr/bin/env bash
+# Bedient das PLM-System auf diesem Rechner. Braucht Docker mit Compose, Git und Bash. Anleitung: docs/betrieb.md
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+
+rot()  { printf '\n\033[31m%s\033[0m\n' "$*" >&2; }
+satz() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+ende() { rot "$*"; exit 1; }
+dc()   { docker compose "$@"; }
+zufall() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+wert() { [ -f .env ] || return 0; sed -n "s/^$1=//p" .env | tail -1; }
+setze() { # Name Wert, schreibt .env in einem Schritt neu
+  local tmp; tmp=$(mktemp .env.XXXXXX); chmod 600 "$tmp"
+  { [ -f .env ] && grep -v "^$1=" .env || true; printf '%s=%s\n' "$1" "$2"; } > "$tmp"; mv "$tmp" .env
+}
+ja() { [ "${JA:-}" = 1 ] && return 0; local a; read -r -p "$1 [ja/nein] " a; [ "$a" = ja ]; }
+fassung() { git -C .. rev-parse --short=12 HEAD; }
+migrationen() { find ../packages/db/migrations -name '*.sql' | sort | xargs -n1 basename | tr '\n' ' '; }
+
+hilfe() { cat <<'T'
+Aufruf: ./plm <Befehl>
+
+  start                     richtet beim ersten Mal alles ein und startet das System
+      --adresse NAME        unter welchem Namen es erreichbar ist, etwa plm.firma.de
+      --tls auto|intern|eigen   Zertifikat: von Let's Encrypt, selbst ausgestellt oder aus deploy/tls
+      --sicherung ORDNER    wohin gesichert wird, am besten ein anderer Datenträger
+  stop                      hält das System an, Daten bleiben
+  status                    zeigt, was läuft und bis wann gesichert ist
+  protokoll [Dienst]        zeigt die Meldungen der Dienste
+  konto E-MAIL [NAME]       legt ein Administratorkonto an oder hilft bei verlorenem Zugang
+
+  sichern                   macht sofort eine Vollsicherung
+  zeiten                    nennt die Zeitpunkte, zu denen man zurück kann
+  probe                     holt die Sicherung zur Probe in eine eigene Datenbank zurück
+  wiederherstellen ZEIT     zurück auf „31.01.2027 14:05“ oder „neueste“
+
+  aktualisieren [FASSUNG]   neue Version, vorher mit Sicherungspunkt, bei Fehlern von selbst zurück
+  auffrischen               Sicherheitsupdates für die Grundabbilder, gleiche Version
+  zurueck                   zurück zur Version vor der letzten Aktualisierung
+T
+}
+
+pruefe_rechner() {
+  command -v docker >/dev/null || ende "Docker fehlt. Anleitung: https://docs.docker.com/engine/install/"
+  docker info >/dev/null 2>&1 || ende "Docker läuft nicht oder dieser Benutzer darf es nicht benutzen. Mit sudo versuchen."
+  docker compose version >/dev/null 2>&1 || ende "Docker Compose fehlt (Paket docker-compose-plugin)."
+  command -v git >/dev/null || ende "Git fehlt."
+}
+
+einrichten() {
+  local adresse="" tls="" ordner=""
+  while [ $# -gt 0 ]; do case "$1" in
+    --adresse) adresse="$2"; shift 2;; --tls) tls="$2"; shift 2;; --sicherung) ordner="$2"; shift 2;;
+    *) ende "Unbekannte Angabe $1";;
+  esac; done
+  local frei mem; frei=$(df -Pk . | awk 'NR==2 {print int($4/1048576)}'); mem=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+  [ "$frei" -ge 15 ] || ende "Es sind nur $frei GB frei. Nötig sind mindestens 15 GB."
+  [ "$mem" -ge 3500 ] || rot "Dieser Rechner hat nur $mem MB Arbeitsspeicher. Empfohlen sind 8 GB."
+  [ -n "$adresse" ] || read -r -p "Unter welchem Namen soll PLM erreichbar sein (z. B. plm.firma.de)? " adresse
+  [[ "$adresse" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || ende "„$adresse“ ist kein gültiger Name. Ohne https:// und ohne Schrägstrich angeben."
+  if [ -z "$tls" ]; then
+    echo "Zertifikat: auto = Let's Encrypt, nur wenn der Name aus dem Internet erreichbar ist."
+    echo "            intern = selbst ausgestellt, der Browser warnt, bis das Zertifikat verteilt ist. eigen = Dateien in deploy/tls."
+    read -r -p "auto, intern oder eigen? [intern] " tls; tls=${tls:-intern}
+  fi
+  case "$tls" in
+    auto) tls="";; intern) tls="tls internal";;
+    eigen) [ -f tls/plm.crt ] && [ -f tls/plm.key ] || ende "deploy/tls/plm.crt oder plm.key fehlt."; tls="tls /tls/plm.crt /tls/plm.key";;
+    *) ende "--tls kennt nur auto, intern und eigen.";;
+  esac
+  [ -n "$ordner" ] || { read -r -p "Ordner für die Sicherung, am besten auf einem anderen Datenträger [./sicherung]: " ordner; ordner=${ordner:-./sicherung}; }
+  mkdir -p "$ordner" || ende "Der Ordner $ordner lässt sich nicht anlegen."
+  ordner=$(readlink -f "$ordner")
+  [ "$(stat -c %d "$ordner")" != "$(stat -c %d "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null)" 2>/dev/null || echo x)" ] || rot "Achtung: Die Sicherung liegt auf demselben Datenträger wie die Daten. Fällt er aus, ist beides weg."
+  docker run --rm -u 0 -v "$ordner:/s" --entrypoint chown postgres:19 999:999 /s
+  ( umask 077; cat > .env <<T
+# Angelegt am $(date '+%d.%m.%Y %H:%M'). Enthält alle Kennwörter: getrennt von der Sicherung sicher aufbewahren.
+PLM_ADRESSE=$adresse
+PLM_TLS=$tls
+PLM_SICHERUNG_ORDNER=$ordner
+TZ=$(cat /etc/timezone 2>/dev/null | grep -v '^Etc/UTC$' || echo Europe/Berlin)
+PLM_DB_PUFFER=$((mem / 8))MB
+PLM_DB_ADMIN_KENNWORT=$(zufall)
+PLM_DB_KENNWORT=$(zufall)
+PLM_SICHERUNG_KENNWORT=$(zufall)
+PLM_SECRET=$(zufall)
+T
+  )
+}
+projekt() { local p=${PLM_PROJEKT:-$(wert PLM_PROJEKT)}; echo "${p:-plm}"; }
+hat_datenbank() { [ -n "$(docker volume ls -q -f "name=^$(projekt)_db$")" ]; }
+
+baue() { # Fassung
+  satz "Version $1 wird gebaut. Beim ersten Mal dauert das einige Minuten."
+  PLM_FASSUNG="$1" dc build --pull || PLM_FASSUNG="$1" dc build
+}
+warte() { # bis der Server antwortet, höchstens $1 Sekunden
+  local bis=$((SECONDS + $1))
+  while [ $SECONDS -lt $bis ]; do
+    [ "$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -aq server | head -1)" 2>/dev/null)" = healthy ] && return 0
+    [ "$(docker inspect -f '{{.RestartCount}}' "$(dc ps -aq server | head -1)" 2>/dev/null || echo 0)" -lt 4 ] || return 1   # stürzt immer wieder ab
+    sleep 1
+  done
+  return 1
+}
+hoch() { dc up -d --remove-orphans || true; warte 300 && dc up -d; }   # der zweite Aufruf startet, was auf den Server gewartet hat
+
+start() {
+  pruefe_rechner
+  if [ ! -f .env ]; then
+    ! hat_datenbank || ende "Es gibt schon eine Datenbank, aber deploy/.env fehlt. Bitte die aufbewahrte .env zurücklegen."
+    einrichten "$@"
+  elif [ $# -gt 0 ]; then ende "Das System ist schon eingerichtet. Änderungen bitte in deploy/.env eintragen, dann ./plm start."
+  fi
+  if ! hat_datenbank && docker run --rm -v "$(wert PLM_SICHERUNG_ORDNER):/s:ro" --entrypoint sh postgres:19 -c 'ls /s/linien/* >/dev/null 2>&1'; then
+    ende "In $(wert PLM_SICHERUNG_ORDNER) liegt eine Sicherung, aber auf diesem Rechner gibt es noch keine Datenbank. Zurückholen mit: ./plm wiederherstellen neueste"
+  fi
+  abbilder
+  hoch || { dc logs --tail 30 server; ende "Der Server ist nicht gestartet. Die letzten Meldungen stehen oben."; }
+  satz "PLM läuft: https://$(wert PLM_ADRESSE)$( [ "$(wert PLM_HTTPS_PORT)" ] && echo ":$(wert PLM_HTTPS_PORT)" || true)"
+}
+abbilder() { # sorgt dafür, dass die eingetragene Version gebaut ist
+  local f; f=$(wert PLM_FASSUNG)
+  if [ -z "$f" ]; then f=$(fassung); baue "$f"; setze PLM_FASSUNG "$f"
+  elif ! docker image inspect "plm-server:$f" >/dev/null 2>&1; then [ "$f" = "$(fassung)" ] || git -C .. checkout -q "$f"; baue "$f"; fi
+}
+
+warte_sicherung() { local i; for i in $(seq 600); do dc exec -T sicherung node --disable-warning=ExperimentalWarning apps/backup/src/main.ts zeiten 2>/dev/null | grep -q bis && return 0; sleep 1; done; ende "Es gibt noch keine Vollsicherung. Siehe ./plm protokoll sicherung."; }
+sicherung() { dc exec -T sicherung node --disable-warning=ExperimentalWarning apps/backup/src/main.ts "$@"; }
+rueckholen() { dc run --rm -T rueckholen "$@"; }
+
+wiederherstellen() {
+  [ $# -gt 0 ] || ende "Bitte einen Zeitpunkt angeben, zum Beispiel: ./plm wiederherstellen \"31.01.2027 14:05\""
+  [ -f .env ] || ende "deploy/.env fehlt. Auf einem neuen Rechner zuerst die aufbewahrte .env hierher legen."
+  local ziel="$*" gesichert
+  if ! hat_datenbank; then   # neuer Rechner: die aufbewahrte .env kann älter sein als die letzte Aktualisierung
+    gesichert=$(docker run --rm -v "$(wert PLM_SICHERUNG_ORDNER):/s:ro" --entrypoint cat postgres:19 /s/fassung.txt 2>/dev/null || true)
+    if [ -n "$gesichert" ] && git -C .. cat-file -e "$gesichert^{commit}" 2>/dev/null; then setze PLM_FASSUNG "$gesichert"; fi
+  fi
+  abbilder
+  rueckholen pruefen "$ziel"
+  satz "Das System geht zurück auf: $ziel"
+  echo "Alles, was danach eingegeben wurde, ist anschließend nicht mehr im System. Der heutige Stand bleibt in der Sicherung und lässt sich ebenso zurückholen."
+  ja "Jetzt zurückholen?" || { echo "Nichts geändert."; exit 0; }
+  hole "$ziel"
+  satz "Fertig. Das System läuft wieder."
+}
+hole() {
+  local ab=$SECONDS
+  # Zuerst die Benutzer, dann die Sicherung: so landet auch die letzte Änderung noch in ihr
+  dc stop web server umwandler
+  [ -z "$(dc ps -q --status running db)" ] || [ -z "$(dc ps -q --status running sicherung)" ] || sicherung punkt "vor-rueckholen-$(date +%Y%m%d-%H%M%S)" || rot "Der letzte Stand ließ sich nicht mehr sichern, er bleibt aber in der Datenbank daneben liegen."
+  dc stop sicherung db
+  if ! rueckholen wiederherstellen "$1"; then rot "Das Zurückholen ist gescheitert. Der bisherige Stand ist unverändert und startet wieder."; hoch; exit 1; fi
+  hoch || ende "Der Server ist nach dem Zurückholen nicht gestartet. Siehe ./plm protokoll server."
+  echo "Ausfall insgesamt: $((SECONDS - ab)) s"
+}
+
+aktualisieren() {
+  pruefe_rechner
+  local alt neu ziel punkt alte_migrationen
+  alt=$(wert PLM_FASSUNG); [ -n "$alt" ] || ende "Das System ist noch nicht eingerichtet. Zuerst ./plm start."
+  [ -z "$(git -C .. status --porcelain --untracked-files=no)" ] || ende "An den Dateien des Systems wurde etwas geändert. Mit git status ansehen und zurücknehmen."
+  [ "${OHNE_NETZ:-}" = 1 ] || git -C .. fetch -q --tags origin
+  ziel=${1:-origin/main}; neu=$(git -C .. rev-parse --short=12 "$ziel^{commit}") || ende "Die Fassung $ziel gibt es nicht."
+  [ "$neu" != "$alt" ] || { satz "Das System ist schon auf dem neuesten Stand ($alt)."; exit 0; }
+  alte_migrationen=$(migrationen)
+  git -C .. checkout -q --detach "$neu"
+  baue "$neu" || { git -C .. checkout -q --detach "$alt"; ende "Das Bauen ist gescheitert. Die alte Version läuft unverändert weiter."; }
+  warte_sicherung
+  satz "Das System ist jetzt kurz nicht erreichbar."
+  local ab=$SECONDS
+  dc stop server umwandler
+  punkt="vor-$neu-$(date +%Y%m%d-%H%M%S)"
+  sicherung punkt "$punkt" || { git -C .. checkout -q --detach "$alt"; hoch; ende "Vor der Aktualisierung ließ sich nicht sichern. Die alte Version läuft wieder."; }
+  printf 'VON=%s\nPUNKT=%s\nDATENBANK=%s\nZEIT="%s"\n' "$alt" "$punkt" "$( [ "$alte_migrationen" = "$(migrationen)" ] && echo gleich || echo neu)" "$(date '+%d.%m.%Y %H:%M')" > .vorher
+  setze PLM_FASSUNG "$neu"
+  if ! { dc up -d db && hoch; }; then
+    dc logs --tail 30 server || true
+    rot "Die neue Version startet nicht. Es geht von selbst zurück."
+    JA=1 zurueck; exit 1
+  fi
+  for abbild in plm-server plm-umwandler plm-sicherung; do docker images -q "$abbild" --format '{{.Repository}}:{{.Tag}}' | grep -v -e ":$neu$" -e ":$alt$" | xargs -r docker rmi >/dev/null 2>&1 || true; done
+  satz "Aktualisiert von $alt auf $neu. Ausfall: $((SECONDS - ab)) s. Zurück geht es mit ./plm zurueck."
+}
+
+auffrischen() {
+  pruefe_rechner; abbilder
+  dc pull db web; baue "$(wert PLM_FASSUNG)"; hoch || ende "Der Server ist nicht gestartet. Siehe ./plm protokoll server."
+  satz "Grundabbilder sind auf dem neuesten Stand."
+}
+
+zurueck() {
+  [ -f .vorher ] || ende "Es gibt keine Aktualisierung, die man zurücknehmen kann."
+  local VON PUNKT DATENBANK ZEIT; . ./.vorher
+  if [ "$DATENBANK" = neu ]; then
+    echo "Die neue Version hat die Datenbank umgebaut. Zurück geht es deshalb auf den Stand vom $ZEIT."
+    echo "Was seitdem eingegeben wurde, ist danach nicht mehr im System."
+  else echo "Die Datenbank ist gleich geblieben. Alle Eingaben bleiben erhalten."; fi
+  ja "Zurück zur Version $VON?" || { echo "Nichts geändert."; exit 0; }
+  git -C .. checkout -q --detach "$VON"
+  setze PLM_FASSUNG "$VON"
+  docker image inspect "plm-server:$VON" >/dev/null 2>&1 || baue "$VON"
+  if [ "$DATENBANK" = neu ]; then hole "punkt:$PUNKT"; else hoch || ende "Die alte Version startet nicht. Siehe ./plm protokoll server."; fi
+  rm -f .vorher
+  satz "Die Version $VON läuft wieder."
+}
+
+main() {
+  local befehl="${1:-hilfe}"; shift || true
+  case "$befehl" in
+    start) start "$@";;
+    stop) dc stop;;
+    status) dc ps --format 'table {{.Service}}\t{{.Status}}'; echo; echo "Version: $(wert PLM_FASSUNG)"; sicherung zeiten;;
+    protokoll) dc logs --tail 200 "$@";;
+    konto) [ $# -gt 0 ] || ende "Bitte eine E-Mail-Adresse angeben."; dc exec -T server node --disable-warning=ExperimentalWarning apps/server/src/admin.ts "$@";;
+    sichern|probe|zeiten) sicherung "$befehl";;
+    wiederherstellen) wiederherstellen "$@";;
+    aktualisieren) aktualisieren "$@";;
+    auffrischen) auffrischen;;
+    zurueck|zurück) zurueck;;
+    hilfe|--help|-h) hilfe;;
+    *) hilfe; ende "Den Befehl „$befehl“ gibt es nicht.";;
+  esac
+  exit
+}
+main "$@"

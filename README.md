@@ -9,7 +9,15 @@ Ein neues, modernes und einfach bedienbares PLM-System (Product Lifecycle Manage
 
 **Stand:** im Aufbau. Was gebaut wird, steht in [docs/arbeitspakete.md](docs/arbeitspakete.md), wie es zusammenpasst in [docs/technische-vorgaben.md](docs/technische-vorgaben.md).
 
-## Loslegen
+## Auf einem eigenen Server
+
+Braucht Linux mit Docker und Git. Ein Befehl richtet alles ein, mit HTTPS und laufender Sicherung: [Anleitung](docs/betrieb.md).
+
+```sh
+cd deploy && ./plm start
+```
+
+## Entwickeln
 
 Benötigt Node.js ab 22.18. Eine Datenbank ist für Tests nicht nötig, sie laufen mit PostgreSQL als WebAssembly.
 
@@ -47,6 +55,7 @@ npm run dev
 | `PLM_SESSION_SECRET` | Schlüssel für Sitzungen. Ohne Angabe gelten sie nur bis zum Neustart. | zufällig |
 | `HOST`, `PORT` | Adresse des Servers | `127.0.0.1`, `3000` |
 | `PLM_CONVERTER` | Mit `extern` wandelt der Server keine 3D-Dateien um, das übernimmt der eigene Dienst | leer |
+| `PLM_BACKUP` | Mit `1` gilt eine fehlende Sicherung als Störung | aus |
 | `PLM_PYTHON` | Python mit `cadquery-ocp` für STEP und IGES | `python3` |
 
 ## 3D-Dateien
