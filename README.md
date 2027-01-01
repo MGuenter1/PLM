@@ -51,7 +51,7 @@ npm run dev
 
 ## 3D-Dateien
 
-STL, 3MF und GLB liest Node selbst. STEP und IGES lesen zusätzlich Python ab 3.10 und OpenCASCADE, unter Linux abgeschottet ohne Netz und mit begrenztem Speicher:
+STL, 3MF und GLB liest Node selbst. STEP und IGES lesen zusätzlich Python ab 3.10 und OpenCASCADE, unter Linux ohne Netz und mit begrenztem Speicher:
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install cadquery-ocp==8.0.1.2.0

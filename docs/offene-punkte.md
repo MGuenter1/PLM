@@ -26,5 +26,5 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Beim Ersetzen bleiben Baugruppen in Bereichen, die man nicht sehen darf, unverändert und werden nicht genannt. | AP4 | AP9 |
 | Der Bericht eines Imports steht kurz auf der Startseite und wird dort nur im Ganzen übernommen. Einzelne Zeilen entscheiden (`importConfirm` mit `decisions`), unsichere Treffer und Referenzen brauchen eine Seite im Arbeitsplatz. | AP7 | AP10 |
 | Die Vorschau liest STEP und IGES vereinfacht: kein exaktes Messen, mehrere Körper in einer IGES-Gruppe bleiben ein Teil, höchstens 50 MB. | AP7 | AP17 |
-| Die Abschottung des Umwandlers (kein Netz, begrenzter Speicher) nutzt Landlock und seccomp und gilt nur unter Linux. Auf anderen Systemen läuft er ohne. | AP7 | AP16 |
+| Die Abschottung des Umwandlers sperrt Netz und fremde Prozesse und begrenzt Speicher und Zeit, aber nicht das Lesen anderer Dateien. Sie gilt nur unter Linux mit Python. Im Betrieb gehört der Dienst in einen eigenen Container mit eigenem Benutzer. | AP7 | AP16 |
 | Nur mit selbst erzeugten Dateien geprüft. Eine echte Baugruppe aus einem CAD-System des Auftraggebers fehlt noch. | AP7 | AP17 |
