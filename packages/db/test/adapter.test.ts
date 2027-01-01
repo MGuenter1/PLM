@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate, splitSql, type DbHandle } from '@plm/db';
+import { installCatalog } from '@plm/db/catalog';
 import { readMigrations } from '@plm/db/migrations';
+import { openPg } from '@plm/db/pg';
 import { openTemplate } from '@plm/db/testing';
 
 const until = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise(done => setTimeout(done, 10)); };
@@ -60,6 +62,16 @@ describe('Migrationen', () => {
       await expect(migrate(db, [{ id: '9991_kaputt', sql: 'create table plm.halb (a int); select 1/0;' }])).rejects.toThrow();
       expect(await db.query("select to_regclass('plm.halb') t")).toEqual([{ t: null }]);
     } finally { await db.close(); }
+  });
+  it('richtet beim gleichzeitigen Start zweier Serverprozesse nur einmal ein', async () => {
+    const db = await openTemplate('schema');
+    const second = db.url ? openPg({ url: db.url, max: 2 }) : db;   // PGlite hat nur eine Verbindung
+    try {
+      await db.exec('drop schema plm cascade; drop schema plm_meta cascade');
+      const start = async (handle: DbHandle) => { await migrate(handle, readMigrations()); return installCatalog(handle); };
+      expect((await Promise.all([start(db), start(second)])).sort()).toEqual([false, true]);
+      expect(await db.query("select count(*)::int n from plm.config_release where state = 'published'")).toEqual([{ n: 1 }]);
+    } finally { if (second !== db) await second.close(); await db.close(); }
   });
   it('zerlegt SQL an den richtigen Stellen', () => {
     expect(splitSql("select ';'; -- a;b\n create function f() returns int language sql as $$ select 1; $$; /* ; */ select $x$;$x$ ;;")).toHaveLength(3);

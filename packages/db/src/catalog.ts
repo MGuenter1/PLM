@@ -140,6 +140,7 @@ const numberSchemes = [
 /** Richtet den Startkatalog ein und veröffentlicht ihn als ersten Stand. Gibt es schon einen, passiert nichts. */
 export async function installCatalog(db: Db): Promise<boolean> {
   return db.tx(async tx => {
+    await tx.query('select pg_advisory_xact_lock(7462)');   // zwei Serverprozesse starten gleichzeitig: nur einer richtet ein
     if ((await tx.query("select 1 as ok from config_release where state = 'published' limit 1")).length) return false;
     const base = await readSnapshot(tx);   // Lebenszyklus und Revisionsschemata bringt das Grundschema mit
     await writeSnapshot(tx, { ...base, units, lists, groups, attributes, classes: resolveClasses(classes), numberSchemes });
