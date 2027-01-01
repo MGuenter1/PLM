@@ -47,8 +47,11 @@ test('Vom STEP des SG-200 bis zur bestätigten EBOM ohne Umweg', async ({ page }
   await expect(page.getByText('Design-BOM und EBOM stimmen überein')).toBeVisible();
   await page.screenshot({ path: 'test-results/bilder/step-bis-ebom.png' });
   await page.getByRole('tab', { name: 'EBOM' }).click();
-  await page.getByRole('button', { name: 'Alles aufklappen' }).click();
+  // Das offene Lager aus dem 3D-Modell steht jetzt in der EBOM
+  const search = page.getByRole('searchbox', { name: 'In der Struktur suchen' });
+  await search.fill('kugellager 6306');
   await expect(page.getByRole('row', { name: /Rillenkugellager 6306/ }).first()).toContainText('2 Stk');
+  await search.fill('zahnrad z57');
   await page.getByRole('row', { name: /Zahnrad z57/ }).click();
   await expect(page.getByRole('complementary', { name: 'Angaben' }).getByRole('heading', { name: 'Zahnrad z57' })).toBeVisible();
 });
