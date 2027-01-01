@@ -24,7 +24,7 @@ const must = (r: ReturnType<typeof plm>) => { if (!r.ok) { console.error(r.out.s
 let cookie = '';
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   const raw = body instanceof Uint8Array, ask = () => fetch(origin + path, { method, signal: AbortSignal.timeout(10_000), headers: { cookie, origin, ...(body !== undefined && { 'content-type': raw ? 'application/octet-stream' : 'application/json' }) }, ...(body !== undefined && { body: raw ? body as Uint8Array<ArrayBuffer> : JSON.stringify(body) }) }), r = await ask().catch(ask);   // nach einem Neustart ist die alte Verbindung noch einmal tot
-  const set = r.headers.get('set-cookie'); if (set) cookie = set.split(';')[0]!;
+  for (const c of r.headers.getSetCookie()) { const pair = c.split(';')[0]!, name = pair.split('=')[0]!; cookie = [...cookie.split('; ').filter(x => x && !x.startsWith(`${name}=`)), pair].join('; '); }
   const text = await r.text();
   if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${text.slice(0, 300)}`);
   return (text ? JSON.parse(text) : undefined) as T;

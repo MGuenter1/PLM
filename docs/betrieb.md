@@ -14,7 +14,7 @@ Alles läuft auf einem eigenen Rechner in Docker und wird mit einem Skript bedie
 - Zugang ins Internet beim Einrichten und Aktualisieren. Danach nur für Webhooks und die Firmenanmeldung.
 - Ein Name im Netz, etwa `plm.firma.de`, der auf den Rechner zeigt. Die Ports 80 und 443 sind frei.
 
-Ein kleiner Bestand ist auf jedem Rechner schnell. Die Angaben für 500 Personen stammen aus der Messung im Konzept, die Plattengrößen sind geschätzt.
+Ein kleiner Bestand ist auf jedem Rechner schnell. Die Angaben für 500 Personen stammen aus dem [Lasttest](lasttest.md), die Plattengrößen sind geschätzt.
 
 ## Einrichten
 
@@ -52,6 +52,7 @@ Weitere Einstellungen stehen in `deploy/.env`, danach `./plm start` aufrufen:
 | `PLM_SICHERUNG_STUNDE` | Stunde der nächtlichen Vollsicherung, Vorgabe 1 |
 | `PLM_UMWANDLER_SPEICHER` | Grenze für das Umwandeln von 3D-Dateien, Vorgabe `6g` |
 | `PLM_DB_PUFFER` | Arbeitsspeicher der Datenbank, beim Einrichten ein Achtel des Rechners |
+| `PLM_SERVER_ZAHL` | So viele Serverprozesse laufen nebeneinander. Beim Einrichten 2 ab 4 Kernen und 8 GB, sonst 1. Jeder hält eine eigene Kopie der Indizes, bei 100.000 Bauteilen rund 500 MB. Grenzen für Anmeldeversuche zählt jeder für sich |
 | `PLM_HTTP_PORT`, `PLM_HTTPS_PORT` | andere Ports als 80 und 443 |
 
 Führt der Weg ins Internet über einen prüfenden Proxy, gehört dessen Zertifikat nach `deploy/zertifikate`.

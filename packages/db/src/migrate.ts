@@ -16,7 +16,11 @@ export function fingerprint(text: string): string {
  */
 export async function migrate(db: DbHandle, migrations: Migration[]): Promise<string[]> {
   const sorted = [...migrations].sort((a, b) => a.id < b.id ? -1 : 1);
-  await db.exec('create schema if not exists plm_meta; create table if not exists plm_meta.migration (id text primary key, fingerprint text not null, applied_at timestamptz not null default now())');
+  await db.tx(async tx => {
+    await tx.query('select pg_advisory_xact_lock(7461)');   // auch „if not exists“ scheitert, wenn zwei es zugleich versuchen
+    await tx.query('create schema if not exists plm_meta');
+    await tx.query('create table if not exists plm_meta.migration (id text primary key, fingerprint text not null, applied_at timestamptz not null default now())');
+  });
   const done: string[] = [];
   for (const m of sorted) {
     const print = fingerprint(m.sql);

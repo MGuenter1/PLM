@@ -46,6 +46,7 @@ services:
     volumes: [dateien:/daten]
     tmpfs: [/tmp]
     networks: [innen, aussen]
+    scale: ${PLM_SERVER_ZAHL:-1}
     stop_grace_period: 30s
 
   # Liest fremde 3D-Dateien: eigener Benutzer, kein Weg ins Netz, begrenzter Speicher

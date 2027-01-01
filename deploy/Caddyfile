@@ -14,7 +14,12 @@
 	# Live-Meldungen müssen sofort durch, alles andere geht gepackt über die Leitung
 	@packen not path /api/events
 	encode @packen zstd gzip
-	reverse_proxy server:3000 {
+	# Laufen mehrere Serverprozesse, bleibt jeder Browser bei einem: der kennt die eigene Änderung sofort, die anderen ein paar Millisekunden später
+	reverse_proxy {
+		dynamic a server 3000 {
+			refresh 5s
+		}
+		lb_policy cookie plm_server
 		lb_try_duration 20s
 	}
 	handle_errors 502 503 504 {

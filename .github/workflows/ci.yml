@@ -48,6 +48,33 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  tempo:
+    name: Zielwerte mit 100.000 Bauteilen und Lasttest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:19
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    env: { PLM_DATABASE_URL: "postgres://postgres:test@127.0.0.1:5432/postgres", PLM_DATA_DIR: /tmp/plm-tempo }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm run seed -- 100000
+      # Der Rechner der CI ist langsamer und schwankt: das Dreifache der Zielwerte ist die Grenze, ab der etwas grundsätzlich nicht stimmt
+      - run: npm run bench:index
+        env: { PLM_BENCH_FACTOR: "3" }
+      - name: 100 Personen gleichzeitig mit echter Anmeldung, scheitert bei Fehlern oder wenn Filtern im p95 über 300 ms braucht
+        run: |
+          PLM_DEV_LOGIN=0 node apps/server/src/main.ts & server=$!
+          for i in $(seq 60); do curl -sf http://127.0.0.1:3000/health && break; sleep 1; done
+          node scripts/lasttest.ts --personen 100 --sekunden 30 --anlauf 8 --grenze 300
+          kill $server
+
   umwandler:
     name: 3D-Umwandler mit OpenCASCADE
     runs-on: ubuntu-latest

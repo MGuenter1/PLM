@@ -93,12 +93,12 @@ export async function generateParts(db: Db, { parts: total, seed = 42, from = 20
     const releaseDay = (i: number, k: number) => k * 300 + (i < assemblies ? 240 - levelOf(i) * 45 : (i * 7919) % 100);
 
     // Je Teil nur Zahlen merken, damit auch eine Million Teile in den Speicher passt
-    const partIds = new Int32Array(total), firstRevision = new Int32Array(total), revisions = new Uint8Array(total), releasedIndex = new Int8Array(total), isOpen = new Uint8Array(total);
+    const partIds = new Int32Array(total), firstRevision = new Int32Array(total), revisions = new Uint8Array(total), releasedIndex = new Int8Array(total), isOpen = new Uint8Array(total), baseUnits: string[] = [];
     let revisionCount = 0;
     for (let i = 0; i < total; i++) {
       const assembly = i < assemblies, cls = assembly ? 'baugruppe' : leafClass(), made = build(cls), name = made.name || buildName(config, cls, made.revision), count = Math.min(CODES.length, 1 + Math.floor(-Math.log(1 - rnd()) * .9));
       const state = pick(['released', 'released', 'released', 'released', 'in_work', 'in_review'] as const), open = state !== 'released', area = classes.get(cls)!.kind === 'standard' || cls === 'kaufteil' || cls === 'motor' ? standard : own;
-      const partId = partIds[i] = load.insert('part', { number: String(from + i), class_key: cls, base_unit: classes.get(cls)!.defaultUnit ?? 'Stk', area_id: area, usage_state: rnd() < .97 ? 'active' : rnd() < .7 ? 'phase_out' : 'blocked', replaced_by: null, predecessor_id: null, merged_into: null, latest_revision_id: null, released_revision_id: null, attrs: made.part, created_by: author, created_at: at(releaseDay(i, 0) - 60), version: 1 });
+      const unit = baseUnits[i] = classes.get(cls)!.defaultUnit ?? 'Stk', partId = partIds[i] = load.insert('part', { number: String(from + i), class_key: cls, base_unit: unit, area_id: area, usage_state: rnd() < .97 ? 'active' : rnd() < .7 ? 'phase_out' : 'blocked', replaced_by: null, predecessor_id: null, merged_into: null, latest_revision_id: null, released_revision_id: null, attrs: made.part, created_by: author, created_at: at(releaseDay(i, 0) - 60), version: 1 });
       revisions[i] = count; releasedIndex[i] = open ? count - 2 : count - 1; isOpen[i] = open ? 1 : 0;
       const ids: number[] = [];
       for (let k = 0; k < count; k++) {
@@ -129,7 +129,7 @@ export async function generateParts(db: Db, { parts: total, seed = 42, from = 20
         const latest = k === revisions[i]! - 1, frozen = !(latest && isOpen[i]);
         lines.forEach((line, j) => {
           if (!latest && j === k) return;   // jede neue Revision bringt eine Position dazu
-          load.insert('ebom_line', { revision_id: firstRevision[i]! + k, line_uid: line.key, find_no: (j + 1) * 10, child_part_id: partIds[line.child], child_revision_id: frozen ? firstRevision[line.child]! + Math.min(k, releasedIndex[line.child]!) : null, quantity: line.quantity, as_required: false, unit: 'Stk', origin: 'manual', geometry_expected: false, attrs: {}, variant_condition: null, effective_from: null, effective_to: null, version: 1 });
+          load.insert('ebom_line', { revision_id: firstRevision[i]! + k, line_uid: line.key, find_no: (j + 1) * 10, child_part_id: partIds[line.child], child_revision_id: frozen ? firstRevision[line.child]! + Math.min(k, releasedIndex[line.child]!) : null, quantity: line.quantity, as_required: false, unit: baseUnits[line.child], origin: 'manual', geometry_expected: false, attrs: {}, variant_condition: null, effective_from: null, effective_to: null, version: 1 });
           lineCount++;
         });
       }
