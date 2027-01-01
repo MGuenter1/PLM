@@ -20,7 +20,7 @@ beforeAll(async () => {
   provider = await startProvider();
   s = await startSystem({ freshProof: true });
   const company = companyLogin({ issuer: provider.issuer, clientId: provider.clientId, clientSecret: provider.clientSecret, redirectUrl: `${HOME}/auth/oidc/callback` });
-  const auth = await accountAuth({ db: s.db, secret: 'x'.repeat(32), publicUrl: HOME, company, groupRoles: { Konstruktion: ['designer@getriebe'], Leitung: ['admin', 'gibtesnicht'] }, log: text => logs.push(text) });
+  const auth = await accountAuth({ db: s.db, secret: 'x'.repeat(32), onPerson: s.app.reloadAccess, publicUrl: HOME, company, groupRoles: { Konstruktion: ['designer@getriebe'], Leitung: ['admin', 'gibtesnicht'] }, log: text => logs.push(text) });
   server = await buildServer({ app: s.app, db: s.db, files: s.files, auth, publicUrl: HOME, proxies: 1 });
 });
 afterAll(async () => { await server?.close(); await s?.stop(); await provider?.stop(); });
@@ -123,6 +123,12 @@ describe('Firmenkonto', () => {
   const me = async (cookie: string) => (await get('/api/config', { cookie })).json() as { me: { id: number; displayName: string; grants: { areaId: number | null; permissions: string[] }[] } };
   const note = async (r: { headers: Record<string, unknown> }) => JSON.stringify(((await get('/auth/session', { cookie: cookies(r) })).json() as { note?: object }).note);
 
+  it('lässt eine neue Person sofort hinein, ohne auf die Meldung der Datenbank zu warten', async () => {
+    for (let i = 0; i < 15; i++) {
+      provider.next = { sub: `sofort${i}`, name: `Sofort ${i}`, email: `sofort${i}@firma.example`, groups: ['Konstruktion'] };
+      expect((await me(cookies((await walk()).end))).me?.displayName).toBe(`Sofort ${i}`);
+    }
+  });
   it('legt eine Person aus ihrer Gruppe an und gleicht die Rollen bei jeder Anmeldung ab', async () => {
     provider.next = { sub: 'u1', name: 'Kai Konzern', email: 'kai@firma.example', groups: ['Konstruktion', 'Unbekannt'] };
     const first = await walk('', '?to=/bauteile/5');
