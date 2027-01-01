@@ -5,7 +5,7 @@ import { Button, Popover, Segments, type IconName } from '@plm/ui';
 import { Bell } from './bell.tsx';
 import { useCommands, type Command } from './commands.ts';
 import { Search } from './search.tsx';
-import { Link, usePlace, useSession, type Person } from './session.tsx';
+import { editAreas, Link, usePlace, useSession, type Person } from './session.tsx';
 import type { TextKey } from './texts/de.ts';
 import { applyTheme, type Theme } from './theme.ts';
 
@@ -41,9 +41,10 @@ export function Frame({ children }: { children: ReactNode }) {
   useEffect(() => { if (before.current !== address) { before.current = address; const main = document.getElementById('inhalt'); main?.focus({ preventScroll: true }); main?.scrollTo(0, 0); } }, [address]);
   useCommands(useMemo((): Command[] => [
     ...AREAS.map(([key, text, icon]) => ({ key: text, label: t(text), icon, words: t('command.go'), run: () => router.go({ path: target(key), query: {} }) })),
+    ...(editAreas({ config }).length ? [{ key: 'neu', label: t('new.title'), icon: 'plus' as const, words: t('new.words'), run: () => router.go({ path: ['bauteile', 'neu'], query: {} }) }] : []),
     { key: 'light', label: `${t('user.theme')}: ${t('theme.light')}`, icon: 'sun', run: () => void setTheme('light') }, { key: 'dark', label: `${t('user.theme')}: ${t('theme.dark')}`, icon: 'moon', run: () => void setTheme('dark') }, { key: 'auto', label: `${t('user.theme')}: ${t('theme.auto')}`, icon: 'eye', run: () => void setTheme('auto') },
     config.me.locale === 'de' ? { key: 'en', label: 'Switch to English', words: 'Sprache Englisch language', run: () => void setLocale('en') } : { key: 'de', label: 'Auf Deutsch umstellen', words: 'language German Sprache', run: () => void setLocale('de') },
-  ], [config.me.locale, router, setLocale, setTheme, t]));
+  ], [config, router, setLocale, setTheme, t]));
   return <>
     <a className="skip" href="#inhalt" onClick={e => { e.preventDefault(); document.getElementById('inhalt')?.focus(); }}>{t('nav.skip')}</a>
     <header>

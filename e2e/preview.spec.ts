@@ -115,6 +115,58 @@ test('Datenblatt: ersetzen mit Vorschau, neue Revision, Baugruppe mit Stücklist
   await expect(page.getByRole('link', { name: /Rev\. B In Arbeit/ })).toBeVisible();
 });
 
+/** Tempo eines Menschen: 130 ms je Taste, vor jedem Schritt 0,6 s zum Hinsehen */
+const pace = (page: Page) => ({ type: async (text: string) => { await page.waitForTimeout(600); await page.keyboard.type(text, { delay: 130 }); }, press: async (key: string) => { await page.waitForTimeout(600); await page.keyboard.press(key); } });
+
+test('Neues Bauteil in unter 30 Sekunden, ein ähnliches in unter 10 Sekunden', async ({ page }, info) => {
+  await open(page);
+  const hand = pace(page), main = page.getByRole('main');
+  let start = Date.now();
+  await hand.press('ControlOrMeta+k');
+  await hand.type('neues bau');
+  await hand.press('Enter');
+  await main.getByRole('button', { name: /^Klasse/ }).click();
+  await hand.type('zahnrad');
+  await hand.press('Enter');
+  for (const [name, value] of [['Zähnezahl', '48'], ['Modul', '2,5'], ['Breite', '26']] as const) { await main.getByRole('textbox', { name }).click(); await hand.type(value); }
+  await hand.press('ControlOrMeta+Enter');
+  await expect(page.getByText(/\d+ angelegt: Zahnrad z48/)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /Zahnrad z48/ })).toBeVisible();
+  const fresh = Date.now() - start;
+  start = Date.now();
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await page.waitForTimeout(600);
+  await page.getByRole('menuitem', { name: 'Als Vorlage kopieren' }).click();
+  await main.getByRole('textbox', { name: 'Zähnezahl' }).fill('');
+  await hand.type('52');
+  await hand.press('ControlOrMeta+Enter');
+  await expect(page.getByRole('heading', { level: 1, name: /Zahnrad z52/ })).toBeVisible();
+  const similar = Date.now() - start;
+  info.annotations.push({ type: 'Messwert', description: `neu ${(fresh / 1000).toFixed(1)} s, ähnlich ${(similar / 1000).toFixed(1)} s` });
+  console.log(`Anlegen: neu ${(fresh / 1000).toFixed(1)} s, ähnlich ${(similar / 1000).toFixed(1)} s`);
+  expect(fresh).toBeLessThan(30_000);
+  expect(similar).toBeLessThan(10_000);
+  await page.getByRole('button', { name: 'Rückgängig' }).last().click();
+  await expect(page.getByRole('heading', { name: /Bauteile/ })).toBeVisible();
+});
+
+test('Anlegen zeigt Ähnliches beim Tippen und verlangt für Doppeltes einen Grund', async ({ page }) => {
+  await open(page, `#x-${Buffer.from('bauteile/neu?klasse=zahnrad').toString('hex')}`);
+  const main = page.getByRole('main');
+  await main.getByRole('textbox', { name: 'Zähnezahl' }).fill('54');
+  await expect(main.getByRole('link', { name: /Zahnrad z54/ })).toBeVisible();
+  await main.getByRole('textbox', { name: 'Modul' }).fill('2,25');
+  await shot(page, 'anlegen');
+  await main.getByRole('textbox', { name: 'Benennung' }).fill('Zahnrad z54');
+  await page.getByRole('button', { name: 'Anlegen', exact: true }).click();
+  await expect(main.getByText('Dieses Bauteil gibt es wohl schon')).toBeVisible();
+  await shot(page, 'doppelt');
+  await main.getByRole('textbox', { name: 'Warum trotzdem ein neues?' }).fill('Andere Lagerung');
+  await page.getByRole('button', { name: 'Anlegen und weiteres' }).click();
+  await expect(page.getByText(/angelegt: Zahnrad z54/)).toBeVisible();
+  await expect(main.getByRole('textbox', { name: 'Zähnezahl' })).toHaveValue('54');   // das nächste Teil der Reihe
+});
+
 test('Stückliste lässt sich aufklappen, Klassen lassen sich ansehen', async ({ page }) => {
   await open(page);
   await find(page, '100100');

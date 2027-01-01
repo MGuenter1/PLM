@@ -3,9 +3,9 @@ import { keepPreviousData, useQueries } from '@tanstack/react-query';
 import type { AttributeDef, Output, PartRow, PartsQuery } from '@plm/contracts';
 import { entriesOf } from '@plm/core/attributes';
 import { displayValue } from '@plm/core/naming';
-import { Badge, Button, Chip, ColumnPicker, Empty, HistogramRange, Split, State, Table, type Column, type Sort } from '@plm/ui';
+import { Badge, Button, Chip, ColumnPicker, Empty, HistogramRange, Icon, Split, State, Table, type Column, type Sort } from '@plm/ui';
 import { showCount, showValue } from '../../format.ts';
-import { Link, useCall, usePlace, useSession, useTitle, type Session } from '../../session.tsx';
+import { editAreas, Link, useCall, usePlace, useSession, useTitle, type Session } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
 
 type Filter = PartsQuery['filters'][number];
@@ -86,6 +86,7 @@ export function PartList() {
   return (
     <Split id="bauteile" left={{ label: t('parts.filters'), size: 272, min: 200, max: 420, content: Object.entries(found).map(([key, facet]) => <FacetBox key={key} name={key} facet={facet} filter={filters.find(f => f.key === key)} onChange={next => change(key, next)} />) }}>
       <div className="top"><h1 aria-live="polite" className="grow">{total === 1 ? t('parts.countOne') : t('parts.count', { n: showCount(total, locale) })} <small className="dim">{t('parts.took', { ms: displayValue(config, undefined, tookMs, locale) })}</small></h1>
+        {editAreas(session).length > 0 && <Link className="button main" to={['bauteile', 'neu']} query={Object.fromEntries(filters.flatMap(f => f.key === '$class' && f.op === 'in' && f.values?.length === 1 ? [['klasse', String(f.values[0])]] : []))}><Icon name="plus" />{t('new.title')}</Link>}
         <ColumnPicker all={possible.map(d => ({ key: d.key, title: label(d.label), ...(d.groupKey && { group: groups.get(d.groupKey) ?? '' }) }))} shown={chosen.map(d => d.key)} onChange={keys => go({ spalten: keys.join(' ') || ' ' })} onReset={() => go({ spalten: '' })} />
         {(filters.length > 0 || query['text']) && <div className="chips">{query['text'] && <Chip label={query['text']} onRemove={() => go({ text: '' })}>„{query['text']}“</Chip>}{filters.map(f => <Chip key={f.key} label={text(f)} onRemove={() => change(f.key, null)}><span className="cut">{text(f)}</span></Chip>)}<Button small onClick={() => go({ filter: '', text: '' })}>{t('parts.clear')}</Button></div>}
       </div>
