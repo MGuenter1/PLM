@@ -27,7 +27,7 @@ const get = (url: string, headers: Record<string, string> = {}) => server.inject
 
 describe('Server', () => {
   it('bietet jede Route des Vertrags an', () => { for (const [name, r] of Object.entries(routes)) expect(server.hasRoute({ method: r.method, url: r.path }), name).toBe(true); });
-  it('beschreibt die Schnittstelle', async () => { const r = await get('/api/openapi.json?lang=en'); expect(r.json()).toMatchObject({ openapi: '3.1.0', paths: { '/api/parts/{id}': { get: { summary: 'Read a part with one revision' } } } }); expect((await server.inject({ url: '/api/openapi.json' })).statusCode).toBe(401); });
+  it('beschreibt die Schnittstelle', async () => { const r = await get('/api/openapi.json?lang=en'); expect(r.json()).toMatchObject({ openapi: '3.1.0', paths: { '/api/parts/{id}': { get: { summary: 'Read a part with one revision' } } } }); expect(r.json()).toMatchObject({ security: [{ token: [] }], paths: { '/api/parts': { post: { requestBody: { content: { 'application/json': { examples: { example: { value: { classKey: 'zahnrad' } } } } } } } } } }); expect((await server.inject({ url: '/api/openapi.json' })).statusCode).toBe(401); });
   it('verlangt eine Anmeldung und erkennt gefälschte und abgemeldete Sitzungen', async () => {
     for (const bad of ['', cookie.slice(0, -2) + 'xx', `plm_session=${s.user['dev:alle']}.9999999999999~`, 'plm_session=']) {
       expect((await server.inject({ url: '/api/config', headers: { cookie: bad } })).json(), bad).toMatchObject({ code: 'unauthenticated', status: 401 });

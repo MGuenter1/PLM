@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import type { ReadableStream as NodeStream } from 'node:stream/web';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import * as contract from '@plm/contracts';
+import { ERRORS, EXAMPLES } from '@plm/contracts/examples';
 import { openApi } from '@plm/contracts/openapi';
 import { CHUNK_SIZE, fileAccess, isWrite, ProblemError, toProblem, type App } from '@plm/core';
 import type { Db, FileStore } from '@plm/core/runtime';
@@ -97,7 +98,7 @@ export async function buildServer({ app, db, files, auth, web, logger = false, p
     out.on('error', () => out.destroy());
   });
 
-  const described = { de: JSON.stringify(openApi(contract, 'de')), en: JSON.stringify(openApi(contract, 'en')) };
+  const given = { calls: EXAMPLES, errors: ERRORS }, described = { de: JSON.stringify(openApi(contract, 'de', given)), en: JSON.stringify(openApi(contract, 'en', given)) };
   server.get<{ Querystring: { lang?: string } }>('/api/openapi.json', async (request, reply) => { await userOf(request); return reply.type('application/json; charset=utf-8').send(described[request.query.lang === 'en' ? 'en' : 'de']); });
   server.get('/health', async () => { await db.query('select 1 as ok'); return { ok: true }; });
   auth.register(server);
