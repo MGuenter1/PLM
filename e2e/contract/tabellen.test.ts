@@ -26,4 +26,15 @@ describe.each(adapters)('Tabellen %s', (_, setup) => {
     expect((await s.client.call('suggest', { q: 'CT-1', body: {} }))[0]).toMatchObject({ number: 'CT-1', name: 'Hülse Ö' });
     expect((await problem((await s.as(s.system.user['dev:leser'])).call('tableImport', { body: { ...body, dryRun: true } }))).code).toBe('forbidden');
   });
+  it('webhookSave gibt den Schlüssel genau einmal heraus, webhookTest sagt, was geschah, webhookDelete räumt auf', async () => {
+    const { webhook, secret } = await s.client.call('webhookSave', { body: { url: 'https://empfaenger.example/plm', events: ['revision.state'], active: false } });
+    expect(secret).toMatch(/^plm_/); expect(await s.client.call('webhookList', { body: {} })).toEqual([webhook]);
+    expect((await s.client.call('webhookSave', { body: { id: webhook.id, url: webhook.url, events: ['part.created'], active: false } })).secret).toBeUndefined();
+    const { id } = await s.client.call('webhookTest', { id: webhook.id, body: {} });   // in den Tests gibt es keinen Versand
+    await until(async () => (await s.client.call('jobGet', { id, body: {} })).state === 'done');
+    expect((await s.client.call('jobGet', { id, body: {} })).result).toMatchObject({ ok: false, status: 0 });
+    expect((await problem(s.client.call('webhookSave', { body: { url: 'http://empfaenger.example/', events: ['part.created'], active: true } }))).fields![0]!.path).toBe('url');
+    await s.client.call('webhookDelete', { id: webhook.id, body: {} }); expect(await s.client.call('webhookList', { body: {} })).toEqual([]);
+    expect((await problem(s.client.call('webhookDelete', { id: webhook.id, body: {} }))).code).toBe('not_found');
+  });
 });

@@ -15,11 +15,12 @@ import { createIndexes, type IndexCheck } from './index-store/indexes.ts';
 import { handlers as indexStructure } from './index-structure/index.ts';
 import { exportJob } from './io/export.ts';
 import { handlers as io } from './io/index.ts';
+import { noSender, webhookJobs } from './io/webhooks.ts';
 import { createRunner, enqueue, handlers as jobs } from './jobs/runner.ts';
 import { createHub, watchDatabase } from './live.ts';
 import { handlers as parts } from './parts/index.ts';
 import { ProblemError, StaleConfig, toProblemError } from './problem.ts';
-import type { Ctx, Db, FileStore, Handlers, JobHandlers, UploadStore } from './runtime.ts';
+import type { Ctx, Db, FileStore, Handlers, JobHandlers, UploadStore, WebhookSender } from './runtime.ts';
 import { callStats, handlers as system } from './system/index.ts';
 import { handlers as views } from './views/index.ts';
 
@@ -31,6 +32,8 @@ export const coreJobs: JobHandlers = { 'system.cleanup': cleanup, 'config.recomp
 export interface AppOptions {
   db: Db; files: FileStore; uploads: UploadStore;
   jobs?: JobHandlers;
+  /** Verschickt Webhooks. Fehlt es, kommen sie nirgends an, so in der Vorschau. */
+  sendWebhook?: WebhookSender;
   /** 0 = dieser Prozess holt keine Aufträge ab */
   parallelJobs?: number;
   checkOutput?: boolean;
@@ -62,7 +65,7 @@ function baselineRules(value: unknown, depth = 0): string[] {
 }
 
 /** Setzt das System zusammen. Server, Vorschau und Tests starten genau hier und unterscheiden sich nur in Datenbank und Dateispeicher. */
-export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 1, checkOutput = false, version = '0.1.0', log = () => {}, onCall }: AppOptions): Promise<App> {
+export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = noSender, parallelJobs = 1, checkOutput = false, version = '0.1.0', log = () => {}, onCall }: AppOptions): Promise<App> {
   let snapshot: Snapshot, release: number, access: Access, bare: Config;
   // Alles aus einem Guss: während des Lesens kann ein neuer Stand veröffentlicht werden
   const loadConfig = async () => {
@@ -82,7 +85,7 @@ export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 
 
   const hub = createHub(), fail = (what: string) => (error: unknown) => log('error', what, error);
   const indexes = createIndexes({ db, config: () => bare, onError: fail('Index') }), { parts, structure, refresh } = indexes;
-  const runner = createRunner({ db, files, uploads, jobs: { ...coreJobs, 'io.export': exportJob(userId => context(userId)), ...jobs }, parallel: parallelJobs, onError: (error, job) => {
+  const runner = createRunner({ db, files, uploads, jobs: { ...coreJobs, 'io.export': exportJob(userId => context(userId)), ...webhookJobs(sendWebhook), ...jobs }, parallel: parallelJobs, onError: (error, job) => {
     // Eine unlesbare Datei ist kein Fehler des Systems, die Meldung steht am Auftrag
     if (error instanceof ProblemError && error.code !== 'internal' && error.code !== 'unavailable') log('info', `Auftrag ${job.kind} ${job.id}: ${error.message}`); else log('error', `Auftrag ${job.kind} ${job.id}`, error);
   } });

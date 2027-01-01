@@ -13,6 +13,8 @@ export interface Ctx { db: Db; files: FileStore; uploads: UploadStore; actor: Ac
 export interface ProcessInfo { version: string; startedAt: string; /** Aufrufe seit dem Start, Dauer aus den letzten 500 je Route */ calls(): Output<'systemStatus'>['calls'] }
 export type Handler<N extends RouteName> = (ctx: Ctx, input: Input<N>) => Promise<Output<N>>;
 export type Handlers = { [N in RouteName]?: Handler<N> };
+/** Verschickt eine Meldung an ein anderes System. `status` 0 = nicht angekommen, dann steht der Grund in `error`. Wirft nie. */
+export type WebhookSender = (message: { url: string; secret: string; body: string; allowInternal: boolean; /** gleich bei jedem neuen Versuch mit denselben Meldungen */ id: string }) => Promise<{ status: number; error?: { de: string; en?: string } }>;
 /** Auftrag im Hintergrund. Läuft außerhalb einer Transaktion und kann nach einem Absturz erneut starten: jeder Schritt muss wiederholbar sein. */
 export interface JobCtx { db: Db; files: FileStore; uploads: UploadStore; jobId: number; createdBy: number | null; now: Date; progress(share: number, step?: string): Promise<void> }
 export type JobHandler = (ctx: JobCtx, payload: unknown) => Promise<unknown>;
