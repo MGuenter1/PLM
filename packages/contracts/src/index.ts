@@ -296,12 +296,45 @@ export const Comment = T.Object({ id: Id, partId: Id, revisionId: T.Optional(Id)
 export const NoticePayload = T.Object({ text: Label, partId: T.Optional(Id), changeId: T.Optional(Id), commentId: T.Optional(Id) });
 export type NoticePayload = Static<typeof NoticePayload>;
 export const Notification = T.Object({ id: Id, kind: T.String(), payload: NoticePayload, createdAt: Instant, readAt: T.Optional(Instant) });
-export const TableImport = T.Object({ fileId: Id, target: Enum('parts', 'ebom'), revisionId: T.Optional(Id), areaId: T.Optional(Id), mapping: T.Optional(T.Record(T.String(), T.String())), dryRun: T.Boolean() });
-export const TableImportReport = T.Object({ columns: T.Array(T.Object({ header: T.String(), proposed: T.Optional(T.String()), samples: T.Array(T.String()) })), rows: T.Integer(), created: T.Integer(), updated: T.Integer(), unchanged: T.Integer(), errors: T.Array(T.Object({ row: T.Integer(), column: T.Optional(T.String()), message: Label })) });
+/**
+ * Excel oder CSV einlesen. `mapping` ordnet jeder Spalte (`columns[].header`) ein Ziel aus `targets` zu, leer = Spalte weglassen. Ohne `mapping` gilt der Vorschlag.
+ * `dryRun` ändert nichts und liefert denselben Bericht. Sein `token` beim Ausführen mitgeschickt heißt: nur, wenn dabei noch dasselbe herauskommt, sonst `conflict`.
+ * Bauteile (Recht `part.edit`): eine leere Nummer legt ein neues Teil an, eine unbekannte ebenso, dann unter dieser Nummer. Zeilen mit Fehlern halten alles auf, außer mit `skipErrors`.
+ * EBOM (Recht `ebom.edit`): `revisionId` ist die Baugruppe, mit der Spalte `$level` auch alles darunter. Immer ganz oder gar nicht.
+ */
+export const TableImport = T.Object({
+  fileId: Id, target: Enum('parts', 'ebom'), revisionId: T.Optional(Id), areaId: T.Optional(Id), classKey: T.Optional(Key), mapping: T.Optional(T.Record(T.String(), T.String())), dryRun: T.Boolean(), token: T.Optional(T.String()),
+  skipErrors: T.Optional(T.Boolean()), clearEmpty: T.Optional(T.Boolean({ description: 'true: eine leere Zelle löscht den Wert. Sonst bleibt er stehen' })), removeMissing: T.Optional(T.Boolean({ description: 'nur EBOM, true: Positionen entfernen, die in der Datei fehlen' })),
+});
+export type TableImport = Static<typeof TableImport>;
+/** `row` ist die Zeile in der Datei ab 1, 0 = betrifft die ganze Datei. */
+export const TableNote = T.Object({ row: T.Integer(), column: T.Optional(T.String()), message: Label });
+export type TableNote = Static<typeof TableNote>;
+export const TableImportReport = T.Object({
+  columns: T.Array(T.Object({ header: T.String(), proposed: T.Optional(T.String()), used: T.Optional(T.String()), samples: T.Array(T.String()) })),
+  targets: T.Array(T.Object({ key: T.String(), label: Label }), { description: 'Was sich einer Spalte zuordnen lässt' }),
+  rows: T.Integer(), created: T.Integer(), updated: T.Integer(), unchanged: T.Integer(), removed: T.Integer(), missing: T.Integer({ description: 'EBOM: Positionen, die in der Datei fehlen und stehen bleiben' }),
+  failed: T.Integer({ description: 'Zeilen mit Fehlern' }), errors: T.Array(TableNote, { description: 'höchstens 1000' }), warnings: T.Array(TableNote, { description: 'höchstens 200' }),
+  samples: T.Array(T.Object({ row: T.Integer(), action: Enum('created', 'updated', 'removed'), number: T.String({ description: 'leer = wird vergeben' }), name: T.String(), before: T.Record(T.String(), Null(AttrValue)), after: T.Record(T.String(), Null(AttrValue)) }), { description: 'die ersten 200 Änderungen' }),
+  token: T.String(), done: T.Boolean(), undoToken: T.Optional(T.String({ description: 'Bauteile: für bulkUndo. Fehlt, wenn neue Teile entstanden sind' })), undo: T.Optional(T.Array(T.Object({ revisionId: Id, version: T.Integer(), ops: T.Array(EbomOp) }), { description: 'EBOM: für ebomEditMany' })),
+});
+export type TableImportReport = Static<typeof TableImportReport>;
+/**
+ * `parts` braucht `query` oder `revisionIds`, `ebom` braucht `revisionId`, `compare` die beiden Seiten. `columns` nennt Attribute, bei `parts` zusätzlich zu Nummer, Benennung, Klasse und Status.
+ * Der Auftrag liefert als `result` ein `ExportResult`.
+ */
+export const StartExport = T.Object({ kind: Enum('parts', 'ebom', 'compare'), format: Enum('xlsx', 'csv', 'pdf'), query: T.Optional(PartsQuery), revisionIds: T.Optional(T.Array(Id, { maxItems: 100000 })), columns: T.Optional(T.Array(Key)), revisionId: T.Optional(Id), rule: T.Optional(Rule), multiLevel: T.Optional(T.Boolean()), compare: T.Optional(T.Object({ left: CompareSide, right: CompareSide })) });
+export type StartExport = Static<typeof StartExport>;
+export const ExportResult = T.Object({ fileId: Id, sha256: Sha256, name: T.String(), size: T.Integer(), rows: T.Integer() });
+export type ExportResult = Static<typeof ExportResult>;
 /** Name zu einer Nummer wie `createdBy`, für alle Angemeldeten */
 export const Person = T.Object({ id: Id, name: T.String(), active: T.Boolean() });
 export const User = T.Object({ id: Id, displayName: T.String(), email: T.Optional(T.String()), active: T.Boolean(), lastLoginAt: T.Optional(Instant), roles: T.Array(T.Object({ roleKey: Key, areaId: Null(Id) })) });
-export const Webhook = T.Object({ id: Id, url: T.String(), events: T.Array(T.String()), active: T.Boolean(), lastStatus: T.Optional(T.Integer()), lastAt: T.Optional(Instant) });
+export const WebhookEvent = Enum('part.created', 'part.changed', 'part.deleted', 'revision.created', 'revision.changed', 'revision.state', 'ebom.changed', 'design.changed', 'change.created', 'change.changed', 'change.state');
+export type WebhookEvent = Static<typeof WebhookEvent>;
+/** `allowInternal`: darf ins eigene Netz zeigen, das gibt nur frei, wer `user.manage` hat. `waiting` zählt Meldungen, die noch nicht angekommen sind, `lastStatus` 0 = nicht erreichbar. */
+export const Webhook = T.Object({ id: Id, url: T.String(), events: T.Array(WebhookEvent), active: T.Boolean(), allowInternal: T.Boolean(), waiting: T.Integer(), lastStatus: T.Optional(T.Integer()), lastAt: T.Optional(Instant), lastError: T.Optional(Label) });
+export type Webhook = Static<typeof Webhook>;
 export const ApiToken = T.Object({ id: Id, name: T.String(), userId: Id, expiresAt: T.Optional(Instant), lastUsedAt: T.Optional(Instant), createdAt: Instant });
 const Secret = T.Optional(T.String({ description: 'nur in dieser einen Antwort enthalten' }));
 export const SystemStatus = T.Object({
@@ -414,11 +447,12 @@ export const routes = {
   viewSave: route('POST /api/views', 'read', { body: T.Object({ id: T.Optional(Id), version: T.Optional(T.Integer()), name: T.String(), target: Enum('parts', 'structure'), definition: T.Unknown(), shared: Enum('private', 'area', 'all'), areaId: T.Optional(Id) }), res: SavedView }),
   viewDelete: route('DELETE /api/views/:id', 'read', { params: IdP }),
   // AP13 Einlesen und Ausgeben
-  tableImport: route('POST /api/table-imports', 'part.edit', { body: TableImport, res: TableImportReport }),
-  exportStart: route('POST /api/exports', 'read', { body: T.Object({ kind: Enum('parts', 'ebom', 'compare'), format: Enum('xlsx', 'csv', 'pdf'), query: T.Optional(PartsQuery), revisionId: T.Optional(Id), rule: T.Optional(Rule), multiLevel: T.Optional(T.Boolean()) }), res: Job }),
+  tableImport: route('POST /api/table-imports', 'read', { body: TableImport, res: TableImportReport }),
+  exportStart: route('POST /api/exports', 'read', { body: StartExport, res: Job }),
   webhookList: route('GET /api/admin/webhooks', 'system.operate', { res: T.Array(Webhook) }),
-  webhookSave: route('POST /api/admin/webhooks', 'system.operate', { body: T.Object({ id: T.Optional(Id), url: T.String(), events: T.Array(T.String()), active: T.Boolean() }), res: T.Object({ webhook: Webhook, secret: Secret }) }),
+  webhookSave: route('POST /api/admin/webhooks', 'system.operate', { body: T.Object({ id: T.Optional(Id), url: T.String({ maxLength: 2000 }), events: T.Array(WebhookEvent, { minItems: 1 }), active: T.Boolean(), allowInternal: T.Optional(T.Boolean()) }), res: T.Object({ webhook: Webhook, secret: Secret }) }),
   webhookDelete: route('DELETE /api/admin/webhooks/:id', 'system.operate', { params: IdP }),
+  webhookTest: route('POST /api/admin/webhooks/:id/test', 'system.operate', { params: IdP, res: Job }),
   // AP14 Benutzer und Rechte (Anmelden und Abmelden laufen über /auth/*, nicht über diesen Vertrag)
   people: route('GET /api/people', 'read', { res: T.Array(Person) }),
   userList: route('GET /api/admin/users', 'user.manage', { res: T.Array(User) }),
