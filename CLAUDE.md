@@ -68,7 +68,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `packages/core/src/io`: `table.ts` ist das gemeinsame Bild einer Tabelle, `csv.ts`, `xlsx.ts` und `pdf.ts` kennen nur Formate, `cells.ts` stellt Werte dar und liest sie. Was `render` schreibt, muss `parse` wieder als denselben Wert lesen: eine neue Sorte von Attribut bekommt dort beides und ein Beispiel in der Rundreise in `tabellen.test.ts`.
 - `tableImport` schreibt erst mit dem `token` eines Prüflaufs. Geschrieben wird nur über `createParts`, `writeParts`, `writeRevisions` und `editSheets`. Fehler nennen Zeile und Spalte der Datei, mehrdeutige Zahlen wie „1.234“ werden gemeldet und nie geraten.
 - Zur Oberfläche gehören `features/io`: `TablePage` liest ein, `ExportDialog` gibt aus. In der Vorschau bietet er die Tabelle zum Kopieren an.
-- Eine neue Route braucht einen Eintrag in `ABOUT` (`packages/contracts/src/openapi.ts`), daraus entstehen die Seite „Schnittstelle“ und `/api/openapi.json`.
+- Eine neue Route braucht einen Eintrag in `ABOUT` (`packages/contracts/src/openapi.ts`), daraus entstehen die Seite „Schnittstelle“ und `/api/openapi.json`. Dazu gehört ein Aufruf mit `show(...)` in `scripts/beispiele.ts`: `npm run beispiele` schreibt damit die Beispiele in `packages/contracts/src/examples.ts` neu, auch nach jeder Änderung am Vertrag.
 - Webhooks füllt der Auslöser `event_webhooks` aus dem Protokoll. Eine neue Art von Meldung gehört in `webhook_event_name()` (neue Migration) und in `WebhookEvent`. Verschickt wird nur über `apps/server/src/webhook.ts`, dort stehen die Sperren für das eigene Netz.
 - `PLM_TEST_PG=… node scripts/measure-import.ts 20000` misst Einlesen und Ausgeben.
 
