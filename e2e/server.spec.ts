@@ -31,3 +31,29 @@ test('Abmelden führt zur Anmeldung zurück', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Wer bist du?' })).toBeVisible();
 });
+
+test('Zwei Personen ändern dieselbe Angabe: die zweite sieht beide Werte und entscheidet', async ({ browser }) => {
+  const [first, second] = await Promise.all(['Kim Lang', 'Alex Berger'].map(async name => {
+    const page = await (await browser.newContext()).newPage();
+    await page.goto('/');
+    await page.getByRole('button', { name: new RegExp(name) }).click();
+    await page.locator('#search').fill('100411');
+    await page.getByRole('option', { name: '100411' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Zahnrad z54' })).toBeVisible();
+    return page;
+  })) as [import('@playwright/test').Page, import('@playwright/test').Page];
+  const a = first.getByRole('textbox', { name: 'Breite' }), b = second.getByRole('textbox', { name: 'Breite' });
+  await b.fill('34');   // tippt noch, während die erste Person speichert
+  await a.fill('32');
+  await a.press('Enter');
+  await expect(first.getByText('Breite gespeichert: 32 mm')).toBeVisible();
+  await expect(second.getByText('Breite: 30 mm → 32 mm')).toBeVisible();   // kommt live an, das Getippte bleibt stehen
+  await expect(b).toHaveValue('34');
+  await b.press('Enter');
+  const dialog = second.getByRole('dialog', { name: 'Jemand war schneller' });
+  await expect(dialog.getByText('32 mm')).toBeVisible();
+  await expect(dialog.getByText(/von Kim Lang/)).toBeVisible();
+  for (const colorScheme of ['light', 'dark'] as const) { await second.emulateMedia({ colorScheme }); await second.screenshot({ path: `test-results/bilder/konflikt-${colorScheme === 'light' ? 'hell' : 'dunkel'}.png` }); }
+  await dialog.getByRole('button', { name: 'Meinen Wert speichern' }).click();
+  await expect(a).toHaveValue('34');
+});

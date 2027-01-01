@@ -46,6 +46,12 @@ export function isVisible(def: AttributeDef, attrs: Attrs): boolean {
   try { return evaluate(compile(def.visibleIf), scopeOf(attrs)) === true; } catch { return true; }   // ein fehlerhafter Ausdruck darf keine Angabe verstecken
 }
 
+/** Gehört das Attribut zum Bauteil statt zur Revision? Gilt es für beide, entscheidet, wo der Wert schon steht. */
+export const isPartValue = (config: Snapshot, key: string, partAttrs: Attrs = {}): boolean => {
+  const scope = lookup(config).defs.get(key)?.scope ?? [];
+  return scope.includes('part') && !scope.includes('revision') || (scope.includes('part') || !scope.includes('revision')) && Object.hasOwn(partAttrs, key);
+};
+
 /** Wendet eine Änderung an: null löscht, alles andere setzt. */
 export function applyPatch(attrs: Attrs, patch: AttrPatch): Attrs {
   const out = { ...attrs };
