@@ -73,6 +73,8 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - In der Vorschau gehen Herunterladen, `alert` und `confirm` nicht. Rückfragen stehen in der Seite.
 - Jede Seite setzt ihren Titel mit `useTitle` und hat genau eine `h1`. Befehle für Strg+K meldet sie mit `useCommands` an, die Liste mit `useMemo`. Hell und dunkel schaltet `theme.ts` über `data-theme`.
 - Benachrichtigungen legen ihren Text als `payload: { text: { de, en }, partId? }` ab, siehe `bell.tsx`.
+- Angaben an Bauteil und Revision speichert `saveValues` aus `features/parts/edit.ts`, im Datenblatt über `useSaver`: führt gleichzeitige Änderungen zusammen, fragt bei derselben Angabe nach und bietet Rückgängig an. Nie `partPatch` oder `revisionPatch` von Hand.
+- `?teile=20000` in der Adresse der Vorschau füllt sie zum Messen.
 - Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` und Bilder in hell und dunkel.
 
 ## Pull Requests
