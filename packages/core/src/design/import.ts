@@ -16,6 +16,7 @@ import { ProblemError, type Field } from '../problem.ts';
 import { recordAll } from '../record.ts';
 import type { Actor, Ctx, Db, JobHandler } from '../runtime.ts';
 import type { Converted, Converter } from './converted.ts';
+import { combine, type Member } from './combine.ts';
 import { checkReserved, insertPositions, linkParts } from './edit.ts';
 import { match, numbersIn, sameShape, SURE, type Method } from './match.ts';
 import { designNumbersFor } from './number.ts';
@@ -32,6 +33,7 @@ interface StoredRow {
   designId: number; /** Stand, den der Vorschlag meint */ revisionId: number; /** neuer Stand oder unveränderter alter */ pending: boolean; isNew: boolean; partId: number | null; candidates: number[]; decision: Decision; note?: Label;
   /** nur bei Einbauorten: Stand der Baugruppe */ parentRevisionId?: number;
   number?: string;
+  /** aus welchen Modellen der Datei diese Zeile zusammengefasst ist, mit ihren Einbauorten */ members?: { name: string; uids: string[] }[];
 }
 /** Steht in `design_revision.import_report` des obersten Modellstands */
 interface Stored {
@@ -99,11 +101,13 @@ export async function dropProposals(db: Db, where: { target: number } | { job: n
 
 interface Proposal { db: Db; actor: Actor; job: number; input: Payload; file: { id: number; name: string }; converted: Converted }
 async function propose({ db, actor, job, input, file, converted }: Proposal): Promise<{ designId: number; designRevisionId: number }> {
-  const { models, shapes, root } = converted, target = input.targetDesignId ?? null;
+  const { shapes } = converted, target = input.targetDesignId ?? null;
   await dropProposals(db, { job });
   if (target !== null) await dropProposals(db, { target });
-  const geometry = await saveShapes(db, shapes), tree = target === null ? new Map<number, TreeModel>() : await readTree(db, [target]), top = target === null ? null : tree.get(target);
+  const tree = target === null ? new Map<number, TreeModel>() : await readTree(db, [target]), top = target === null ? null : tree.get(target);
   if (target !== null && !top) throw new ProblemError('not_found');
+  // Gleiche Formen mit gleichem Namen werden ein Modell. Was in der bisherigen Baugruppe schon einzeln steht, bleibt einzeln.
+  const { models, root, members } = combine(converted, [...tree.values()].map(o => o.name)), needed = new Set(models.map(m => m.shape)), geometry = await saveShapes(db, shapes.map((s, i) => needed.has(i) ? s : null));
   if (top) {
     const assembly = models[root]!.children.length > 0;
     if (top.kind === 'part' && assembly && top.shape) throw new ProblemError('validation', text(`„${file.name}“ enthält eine Baugruppe, ${top.number} ist aber ein Einzelteil.`, `“${file.name}” contains an assembly, but ${top.number} is a single part.`));
@@ -188,10 +192,11 @@ async function propose({ db, actor, job, input, file, converted }: Proposal): Pr
       : old?.outside && visible ? { de: `Gibt es schon als ${old.number}, wird hier mitverwendet.`, en: `Already exists as ${old.number} and is reused here.` } : undefined;
     rows.push({
       rowId: `m${i}`, about: 'model', kind: kindOf(i), path: paths.get(i)!, name: m.name, count: count[i]!, change: isNew ? 'new' : old.outside && !r.changed ? 'new' : r.changed && !(i !== root && !contentChanged(i)) ? 'changed' : moved.has(i) ? 'moved' : 'same', ...(old && visible && old.name !== m.name && { previous: old.name }),
-      method: r.method, confidence: r.confidence, uncertain, designId: design[i]!, revisionId: state[i]!, pending: r.changed, isNew, partId: part, candidates: part !== null ? [...new Set([part, ...extra])] : extra, ...(m.number && { number: m.number }), ...(visible && note && { note }),
+      method: r.method, confidence: r.confidence, uncertain, designId: design[i]!, revisionId: state[i]!, pending: r.changed, isNew, partId: part, candidates: part !== null ? [...new Set([part, ...extra])] : extra, ...(m.number && { number: m.number }), ...(visible && note && { note }), ...(isNew && members.has(i) && { members: membersOf(members.get(i)!) }),
       decision: uncertain ? 'open' : part !== null ? 'link' : isNew && real.has(i) && input.createParts === 'propose' ? 'create' : 'ignore',
     });
   }
+  function membersOf(list: Member[]): StoredRow['members'] { return list.map(m => ({ name: m.name, uids: m.places.map(p => uids[p.model]![p.child]!) })); }
   /** Ist am Modell selbst etwas anders oder braucht es nur wegen einer Rückfrage einen neuen Stand? */
   function contentChanged(i: number): boolean { return result.models[i]!.confidence < SURE || result.positions[i]!.some(p => p.change !== 'same' || p.previous !== undefined) || olds.get(design[i]!)!.positions.length !== models[i]!.children.length || !models[i]!.children.length; }
   let kept = 0, added = 0, uncertain = 0;
@@ -206,6 +211,11 @@ async function propose({ db, actor, job, input, file, converted }: Proposal): Pr
   for (const { parent, position: p, dissolved } of result.removed) {
     const old = olds.get(p.design), from = olds.get(parent)!;
     if (!dissolved && old) rows.push({ rowId: `r${from.revision}.${p.uid}`, about: 'removed', kind: old.kind, path: [seen(parent) ? from.name : ''], name: seen(p.design) ? p.name : '', count: 1, change: 'removed', positionUid: p.uid, method: 'none', confidence: 1, uncertain: false, designId: p.design, revisionId: old.revision, pending: false, isNew: false, partId: old.partId, candidates: [], decision: 'ignore' });
+  }
+  const joined = rows.filter(r => r.members);
+  if (joined.length) {
+    const list = (more: string) => joined.slice(0, 5).map(r => `${r.count} × ${r.name}`).join(', ') + (joined.length > 5 ? more : '');
+    converted.notes.push({ de: `Gleiche Formen sind zu je einem Bauteil zusammengefasst: ${list(' und weitere')}.`, en: `Identical shapes are combined into one part each: ${list(' and more')}.` });
   }
   const report: Stored = {
     job, state: 'proposed', fileName: file.name, fileId: file.id, areaId, kept, added, removed: result.removed.length, uncertain, hasStructure: converted.hasStructure, notes: converted.notes, rows,
@@ -238,13 +248,29 @@ async function partRows({ db, actor, config }: Ctx, ids: number[]): Promise<Map<
 async function present(ctx: Ctx, { id, design, report }: Found): Promise<ImportReport> {
   const parts = await partRows(ctx, [...new Set(report.rows.flatMap(r => [...r.partId !== null ? [r.partId] : [], ...r.candidates]))]);
   const pictures = new Map((await ctx.db.query<{ id: number; sha: string }>('select dr.id, coalesce(dr.thumbnail_sha256, g.thumbnail_sha256) as sha from design_revision dr left join geometry g on g.id = dr.geometry_id where dr.id = any($1::bigint[]) and coalesce(dr.thumbnail_sha256, g.thumbnail_sha256) is not null', [[...new Set(report.rows.map(r => r.revisionId))]])).map(r => [r.id, r.sha]));
-  const rows = report.rows.map(({ about: _, revisionId, pending: _p, isNew: _n, partId, candidates, parentRevisionId: _r, number: _s, ...r }): ImportRow => ({ ...r, ...(pictures.has(revisionId) && { thumbnail: pictures.get(revisionId)! }), ...(partId !== null && parts.has(partId) && { part: parts.get(partId)! }), candidates: candidates.flatMap(c => parts.get(c) ?? []) }));
+  const rows = report.rows.map(({ about: _, revisionId, pending: _p, isNew: _n, partId, candidates, parentRevisionId: _r, number: _s, members, ...r }): ImportRow => ({ ...r, ...(members && { members: members.map(m => m.name) }), ...(pictures.has(revisionId) && { thumbnail: pictures.get(revisionId)! }), ...(partId !== null && parts.has(partId) && { part: parts.get(partId)! }), candidates: candidates.flatMap(c => parts.get(c) ?? []) }));
   const { state, fileName, kept, added, removed, uncertain, hasStructure, notes } = report;
   return { designId: design, designRevisionId: id, state, fileName, kept, added, removed, uncertain, hasStructure, notes, rows };
 }
 export const readReport = async (ctx: Ctx, { id }: { id: number }): Promise<ImportReport> => present(ctx, await findReport(ctx, id));
 
 // ---------- Bestätigung ----------
+/** Nimmt eine Zusammenfassung zurück: jedes Modell der Datei bekommt einen eigenen Stand mit derselben Form. Das erste behält den vorhandenen. */
+async function splitRow({ db, actor }: Ctx, report: Stored, row: StoredRow, decision: Decision): Promise<void> {
+  const [first, ...others] = row.members!, parents = report.rows.filter(r => r.about === 'model' && r.kind === 'assembly' && r.pending).map(r => r.revisionId), extra: StoredRow[] = [];
+  const designs = await db.query<{ id: number; number: string }>('insert into design (number, name, kind, area_id, created_by) select w.number, w.name, $2, $3, $4 from jsonb_to_recordset($1::jsonb) as w(number text, name text) returning id, number', [JSON.stringify(others.map((m, n) => ({ number: `~${report.job}.${row.rowId}.${n}`, name: m.name }))), row.kind, report.areaId, actor.id]);
+  const made = new Map(designs.map(d => [Number(d.number.split('.').at(-1)), d.id])), json = JSON.stringify(others.map((m, n) => ({ design: made.get(n), uids: m.uids })));
+  const states = new Map((await db.query<{ id: number; design: number }>(
+    `insert into design_revision (design_id, code, iteration, state, file_id, geometry_id, attrs, pending, created_by) select w.design, r.code, r.iteration, r.state, r.file_id, r.geometry_id, r.attrs, true, r.created_by from design_revision r, jsonb_to_recordset($1::jsonb) as w(design bigint) where r.id = $2 returning id, design_id as design`, [json, row.revisionId])).map(r => [r.design, r.id]));
+  await db.query(
+    `update design_position p set child_design_id = w.design, child_revision_id = r.id from jsonb_to_recordset($1::jsonb) as w(design bigint, uids jsonb) join design_revision r on r.design_id = w.design
+     where p.parent_revision_id = any($2::bigint[]) and p.child_design_id = $3 and w.uids ? p.position_uid::text`, [json, parents, row.designId]);
+  await db.query('update design set name = $2 where id = $1', [row.designId, first!.name]);
+  others.forEach((m, n) => { const design = made.get(n)!, { members: _, ...rest } = row; extra.push({ ...rest, rowId: `${row.rowId}.${n + 1}`, name: m.name, count: m.uids.length, designId: design, revisionId: states.get(design)!, partId: null, candidates: [], decision }); });
+  Object.assign(row, { name: first!.name, count: first!.uids.length, partId: null, candidates: [], decision });
+  delete row.members;
+  report.rows.splice(report.rows.indexOf(row) + 1, 0, ...extra);
+}
 export async function confirmImport(ctx: Ctx, { id, body }: Input<'importConfirm'>): Promise<ImportReport> {
   const { db, actor, requestId, config } = ctx, top = await findReport(ctx, id, true), { report } = top, json = (v: unknown) => JSON.stringify(v);
   demand(actor, 'design.edit', report.areaId);
@@ -266,6 +292,13 @@ export async function confirmImport(ctx: Ctx, { id, body }: Input<'importConfirm
   // ----- Entscheidungen prüfen -----
   const given = new Map(body.decisions.map((d, n) => [d.rowId, { ...d, n }])), known = new Set(report.rows.map(r => r.rowId)), errors: Field[] = [];
   const fail = (path: string, code: string, de: string, en: string) => { errors.push({ path, code, message: { de, en } }); };
+  for (const row of [...report.rows]) {
+    const d = given.get(row.rowId);
+    if (!d?.split) continue;
+    if (!row.members) fail(`decisions.${d.n}.split`, 'invalid', `„${row.name}“ ist nicht neu zusammengefasst und lässt sich hier nicht trennen.`, `“${row.name}” has not been newly combined and cannot be split here.`);
+    else if (d.decision === 'link' || d.create) fail(`decisions.${d.n}.split`, 'invalid', `Getrennte Modelle bekommen je ein eigenes Bauteil. „${row.name}“ lässt sich deshalb nicht zugleich zuordnen.`, `Split models each get their own part, so “${row.name}” cannot be assigned at the same time.`);
+    else await splitRow(ctx, report, row, d.decision);
+  }
   body.decisions.forEach((d, n) => { if (!known.has(d.rowId)) fail(`decisions.${n}.rowId`, 'not_found', 'Diese Zeile gibt es nicht.', 'This row does not exist.'); });
   const open = report.rows.filter(r => r.decision === 'open' && !given.has(r.rowId));
   if (open.length) fail('decisions', 'required', `Bei ${open.length === 1 ? 'einer unsicheren Zeile' : `${open.length} unsicheren Zeilen`} fehlt noch die Entscheidung.`, `${open.length === 1 ? 'One uncertain row still needs' : `${open.length} uncertain rows still need`} a decision.`);
