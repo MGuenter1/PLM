@@ -5,6 +5,7 @@ import { showCount, showSize } from '../../format.ts';
 import { Link, problemOf, useCall, useSession, useTitle } from '../../session.tsx';
 import type { TextKey } from '../../texts/de.ts';
 import { filterText } from '../parts/list.tsx';
+import { ImportCard, READABLE } from './import.tsx';
 import { Waiting } from '../problem.tsx';
 
 function PartsBox({ title, none, filters }: { title: TextKey; none: TextKey; filters: PartsQuery['filters'] }) {
@@ -20,6 +21,7 @@ type Sending = { id: string; name: string; share: number; file?: Output<'uploadF
 function UploadBox() {
   const { client, config, label, locale, t } = useSession(), [items, setItems] = useState<Sending[]>([]), [over, setOver] = useState(false);
   const may = config.me.grants.some(g => g.permissions.some(p => p.endsWith('.edit') || p === 'config.manage'));
+  const area = config.areas.find(a => config.me.grants.some(g => (g.areaId === null || g.areaId === a.id) && g.permissions.includes('design.edit')));
   const send = async (files: Iterable<File>) => {
     for (const file of files) {
       const id = crypto.randomUUID(), update = (more: Partial<Sending>) => setItems(old => old.map(x => x.id === id ? { ...x, ...more } : x));
@@ -31,7 +33,7 @@ function UploadBox() {
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); void send(e.dataTransfer.files); };
   return <section className="box"><h2>{t('upload.title')}</h2>
     {!may ? <Notice kind="calm">{t('upload.forbidden')}</Notice> : <label className={`drop ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}><Icon name="upload" /><span>{t('upload.drop')} <b>{t('upload.pick')}</b></span><small className="dim">{t('upload.hint')}</small><input id="upload" type="file" multiple className="hide" onChange={e => { void send([...e.target.files ?? []]); e.target.value = ''; }} /></label>}
-    <ul className="sent" aria-live="polite">{items.map(x => <li key={x.id}>{x.error ? <Notice kind="bad">{x.name}: {x.error}</Notice> : <><div className="row"><Icon name={x.file ? 'check' : 'file'} /><span className="grow cut strong">{x.name}</span><span className="dim">{x.file ? t('upload.done', { size: showSize(x.file.size, locale) }) : `${Math.round(x.share * 100)} %`}</span></div>{!x.file && <Meter share={x.share} label={t('upload.running', { name: x.name })} />}</>}</li>)}</ul>
+    <ul className="sent" aria-live="polite">{items.map(x => <li key={x.id}>{x.error ? <Notice kind="bad">{x.name}: {x.error}</Notice> : <><div className="row"><Icon name={x.file ? 'check' : 'file'} /><span className="grow cut strong">{x.name}</span><span className="dim">{x.file ? t('upload.done', { size: showSize(x.file.size, locale) }) : `${Math.round(x.share * 100)} %`}</span></div>{!x.file && <Meter share={x.share} label={t('upload.running', { name: x.name })} />}{x.file && area && READABLE.test(x.name) && <ImportCard fileId={x.file.id} areaId={area.id} />}</>}</li>)}</ul>
   </section>;
 }
 

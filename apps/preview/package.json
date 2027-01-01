@@ -3,13 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { "./rpc": "./src/rpc.ts" },
+  "exports": {
+    "./rpc": "./src/rpc.ts"
+  },
   "dependencies": {
     "@electric-sql/pglite": "0.6.4",
     "@plm/contracts": "0.1.0",
+    "@plm/convert": "0.1.0",
     "@plm/core": "0.1.0",
     "@plm/db": "0.1.0",
     "@plm/testdata": "0.1.0",
-    "@plm/web": "0.1.0"
+    "@plm/web": "0.1.0",
+    "occt-import-js": "0.0.23"
   }
 }

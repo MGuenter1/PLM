@@ -21,6 +21,7 @@ header kbd { border-color: #6b717c; } .face { width: 32px; height: 32px; flex: n
 .start { max-width: 1320px; margin: 0 auto; padding-bottom: 32px; } .tiles { display: flex; flex-wrap: wrap; gap: 10px 36px; padding: 6px 20px 20px; border-bottom: 1px solid var(--line); } .tiles a { display: grid; color: var(--ink); } .tiles strong { font-size: 34px; line-height: 1.1; font-weight: 800; }
 .boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 28px 36px; padding: 22px 20px; } .box h2 { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; } .box .loading { min-height: 200px; }
 .links { border-top: 1px solid var(--line); margin-bottom: 10px; } .links a { display: flex; align-items: center; gap: 12px; height: 38px; color: var(--ink); border-bottom: 1px solid var(--line); } .links a:hover { background: var(--soft); text-decoration: none; }
+.read { display: grid; gap: 8px; margin: 6px 0 4px; } .read p { margin: 0; }
 .drop { display: grid; justify-items: center; gap: 6px; padding: 26px 18px; border: 1.5px dashed var(--edge); border-radius: 10px; text-align: center; cursor: pointer; } .drop:hover, .drop.over { background: var(--sel); border-color: var(--blue); } .drop:focus-within { outline: 2px solid var(--link); } .drop b { color: var(--link); } .drop svg { width: 22px; height: 22px; } .sent { display: grid; gap: 10px; margin-top: 14px; }
 
 .sheet { min-height: 100%; display: flex; flex-direction: column; } .sheet > .top { padding: 18px 24px 10px; } .sheet h1 { font-size: 25px; }
