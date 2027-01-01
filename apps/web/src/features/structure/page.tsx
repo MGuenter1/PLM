@@ -9,6 +9,7 @@ import { problemOf, useCall, usePlace, useSession, useTitle } from '../../sessio
 import { Waiting } from '../problem.tsx';
 import { AlignPane, useEntries } from './align.tsx';
 import { Chooser } from './chooser.tsx';
+import { StageComments } from './comments.tsx';
 import { ComparePane, useOther } from './compare.tsx';
 import { Details } from './details.tsx';
 import { DesignPane } from './design.tsx';
@@ -91,6 +92,7 @@ function Workplace({ id, rule }: { id: number; rule: string }) {
   const workspace = useMemo((): Workspace | null => detail && tree && ebom ? { detail, rule, tree, scene, ebom, design, links, alignment: align.data, tab, openTab, selection, select, pickLine, pickPlaces, found: found && { revisions: found }, assembly, edits, mayDesign, viewer, setViewer } : null, [detail, rule, tree, scene, ebom, design, links, align.data, tab, openTab, selection, select, pickLine, pickPlaces, found, assembly, edits, mayDesign, viewer]);
 
   useCommands(useMemo((): Command[] => [...TABS.map((key): Command => ({ key: `tab-${key}`, label: w('command.tab', { name: w(`tab.${key}`) }), icon: 'section', run: () => openTab(key) })), { key: 'fit', label: w('command.fit'), icon: 'fit', run: () => viewer?.fit() }, { key: 'link', label: w('link.copy'), icon: 'copy', run: () => void share() }], [w, openTab, viewer, share]));
+  const showComment = useCallback((n: number | null) => change({ kommentar: n === null ? '' : String(n) }), [change]);
   const states = new Map<string, string>(config.states.map(s => [s.key, label(s.label)])), kind = rule.startsWith('date:') ? 'date' : rule;
   const rules: Option[] = [{ value: 'latest', label: t('tree.latest') }, { value: 'released', label: t('tree.released') }, { value: 'as_released', label: t('tree.as_released') }, { value: 'date', label: w('rule.date') }, ...(baselines ?? []).map(b => ({ value: `baseline:${b.id}`, label: b.name, group: w('compare.baselines') }))];
   const setRule = (r: string) => change({ ansicht: r === 'latest' ? '' : r, ...(tab === 'abgleich' && r !== 'latest' && { reiter: '' }) });
@@ -110,7 +112,7 @@ function Workplace({ id, rule }: { id: number; rule: string }) {
     </Tabs></div>;
   return <WorkspaceProvider value={workspace}>
     <Split id="struktur" left={{ label: w('side.tree'), size: 410, min: 300, max: 760, content: left }} right={{ label: w('side.detail'), size: 330, min: 260, max: 560, content: <Details /> }}>
-      <Stage scene={scene} viewer={viewer} setViewer={setViewer} selected={selection.scene} onSelect={pickPlaces} found={found} compare={tab === 'vergleich' ? otherScene : undefined} color={query['farbe'] ?? ''} onColor={key => change({ farbe: key })} camera={query['blick']} note={note}
+      <Stage scene={scene} viewer={viewer} setViewer={setViewer} selected={selection.scene} onSelect={pickPlaces} found={found} compare={tab === 'vergleich' ? otherScene : undefined} color={query['farbe'] ?? ''} onColor={key => change({ farbe: key })} camera={query['blick']} note={note} extra={<StageComments detail={detail} scene={scene} modelId={modelId} viewer={viewer} asked={Number(query['kommentar']) || undefined} onAsked={showComment} />}
         instead={modelId === undefined ? <Empty icon="cube" title={w('design.none')}>{mayDesign && rule === 'latest' && <Button onClick={() => openTab('design')}>{w('design.file')}</Button>}</Empty> : <Waiting error={sceneCall.error} retry={sceneCall.refetch} />} />
     </Split></WorkspaceProvider>;
 }

@@ -18,6 +18,8 @@ import { applyTheme, rememberedTheme } from './theme.ts';
 
 const Gallery = lazy(() => import('@plm/ui/gallery'));
 const NewPart = lazy(() => import('./features/parts/new.tsx').then(m => ({ default: m.NewPart })));
+const ChangeList = lazy(() => import('./features/changes/list.tsx').then(m => ({ default: m.ChangeList })));
+const ChangePage = lazy(() => import('./features/changes/change.tsx').then(m => ({ default: m.ChangePage })));
 const ComparePage = lazy(() => import('./features/parts/compare.tsx').then(m => ({ default: m.ComparePage })));
 const StructurePage = lazy(() => import('./features/structure/page.tsx')), ImportPage = lazy(() => import('./features/structure/import.tsx'));
 
@@ -52,16 +54,16 @@ function Unknown() {
 function Later({ children }: { children: ReactNode }) { const { t } = useSession(); return <Suspense fallback={<Loading>{t('loading')}</Loading>}>{children}</Suspense>; }
 
 function Pages() {
-  const { router, t, look } = useSession(), { path: [area, id, more], query } = usePlace(router), number = Number(id);
+  const { router, look } = useSession(), { path: [area, id, more], query } = usePlace(router), number = Number(id);
   switch (area) {
     case undefined: return <StartPage />;
     case 'bauteile':
       if (id === 'vergleich') { const [left, right, leftPart, rightPart] = ['links', 'rechts', 'von', 'nach'].map(k => Number(query[k])) as [number, number, number, number]; return left && right && leftPart && rightPart ? <Later><ComparePage {...{ left, right, leftPart, rightPart }} /></Later> : <Unknown />; }
       if (id === 'neu') { const revision = Number(query['kopie']), part = Number(query['von']); return <Later><NewPart key={`${query['klasse'] ?? ''} ${revision}`} classKey={query['klasse']} copy={revision && part ? { part, revision } : undefined} /></Later>; }
-      return id === undefined ? <PartList /> : <PartSheet key={id} id={number} revision={query['rev'] ? Number(query['rev']) : undefined} />;
+      return id === undefined ? <PartList /> : <PartSheet key={id} id={number} revision={query['rev'] ? Number(query['rev']) : undefined} field={query['feld']} />;
     case 'struktur': return <Later>{id === 'import' ? <ImportPage key={more} id={Number(more)} partId={query['teil'] ? Number(query['teil']) : undefined} /> : <StructurePage key={id} id={id === undefined ? undefined : number} rule={query['ansicht'] ?? 'latest'} />}</Later>;
     case 'verwaltung': return <ClassPage classKey={more && look.classes.has(more) ? more : 'bauteil'} />;
-    case 'aenderungen': return <Empty page icon="compare" title={t('soon.title')}><p>{t('soon.changes')}</p></Empty>;
+    case 'aenderungen': return <Later>{id === undefined ? <ChangeList /> : <ChangePage key={id} id={number} />}</Later>;
     case 'bausteine': return <Later><Gallery /></Later>;
     default: return <Unknown />;
   }

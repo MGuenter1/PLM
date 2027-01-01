@@ -30,9 +30,9 @@ function readCamera(text: string | undefined, fov: number) { const n = text?.spl
 export interface StageProps {
   scene: Scene | undefined; /** statt des Modells, etwa solange es lädt oder fehlt */ instead?: ReactNode; viewer: Viewer | null; setViewer(viewer: Viewer | null): void;
   selected: readonly number[]; onSelect(nodes: number[]): void; /** nur diese Knoten deckend zeigen, der Rest wird durchscheinend */ focus?: readonly number[] | undefined; found?: ReadonlySet<number> | undefined; compare?: Scene | undefined;
-  color?: string; onColor?(key: string): void; camera?: string | undefined; note?: string | undefined;
+  color?: string; onColor?(key: string): void; camera?: string | undefined; note?: string | undefined; /** zusätzliche Werkzeuge, etwa Kommentare */ extra?: ReactNode;
 }
-export function Stage({ scene, instead, viewer, setViewer, selected, onSelect, focus, found, compare, color = '', onColor, camera, note }: StageProps) {
+export function Stage({ scene, instead, viewer, setViewer, selected, onSelect, focus, found, compare, color = '', onColor, camera, note, extra }: StageProps) {
   const { client, config, locale } = useSession(), w = useWords(), theme = useSyncExternalStore(subscribe, readTheme), [error, setError] = useState(''), [progress, setProgress] = useState(1), [round, setRound] = useState(0);
   const [isolated, setIsolated] = useState(false), [cuts, setCuts] = useState(WHOLE), [burst, setBurst] = useState(0), [measure, setMeasure] = useState<Measurement['kind'] | null>(null), [result, setResult] = useState<Measurement | null>(null), [hidden, setHidden] = useState(false);
   const select = useRef(onSelect), shown = useRef<{ root: number; asked?: string | undefined } | null>(null);
@@ -96,6 +96,7 @@ export function Stage({ scene, instead, viewer, setViewer, selected, onSelect, f
         <Popover label={w('stage.explode')} button={f => <Button icon="explode" aria-pressed={burst > 0} {...f.trigger}><span>{w('stage.explode')}</span></Button>}>{() => <div className="tooling"><input type="range" min={0} max={1.5} step={.01} value={burst} aria-label={w('stage.explode')} aria-valuetext={`${Math.round(burst * 100)} %`} onChange={e => setBurst(Number(e.target.value))} /></div>}</Popover>
         {selected.length > 0 && <IconButton icon="minus" name={w('stage.hide')} onClick={() => { viewer?.show([...selected], false); setHidden(true); select.current([]); }} />}
         {hidden && <Button small onClick={() => { viewer?.show('all', true); setHidden(false); }}>{w('stage.showAll')}</Button>}
+        {extra}
       </div>
       <div className="stagefoot">
         <p className={`pill ${note || measure || progress < 1 ? '' : 'hide'}`} role="status">{progress < 1 ? w('stage.progress', { n: Math.round(progress * 100) }) : measure ? result ? `${w(`measure.${result.kind}`)}: ${result.exact ? '' : '≈ '}${number(result.value)} ${result.unit === 'mm' ? 'mm' : '°'}` : w('stage.measureHint') : note}</p>
