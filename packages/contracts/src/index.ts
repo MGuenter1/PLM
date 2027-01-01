@@ -209,14 +209,14 @@ export const Job = T.Object({ id: Id, kind: T.String(), state: Enum('waiting', '
  * `change` vergleicht mit dem vorigen Stand, `previous` nennt den früheren Namen. `uncertain` verlangt eine Entscheidung beim Bestätigen, `confidence` reicht von 0 bis 1.
  */
 export const ImportRow = T.Object({
-  rowId: T.String(), kind: Enum('part', 'assembly'), path: T.Array(T.String()), name: T.String(), count: T.Integer(), change: Enum('same', 'changed', 'new', 'removed', 'replaced', 'moved'), previous: T.Optional(T.String()), positionUid: T.Optional(Uid),
+  rowId: T.String(), kind: Enum('part', 'assembly'), path: T.Array(T.String()), name: T.String(), count: T.Integer(), members: T.Optional(T.Array(T.String(), { description: 'Modelle der Datei mit derselben Form, die hier zu einem zusammengefasst sind' })), change: Enum('same', 'changed', 'new', 'removed', 'replaced', 'moved'), previous: T.Optional(T.String()), positionUid: T.Optional(Uid),
   method: Enum('source_id', 'name_and_part', 'geometry', 'location', 'none'), confidence: T.Number(), uncertain: T.Boolean(), designId: T.Optional(Id), thumbnail: T.Optional(Sha256), part: T.Optional(PartRow), candidates: T.Array(PartRow), decision: Enum('link', 'create', 'reference', 'ignore', 'open'), note: T.Optional(Label),
 });
 export type ImportRow = Static<typeof ImportRow>;
 /** `proposed` = noch nichts übernommen, `designRevisionId` lässt sich aber schon als Szene ansehen. `kept`, `added`, `removed` und `uncertain` zählen Einbauorte. */
 export const ImportReport = T.Object({ designId: Id, designRevisionId: Id, state: Enum('proposed', 'confirmed', 'replaced'), fileName: T.String(), kept: T.Integer(), added: T.Integer(), removed: T.Integer(), uncertain: T.Integer(), hasStructure: T.Boolean(), notes: T.Array(Label), rows: T.Array(ImportRow) });
 export type ImportReport = Static<typeof ImportReport>;
-export const ConfirmImport = T.Object({ decisions: T.Array(T.Object({ rowId: T.String(), decision: Enum('link', 'create', 'reference', 'ignore'), same: T.Optional(T.Boolean({ description: 'bei unsicheren Zeilen: false = doch ein neues Modell oder ein neuer Einbauort. Leer = der Treffer stimmt' })), partId: T.Optional(Id), create: T.Optional(CreatePart) }), { description: 'Zeilen ohne Eintrag übernehmen die vorgeschlagene Entscheidung' }) });
+export const ConfirmImport = T.Object({ decisions: T.Array(T.Object({ rowId: T.String(), decision: Enum('link', 'create', 'reference', 'ignore'), same: T.Optional(T.Boolean({ description: 'bei unsicheren Zeilen: false = doch ein neues Modell oder ein neuer Einbauort. Leer = der Treffer stimmt' })), split: T.Optional(T.Boolean({ description: 'nur bei Zeilen mit `members`: true = jedes Modell der Datei bleibt ein eigenes, mit eigenem Bauteil bei `create`' })), partId: T.Optional(Id), create: T.Optional(CreatePart) }), { description: 'Zeilen ohne Eintrag übernehmen die vorgeschlagene Entscheidung' }) });
 export type ConfirmImport = Static<typeof ConfirmImport>;
 /**
  * Anzeigepaket = GLB mit KHR_mesh_quantization und EXT_meshopt_compression, Einheit mm. Je Form ein Knoten mit einem Netz, dessen Lage das Raster in mm zurückrechnet.
