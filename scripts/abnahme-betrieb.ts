@@ -61,7 +61,7 @@ try {
   note('Datenbank', `${sql("select pg_size_pretty(pg_database_size('plm'))")}, ${sql('select count(*) from part')} Bauteile`);
 
   if (withConverter) {
-    const file = await upload('halter.step', readFileSync('apps/converter/test/dateien/halter.step')), { id } = await api<{ id: number }>('POST', '/api/design-imports', { fileId: file.id, areaId });
+    const file = await upload('halter.step', readFileSync('apps/converter/test/dateien/halter.step')), { id } = await api<{ id: number }>('POST', '/api/design-imports', { fileId: file.id, areaId, createParts: 'propose' });
     let job = { state: '', error: undefined as unknown };
     for (let i = 0; i < 240 && !['done', 'failed'].includes(job.state); i++) { await wait(500); job = await api('GET', `/api/jobs/${id}`); }
     if (job.state !== 'done') console.error(job, compose('logs', 'umwandler'));
