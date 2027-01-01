@@ -80,8 +80,10 @@ export function webhookJobs(send: WebhookSender, vault: Vault): JobHandlers {
       if (!rows.length) return count;
       const got = await post(t, { webhookId: t.id, events: rows.map(messageOf) }, `${t.id}-${rows[0]!.delivery}-${rows.at(-1)!.delivery}`);
       if (got.ok) {
-        await db.query('delete from webhook_delivery where id = any($1::bigint[])', [rows.map(r => r.delivery)]);
-        await db.query(`update webhook set last_status = $2, last_at = now(), last_error = null, attempts = 0, next_at = null, busy_until = now() + interval '${BUSY_SECONDS} seconds' where id = $1`, [t.id, got.status]);
+        await db.tx(async tx => {
+          await tx.query('delete from webhook_delivery where id = any($1::bigint[])', [rows.map(r => r.delivery)]);
+          await tx.query(`update webhook set last_status = $2, last_at = now(), last_error = null, attempts = 0, next_at = null, busy_until = now() + interval '${BUSY_SECONDS} seconds' where id = $1`, [t.id, got.status]);
+        });
         count += rows.length; t.attempts = 0;
         continue;
       }
