@@ -33,12 +33,12 @@ describe('Vertrag', () => {
   });
   it('enthält jede Route nur einmal', () => {
     const all = Object.values(routes).map(r => `${r.method} ${r.path}`);
-    expect(all).toHaveLength(93);
+    expect(all).toHaveLength(94);
     expect(new Set(all).size).toBe(all.length);
   });
   it('verlangt für schreibende Routen mehr als Leserecht, bis auf geprüfte Ausnahmen', () => {
     // Bei diesen Routen prüft der Handler das genaue Recht selbst
-    const allowed = ['mePatch', 'uploadStart', 'uploadFinish', 'partsQuery', 'partsRows', 'partsMatch', 'partsValues', 'duplicates', 'namePreview', 'bomCompare', 'revisionTransition', 'changeTransition', 'notificationRead', 'subscribe', 'viewSave', 'viewDelete', 'exportStart'];
+    const allowed = ['mePatch', 'uploadStart', 'uploadFinish', 'partsQuery', 'partsRows', 'partsMatch', 'partsValues', 'duplicates', 'namePreview', 'bomCompare', 'revisionTransition', 'changeTransition', 'notificationRead', 'subscribe', 'viewSave', 'viewDelete', 'exportStart', 'tableImport'];
     expect(Object.entries(routes).filter(([, r]) => r.method !== 'GET' && r.needs === 'read').map(([name]) => name).filter(name => !allowed.includes(name))).toEqual([]);
   });
 });
