@@ -12,7 +12,7 @@ await buildTemplates();
 const provider = await startProvider(4178), s = await startSystem({ freshProof: true });
 provider.next = { sub: 'kai', name: 'Kai Konzern', email: 'kai@firma.example', groups: ['Pruefung'] };
 const company = companyLogin({ issuer: provider.issuer, clientId: provider.clientId, clientSecret: provider.clientSecret, redirectUrl: `${home}/auth/oidc/callback`, label: 'Musterfirma' });
-const auth = await accountAuth({ db: s.db, secret: 'nur-fuer-den-browsertest-0123456789', publicUrl: home, company, groupRoles: { Pruefung: ['approver', 'designer'] } });
+const auth = await accountAuth({ db: s.db, onPerson: s.app.reloadAccess, secret: 'nur-fuer-den-browsertest-0123456789', publicUrl: home, company, groupRoles: { Pruefung: ['approver', 'designer'] } });
 const server = await buildServer({ app: s.app, db: s.db, files: s.files, auth, web: 'apps/web/dist', publicUrl: home });
 // Der Test holt sich hier, was im Betrieb `admin.ts` ausgibt, und ein Teil, das auf die Freigabe wartet
 createServer((request, reply) => {

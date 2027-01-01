@@ -1,0 +1,4 @@
+.env
+.vorher
+sicherung/
+compose.override.yaml

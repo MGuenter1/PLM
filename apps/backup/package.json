@@ -1,0 +1,11 @@
+{
+  "name": "@plm/backup",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/repository.ts" },
+  "dependencies": {
+    "@plm/core": "0.1.0",
+    "@plm/db": "0.1.0"
+  }
+}
