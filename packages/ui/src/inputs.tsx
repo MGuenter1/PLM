@@ -76,11 +76,18 @@ export function HistogramRange({ label, min, max, bars, value, unit, onChange }:
   const change = (side: 'min' | 'max', v: number) => { const next = { min: low, max: high, [side]: side === 'min' ? Math.min(v, high) : Math.max(v, low) }; setDrag({ ...(next.min > min && { min: next.min }), ...(next.max < max && { max: next.max }) }); };
   // Erst beim Loslassen filtern, sonst läuft bei jedem Pixel eine Abfrage
   const done = () => { if (!drag) return; setDrag(null); onChange(drag.min === undefined && drag.max === undefined ? null : drag); };
+  const exact = (side: 'min' | 'max', v: number | null) => { const { [side]: _, ...rest } = value ?? {}, next: RangeValue = v === null ? rest : { ...rest, [side]: v }; onChange(next.min === undefined && next.max === undefined ? null : next.min !== undefined && next.max !== undefined && next.min > next.max ? { min: v!, max: v! } : next); };
   const text = (v: number) => `${writeNumber(v, locale, 4)}${unit ? ` ${unit}` : ''}`;
-  return <div className="histogram"><p className="dim num">{text(low)} {t('to')} {text(high)}</p>
+  return <div className="histogram"><div className="exact"><Exact label={`${label} ${t('from')}`} value={now?.min ?? null} other={writeNumber(min, locale, 4)} unit={undefined} onChange={v => exact('min', v)} /><span className="dim">{t('to')}</span><Exact label={`${label} ${t('to')}`} value={now?.max ?? null} other={writeNumber(max, locale, 4)} unit={unit} onChange={v => exact('max', v)} /></div>
     <div className="bars" aria-hidden="true">{bars.map((n, i) => { const at = min + (i + .5) * (max - min) / bars.length; return <i key={i} className={at >= low && at <= high ? 'on' : ''} style={{ height: `${n ? Math.max(6, n / top * 100) : 0}%` }} />; })}</div>
     <div className="handles"><i style={{ left: `${share(low)}%`, right: `${100 - share(high)}%` }} />{(['min', 'max'] as const).map(side => { const v = side === 'min' ? low : high; return <input key={side} type="range" min={min} max={max} step={step} value={v} aria-label={`${label} ${t(side === 'min' ? 'from' : 'to')}`} aria-valuetext={text(v)} onChange={e => change(side, Number(e.target.value))} onPointerUp={done} onKeyUp={done} onBlur={done} />; })}</div>
   </div>;
+}
+/** Genauer Wert: gilt mit Eingabe oder beim Verlassen, nicht bei jeder Ziffer */
+function Exact({ label, value, other, unit, onChange }: { label: string; value: number | null; /** Grenze, solange nichts gewählt ist */ other: string; unit: string | undefined; onChange: (value: number | null) => void }) {
+  const [now, setNow] = useState(value), [bad, setBad] = useState(false), done = () => { if (!bad && now !== value) onChange(now); };
+  useEffect(() => setNow(value), [value]);
+  return <span onBlur={done} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); done(); } }}><NumberInput small label={label} placeholder={other} unit={unit} value={now} onChange={setNow} onInvalid={setBad} /></span>;
 }
 /** Rundet eine Schrittweite auf 1, 2 oder 5 mal Zehnerpotenz */
 export function niceStep(raw: number): number { if (!(raw > 0)) return 1; const p = 10 ** Math.floor(Math.log10(raw)), f = raw / p; return Number(((f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p).toPrecision(1)); }

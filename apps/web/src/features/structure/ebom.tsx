@@ -26,12 +26,19 @@ export function EbomPane({ rows, tree: folding }: { rows: Rows; tree: Tree }) {
   const isAssembly = (n: number) => n >= 0 && N.parent[n + 1] === n, target = ws.assembly(selection.ebom < 0 ? -1 : isAssembly(selection.ebom) ? selection.ebom : N.parent[selection.ebom]!);
   const freshLines = (a: Assembly) => client.call('ebomLines', { id: a.revisionId, body: {} });
 
+  // Es gilt der Stand, den die Person beim Öffnen des Felds gesehen hat. Sonst überschriebe sie still, was jemand inzwischen eingetragen hat.
+  const begun = useRef<{ assembly: Assembly; lineId: number; seen: number | null; lines: ReturnType<typeof freshLines> } | null>(null);
+  const edit = (n: number) => { const a = ws.assembly(N.parent[n]!), lines = freshLines(a); lines.catch(() => {}); begun.current = { assembly: a, lineId: N.lineId[n]!, seen: N.quantity[n]!, lines }; setEditing(n); };
+  // Ein frischer Baum kann anders zählen: das offene Feld bleibt an seiner Position
+  useEffect(() => { const b = begun.current; if (editing !== null && b && N.lineId[editing] !== b.lineId) { const at = N.lineId.indexOf(b.lineId); setEditing(at < 0 ? null : at); } }, [N]);
   const saveQuantity = async (n: number, quantity: number | null) => {
     setEditing(null);
-    if (quantity === null || quantity === N.quantity[n]) return;
-    const a = ws.assembly(N.parent[n]!);
+    const b = begun.current;
+    if (!b || quantity === null || quantity === b.seen) return;
+    const a = b.assembly;
     try {
-      const { version, lines } = await freshLines(a), line = lines.find(l => l.id === N.lineId[n]);
+      const { version, lines } = await b.lines, line = lines.find(l => l.id === b.lineId);
+      if (line && line.quantity !== b.seen) { edits.clash(w('ebom.clash', { name: name(n), n: line.quantity === null ? w('ebom.asRequired') : displayValue(config, undefined, line.quantity, locale) })); return; }
       if (line) await edits.ebom(w('ebom.quantitySet', { name: name(n), n: displayValue(config, undefined, quantity, locale) }), [{ revisionId: a.revisionId, version, ops: [{ op: 'update', lineUid: line.lineUid, quantity }] }]);
     } catch (e) { edits.failed(e); }
   };
@@ -63,7 +70,7 @@ export function EbomPane({ rows, tree: folding }: { rows: Rows; tree: Tree }) {
       while (to >= 0 && to < rows.count && rows.level[to]! > rows.level[i]!) to += step;
       if (to >= 0 && to < rows.count && rows.level[to] === rows.level[i]) void move(n, rows.node[to]!, step < 0 ? 'before' : 'after');
     }
-    if (e.key === 'F2' && i >= 0 && can(i)) { e.preventDefault(); setEditing(n); }
+    if (e.key === 'F2' && i >= 0 && can(i)) { e.preventDefault(); edit(n); }
   };
   const paste = (e: ClipboardEvent) => { if ((e.target as Element).closest('input, textarea') || !target.open) return; const text = e.clipboardData.getData('text/plain'); if (text.trim()) { e.preventDefault(); setPasted(text); setDialog('paste'); } };
 
@@ -72,7 +79,7 @@ export function EbomPane({ rows, tree: folding }: { rows: Rows; tree: Tree }) {
     { key: 'name', title: t('parts.name'), width: 200, grow: 1, render: n => <><span className="num dim">{N.findNo[n]}</span> <span className={hidden.has(N.part[n]!) ? 'dim' : 'strong'}>{name(n)}</span></> },
     { key: 'number', title: t('parts.number'), width: 58, render: n => <span className="num dim cut">{P.number[N.part[n]!]}</span> },
     { key: 'quantity', title: t('tree.quantity'), width: 86, end: true, render: n => editing === n ? <QuantityCell value={N.quantity[n]!} label={w('ebom.quantityOf', { name: name(n) })} done={v => void saveQuantity(n, v)} />
-      : open(n) ? <button type="button" className="inline" tabIndex={-1} title={w('ebom.quantityHint')} onClick={() => setEditing(n)}>{N.quantity[n] == null ? w('ebom.asRequired') : displayValue(config, undefined, N.quantity[n]!, locale)} {N.unit[n]}</button>
+      : open(n) ? <button type="button" className="inline" tabIndex={-1} title={w('ebom.quantityHint')} onClick={() => edit(n)}>{N.quantity[n] == null ? w('ebom.asRequired') : displayValue(config, undefined, N.quantity[n]!, locale)} {N.unit[n]}</button>
         : <span>{N.quantity[n] == null ? w('ebom.asRequired') : displayValue(config, undefined, N.quantity[n]!, locale)} {N.unit[n]}</span> },
   ], [N, P, hidden, name, open, editing, config, locale, t, w]);
   const at = rows.rowOf(selection.ebom), proposals = alignment?.items.some(i => i.rows.some(r => r.proposal.length));
@@ -89,7 +96,7 @@ export function EbomPane({ rows, tree: folding }: { rows: Rows; tree: Tree }) {
     </div>
     {N.part.length === 0 ? <Empty icon="section" title={t('tree.none')}>{proposals && target.open ? <><p>{w('ebom.deriveHint')}</p><Button kind="main" onClick={() => ws.openTab('abgleich')}>{w('ebom.derive')}</Button></> : target.open && <p>{w('ebom.emptyHint')}</p>}</Empty>
       : rows.count === 0 ? <Empty icon="find" title={w('filter.none')} />
-        : <Table label={t('tree.title')} count={rows.count} row={i => rows.node[i]} rowKey={i => rows.node[i]} rowHeight={34} columns={columns} active={at} onActive={i => ws.pickLine(rows.node[i]!)} onOpen={i => { const n = rows.node[i]!; if (open(n)) setEditing(n); else if (rows.fold[i]) folding.toggle(n); }}
+        : <Table label={t('tree.title')} count={rows.count} row={i => rows.node[i]} rowKey={i => rows.node[i]} rowHeight={34} columns={columns} active={at} onActive={i => ws.pickLine(rows.node[i]!)} onOpen={i => { const n = rows.node[i]!; if (open(n)) edit(n); else if (rows.fold[i]) folding.toggle(n); }}
           tree={{ column: 'name', level: i => rows.level[i]!, open: i => rows.fold[i] ? rows.fold[i] === 2 : undefined, toggle: i => folding.toggle(rows.node[i]!) }} move={{ can, over, drop: (a, b, zone) => void move(rows.node[a]!, rows.node[b]!, zone) }} />}
     {dialog === 'add' && <AddDialog assembly={target} close={() => setDialog(null)} />}
     {dialog === 'paste' && <PasteDialog assembly={target} text={pasted} close={() => setDialog(null)} />}

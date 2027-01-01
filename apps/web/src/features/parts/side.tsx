@@ -12,12 +12,12 @@ import { useValueTexts, type Saver } from './saver.tsx';
 
 const SHORT = 8;
 export function WhereUsed({ id }: { id: number }) {
-  const { locale, t } = useSession(), [deep, setDeep] = useState(false), [all, setAll] = useState(false), found = useCall('part', 'whereUsed', { id, ...(deep && { all: true }), body: {} }, { placeholderData: old => old }), rows = found.data?.rows ?? [], shown = all ? rows : rows.slice(0, SHORT);
-  return <section><h2>{t('side.used')}{found.data && <span className="count">{showCount(found.data.total, locale)}</span>}</h2>
-    {(rows.length > 0 || deep) && <Checkbox checked={deep} onChange={setDeep}>{t('side.usedDeep')}</Checkbox>}
-    {found.data && !rows.length ? <p className="dim">{t('side.usedNone')}</p> : <ul className="links">{shown.map((r, i) => <li key={`${r.parent.revisionId}-${r.level}-${i}`}>{r.parent.hidden ? <span className="dim">{t('parts.hidden')}</span> : <Link to={['struktur', String(r.parent.id)]} style={{ paddingLeft: deep ? (r.level - 1) * 12 : 0 }}><span className="num dim">{r.parent.number}</span><span className="cut grow">{r.parent.name}</span>{r.substitute ? <Badge>{t('side.substitute')}</Badge> : <span className="num">{r.quantity === null ? t('side.asRequired') : `${r.quantity.toLocaleString(locale)} ${r.unit}`}</span>}</Link>}</li>)}</ul>}
+  const { locale, t } = useSession(), [deep, setDeep] = useState(false), [tops, setTops] = useState(false), [all, setAll] = useState(false), found = useCall('part', 'whereUsed', { id, ...((deep || tops) && { all: true }), body: {} }, { placeholderData: old => old }), rows = (found.data?.rows ?? []).filter((r, i, list) => !tops || (r.top && list.findIndex(x => x.top && x.parent.id === r.parent.id) === i)), shown = all ? rows : rows.slice(0, SHORT);
+  return <section><h2>{t('side.used')}{found.data && <span className="count">{showCount(tops ? rows.length : found.data.total, locale)}</span>}</h2>
+    {(rows.length > 0 || deep || tops) && <><Checkbox checked={deep && !tops} disabled={tops} onChange={setDeep}>{t('side.usedDeep')}</Checkbox><Checkbox checked={tops} onChange={setTops}>{t('side.usedTop')}</Checkbox></>}
+    {found.data && !rows.length ? <p className="dim">{t('side.usedNone')}</p> : <ul className="links">{shown.map((r, i) => <li key={`${r.parent.revisionId}-${r.level}-${i}`}>{r.parent.hidden ? <span className="dim">{t('parts.hidden')}</span> : <Link to={['struktur', String(r.parent.id)]} style={{ paddingLeft: deep && !tops ? (r.level - 1) * 12 : 0 }}><span className="num dim">{r.parent.number}</span><span className="cut grow">{r.parent.name}</span>{r.substitute ? <Badge>{t('side.substitute')}</Badge> : <span className="num">{r.quantity === null ? t('side.asRequired') : `${r.quantity.toLocaleString(locale)} ${r.unit}`}</span>}</Link>}</li>)}</ul>}
     {rows.length > SHORT && <Button kind="plain" small onClick={() => setAll(!all)}>{all ? t('parts.less') : t('parts.more', { n: rows.length - SHORT })}</Button>}
-    {all && found.data && found.data.total > rows.length && <p className="dim">{t('side.cut', { n: showCount(rows.length, locale) })}</p>}
+    {all && found.data && !tops && found.data.total > rows.length && <p className="dim">{t('side.cut', { n: showCount(rows.length, locale) })}</p>}
   </section>;
 }
 

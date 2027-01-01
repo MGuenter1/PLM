@@ -168,6 +168,16 @@ test('Liste: ausschließen, weitere Filter, verbaut in, Ansicht speichern', asyn
   await expect.poll(total).toBeLessThan(1000);
   await chips.getByRole('button', { name: 'nicht Freigegeben entfernen' }).click();
   await expect(title).toHaveText(/2\.038 Bauteile/);
+  // Ein genauer Wert lässt sich eintippen, und der neue Filter ist ohne Rollen zu sehen
+  await page.getByRole('button', { name: /^Weitere Filter/ }).click();
+  await page.keyboard.type('innendurch');
+  await page.getByRole('option', { name: /Innendurchmesser/ }).click();
+  const inner = page.locator('.facet', { has: page.getByRole('heading', { name: 'Innendurchmesser' }) });
+  await expect(inner).toBeInViewport();
+  for (const side of ['von', 'bis']) { await inner.getByRole('textbox', { name: `Innendurchmesser ${side}` }).fill('40'); await page.keyboard.press('Enter'); await expect(chips.getByText(new RegExp(`Innendurchmesser.* ${side} 40`))).toBeVisible(); }
+  await expect.poll(total).toBeLessThan(200);
+  await page.getByRole('button', { name: 'Alle Filter löschen' }).click();
+  await expect(title).toHaveText(/2\.038 Bauteile/);
   await page.getByRole('button', { name: /^Weitere Filter/ }).click();
   await page.keyboard.type('bestell');
   await page.getByRole('option', { name: /Bestellnummer/ }).click();

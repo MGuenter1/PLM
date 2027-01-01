@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type K
 import { keepPreviousData } from '@tanstack/react-query';
 import { Icon, Key, matchOptions, State, type IconName } from '@plm/ui';
 import { useAllCommands } from './commands.ts';
+import { UsageMark } from './features/parts/mark.tsx';
 import { useCall, useSession } from './session.tsx';
 
 interface Entry { key: string; group: string; icon: IconName; label: string; number?: string; extra?: ReactNode; run: () => void }
@@ -20,12 +21,13 @@ export function Search() {
     const rows = wanted && found.data ? found.data.filter(r => !r.hidden) : [], go = (path: string[], query: Record<string, string> = {}) => () => router.go({ path, query });
     const wording = new Map(commands.map(c => [c.key, c])), hits = matchOptions(commands.map(c => ({ value: c.key, label: c.label, hint: c.words ?? '' })), wanted);
     return [
-      ...rows.map((r): Entry => ({ key: `t${r.id}`, group: t('search.parts'), icon: look.classes.get(r.classKey)?.kind === 'assembly' ? 'folder' : 'cube', number: r.number, label: r.name, extra: <><span>{r.revision}</span><State state={r.state}>{states.get(r.state)}</State></>, run: go(['bauteile', String(r.id)]) })),
-      ...(rows.length ? [{ key: 'alle', group: t('search.parts'), icon: 'find' as const, label: t('search.all', { text: wanted }), run: go(['bauteile'], { text: wanted }) }] : []),
+      ...rows.map((r): Entry => ({ key: `t${r.id}`, group: t('search.parts'), icon: look.classes.get(r.classKey)?.kind === 'assembly' ? 'folder' : 'cube', number: r.number, label: r.name, extra: <><UsageMark usage={r.usage} /><span>{r.revision}</span><State state={r.state}>{states.get(r.state)}</State></>, run: go(['bauteile', String(r.id)]) })),
+      // Erst mit den fertigen Treffern: sonst steht es kurz bei denen zum alten Text und wird versehentlich getroffen
+      ...(rows.length && settled ? [{ key: 'alle', group: t('search.parts'), icon: 'find' as const, label: t('search.all', { text: wanted }), run: go(['bauteile'], { text: wanted }) }] : []),
       ...rows.filter(r => look.classes.get(r.classKey)?.kind === 'assembly').slice(0, 3).map((r): Entry => ({ key: `s${r.id}`, group: t('search.structure'), icon: 'section', number: r.number, label: r.name, run: go(['struktur', String(r.id)]) })),
       ...hits.map(h => wording.get(h.value)!).map((c): Entry => ({ key: `b${c.key}`, group: t('search.commands'), icon: c.icon ?? 'command', label: c.label, run: c.run })),
     ];
-  }, [found.data, wanted, commands, look, states, router, t]);
+  }, [found.data, settled, wanted, commands, look, states, router, t]);
   const at = Math.min(active, entries.length - 1);
   useEffect(() => { const el = panel.current; if (!el) return; if (open && !el.matches(':popover-open')) el.showPopover(); if (!open && el.matches(':popover-open')) el.hidePopover(); }, [open]);
   useEffect(() => { if (open) document.getElementById(`${id}-${at}`)?.scrollIntoView({ block: 'nearest' }); }, [open, at, id]);

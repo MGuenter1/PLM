@@ -139,7 +139,7 @@ export async function planPartsImport(ctx: Ctx, sheet: Sheet, body: TableImport,
   }
 
   const samples: Sample[] = [...goodUpdates.slice(0, 200).map((u): Sample => ({ row: u.row, action: 'updated', number: u.part.number, name: u.values.name ?? u.revision.name, before: u.before, after: u.after })),
-    ...goodFresh.slice(0, 200).map((f): Sample => ({ row: f.row, action: 'created', number: f.input.number ?? '', name: plans.get(f.row)!.name, before: {}, after: { $class: classLabel(config, f.input.classKey, locale), ...plans.get(f.row)!.attrs } }))].sort((a, b) => a.row - b.row).slice(0, 200)
+    ...goodFresh.slice(0, 200).map((f): Sample => ({ row: f.row, action: 'created', number: f.input.number ?? '', name: plans.get(f.row)!.name, before: {}, after: { $class: classLabel(config, f.input.classKey, locale), $area: f.input.areaId, ...plans.get(f.row)!.attrs } }))].sort((a, b) => a.row - b.row).slice(0, 200)
     .map(s => ({ ...s, before: visible(s.before), after: visible(s.after) }));
   /** Berechnetes kann sich mitändern, ohne dass die Person es sehen darf */
   function visible(values: Record<string, AttrValue | null>) { return Object.fromEntries(Object.entries(values).filter(([k]) => { const d = defs.get(k); return !d?.readRoles?.length || d.readRoles.some(x => actor.roles.has(x)); })); }

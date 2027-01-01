@@ -74,7 +74,7 @@ export class Overlay {
       const path = figure.lines.map(l => { let pen = 'M'; return l.map(q => { const p = project(q); if (p.depth <= 0) { pen = 'M'; return ''; } const s = `${pen}${p.x.toFixed(1)} ${p.y.toFixed(1)}`; pen = 'L'; return s; }).join(''); }).join('');
       halo.setAttribute('d', path); line.setAttribute('d', path);
       dots.forEach((c, i) => { const p = project(figure.dots![i]!); c.setAttribute('visibility', p.depth > 0 ? 'visible' : 'hidden'); c.setAttribute('cx', p.x.toFixed(1)); c.setAttribute('cy', p.y.toFixed(1)); });
-      if (label) { const p = project(figure.label!.at); label.style.display = p.depth > 0 ? '' : 'none'; label.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(${figure.kind === 'hover' ? '14px,14px' : '-50%,-50%'})`; }
+      if (label) { const p = project(figure.label!.at); label.style.display = p.depth > 0 ? '' : 'none'; label.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(${figure.kind !== 'hover' ? '-50%,-50%' : `${p.x > this.root.clientWidth - 200 ? 'calc(-100% - 14px)' : '14px'},${p.y > this.root.clientHeight - 60 ? 'calc(-100% - 14px)' : '14px'}`})`; }
     }
   }
   dispose(): void { this.root.remove(); }

@@ -76,6 +76,28 @@ test('Stückliste ausgeben, Menge ändern, einlesen, rückgängig', async ({ pag
   await expect(page.getByText('Keine Änderung. Die Datei entspricht dem Stand im System.')).toBeVisible();
 });
 
+test('Gesamtbedarf mit Lieferant und Bestellnummer ausgeben, Gesperrtes fällt auf', async ({ page }) => {
+  await open(page);
+  await find(page, '100100');
+  await page.getByRole('button', { name: 'Stückliste öffnen' }).click();
+  await page.locator('.paneltools').getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await page.getByRole('menuitem', { name: 'Gesamtbedarf und Masse' }).click();
+  await expect(page.locator('dialog strong', { hasText: /^Masse gesamt: .* kg$/ })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Mit Lieferant und Bestellnummer ausgeben' }).click();
+  const dialog = page.getByRole('dialog', { name: /Gesamtbedarf ausgeben/ });
+  await dialog.getByRole('button', { name: 'Ausgeben' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Tabelle zum Kopieren' })).toHaveValue(/^Nummer\t.*Masse gesamt \[kg\]\t.*Lieferant\tBestellnummer/);
+  await dialog.getByRole('button', { name: 'Schließen' }).last().click();
+  await page.keyboard.press('Escape');
+  // Ein gesperrtes Teil ist schon in der Suche als solches zu erkennen
+  await find(page, '100412');
+  await page.locator('.sheet').getByLabel('Verwendbarkeit').click();
+  await page.getByRole('option', { name: 'Gesperrt' }).click();
+  await expect(page.locator('.sheet .badge', { hasText: 'Gesperrt' })).toBeVisible();
+  await page.locator('#search').fill('100412');
+  await expect(page.getByRole('option', { name: /100412/ }).first()).toContainText('Gesperrt');
+});
+
 test('Vergleich zweier Revisionen ausgeben', async ({ page }) => {
   await open(page);
   await find(page, '100100');

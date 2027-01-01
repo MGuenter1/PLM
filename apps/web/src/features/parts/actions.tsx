@@ -115,11 +115,12 @@ export function SwapDialog({ detail, merge, close, done }: { detail: { part: { i
     void queries.invalidateQueries({ queryKey: ['part'] }); close(); done?.();
     toasts.show({ text: merge ? t('action.merged', { a: part.number, b: name }) : t('action.replaced', { a: part.number, b: name, n: out.affected.length }) });
     if (merge) router.go({ path: ['bauteile', String(other)], query: {} });
+    else if ('changeId' in out && out.changeId) router.go({ path: ['aenderungen', String(out.changeId)], query: {} });   // dort geht es weiter: prüfen und freigeben
   });
   return <Dialog open onClose={close} title={t(merge ? 'action.mergeTitle' : 'action.replaceTitle', { number: part.number })} footer={<><Button onClick={close}>{t('cancel')}</Button><Button kind="main" busy={busy} disabled={!plan || (!merge && !plan.affected.length)} onClick={() => { void go(); }}>{t(merge ? 'action.merge' : 'action.replace')}</Button></>}>
     <div className="form"><p>{t(merge ? 'action.mergeHint' : 'action.replaceHint')}</p>
       <Field label={t(merge ? 'action.into' : 'action.with')} required><Select<number> load={(text, signal) => references.find('part', text, signal).then(list => list.filter(o => o.value !== part.id))} value={other} shown={name} onChange={(v, o) => choose(v, o && `${o.hint} ${o.label}`)} /></Field>
-      <Trouble error={error} />{plan && <AffectedList rows={plan.affected} />}<p className="dim">{t('action.hiddenHint')}</p></div>
+      <Trouble error={error} />{plan && <AffectedList rows={plan.affected} />}{plan?.skipped && <Notice><p>{t('action.skipped', { n: plan.skipped.length })}</p><ul className="links">{plan.skipped.slice(0, 50).map(s => <li key={s.part.id}><Link to={['bauteile', String(s.part.id)]}><span className="num dim">{s.part.number}</span><span className="cut grow">{s.part.name}</span><span className="dim">{t(`action.skipped.${s.reason}`)}</span></Link></li>)}</ul></Notice>}<p className="dim">{t('action.hiddenHint')}</p></div>
   </Dialog>;
 }
 

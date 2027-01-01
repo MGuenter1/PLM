@@ -6,14 +6,12 @@ import { entriesOf, isVisible, normalizeAttrs, validateAttrs } from '@plm/core/a
 import { buildName, nameRuleOf } from '@plm/core/naming';
 import { AttributeField, Button, Checkbox, Empty, Field, Icon, Key, Notice, Select, State, TextInput, useToasts } from '@plm/ui';
 import { showValue } from '../../format.ts';
+import { lastChoice, LAST } from './last.ts';
 import { editAreas, Link, problemOf, useCall, useSession, useTitle, type Session } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
 import { Trouble } from './actions.tsx';
 import { attrsOf, clean, same, type Detail } from './edit.ts';
 import { useReferences } from './references.ts';
-
-const LAST = 'plm.anlegen';
-const last = (): { classKey?: string; areaId?: number } => { try { return JSON.parse(localStorage.getItem(LAST) ?? '{}') as object; } catch { return {}; } };
 
 export function NewPart({ classKey, copy }: { classKey: string | undefined; copy: { part: number; revision: number } | undefined }) {
   const session = useSession(), { t } = session, source = useCall('part', 'partGet', { id: copy?.part ?? 0, ...(copy && { revision: copy.revision }), body: {} }, { enabled: !!copy });
@@ -36,7 +34,7 @@ function startOf(config: Session['config'], classKey: string, source: Detail | u
 function NewForm({ source, classKey: wanted }: { source: Detail | undefined; classKey: string | undefined }) {
   const session = useSession(), { client, config, label, locale, look, router, t } = session, toasts = useToasts(), queries = useQueryClient(), references = useReferences(), areas = editAreas(session), form = useRef<HTMLFormElement>(null);
   const classes = useMemo(() => config.classes.filter(c => c.active && c.selectable).sort((a, b) => a.sort - b.sort).map(c => ({ value: c.key, label: label(c.label), ...(c.parentKey && { group: label(look.classes.get(c.parentKey)?.label) }) })), [config, label, look]);
-  const [classKey, setClass] = useState<string | null>(() => [source?.part.classKey, wanted, last().classKey].find(k => classes.some(c => c.value === k)) ?? null), [areaId, setArea] = useState<number>(() => [source?.part.areaId, last().areaId].find(id => areas.some(a => a.id === id)) ?? areas[0]!.id);
+  const [classKey, setClass] = useState<string | null>(() => [source?.part.classKey, wanted, lastChoice().classKey].find(k => classes.some(c => c.value === k)) ?? null), [areaId, setArea] = useState<number>(() => [source?.part.areaId, lastChoice().areaId].find(id => areas.some(a => a.id === id)) ?? areas[0]!.id);
   const [values, setValues] = useState<Attrs>(() => classKey ? startOf(config, classKey, source) : {}), [touched, setTouched] = useState<ReadonlySet<string>>(new Set()), [tried, setTried] = useState(false);
   const [name, setName] = useState(source && classKey && !nameRuleOf(config, classKey) ? source.revision.name : ''), [all, setAll] = useState(false), [ebom, setEbom] = useState(true), [note, setNote] = useState(''), [error, setError] = useState<unknown>(null), [busy, setBusy] = useState(false), [exact, setExact] = useState<Output<'duplicates'>>([]);
   const cls = classKey ? look.classes.get(classKey) : undefined, rule = classKey ? nameRuleOf(config, classKey) : undefined, attrs = useMemo(() => classKey ? normalizeAttrs(config, classKey, values) : {}, [config, classKey, values]);
@@ -94,7 +92,7 @@ function NewForm({ source, classKey: wanted }: { source: Detail | undefined; cla
         <div className="row buttons"><button type="submit" className={`button main ${busy ? 'busy' : ''}`} aria-disabled={busy || undefined} disabled={needNote && !note.trim()}>{t('action.create')}</button><Button busy={busy} disabled={needNote && !note.trim()} onClick={() => { void create(true); }}>{t('new.another')}</Button><Button kind="plain" onClick={() => router.go({ path: ['bauteile', ...(source ? [String(source.part.id)] : [])], query: {} })}>{t('cancel')}</Button><span className="dim"><Key>{t('new.key')}</Key></span></div>
       </>}
     </div>
-    <aside><section aria-live="polite"><h2>{t('new.similar')}</h2>{!classKey ? <p className="dim">{t('new.similarHint')}</p> : !hits.length ? <p className="dim">{t('new.similarNone')}</p> : <ul className="similar">{hits.map(h => <Hit key={h.part.id} hit={h} attrs={attrs} />)}</ul>}</section></aside></div>
+    <aside><section aria-live="polite"><h2>{t('new.similar')}</h2>{!classKey ? <p className="dim">{t('new.similarHint')}</p> : !hits.length ? <p className="dim">{t(asked.name || Object.keys(asked.attrs).length ? 'new.similarNone' : 'new.similarHint')}</p> : <ul className="similar">{hits.map(h => <Hit key={h.part.id} hit={h} attrs={attrs} />)}</ul>}</section></aside></div>
   </form>;
 }
 

@@ -43,6 +43,19 @@ test('Vom neuen Bauteil bis zur freigegebenen Stückliste, mit zwei Personen', a
   await expect(kai.getByText(new RegExp(`${number}.* hinzugefügt`)).or(kai.getByText(/hinzugefügt/)).first()).toBeVisible();
   expect(await audit(kai)).toEqual([]);
 
+  // ----- Zwei Fenster ändern dieselbe Menge: das zweite überschreibt nichts und sagt, was dort jetzt steht -----
+  const other = await kai.context().newPage(), ring = (page: Page) => page.getByRole('treegrid', { name: 'Struktur' }).getByRole('row', { name: /Distanzring/ }).first(), quantity = (page: Page) => page.getByRole('textbox', { name: /^Menge von Distanzring/ });
+  await other.goto(kai.url());
+  await other.getByRole('treegrid', { name: 'Struktur' }).getByRole('row', { name: ASSEMBLY }).first().getByRole('button', { name: 'Aufklappen' }).click();
+  for (const page of [kai, other]) await ring(page).getByTitle('Menge ändern (F2)').click();
+  await quantity(kai).fill('3'); await quantity(other).fill('4');
+  await quantity(kai).press('Enter');
+  await expect(ring(kai)).toContainText('3 Stk');
+  await quantity(other).press('Enter');
+  await expect(other.getByText(/Deine (Änderung|Menge) wurde nicht gespeichert/).first()).toBeVisible();
+  await expect(ring(other)).toContainText('3 Stk');
+  await other.close();
+
   // ----- … und gibt es in einer Änderung zur Prüfung -----
   await nav(kai, 'Änderungen');
   await kai.screenshot({ path: 'test-results/durchlauf-2.png' });

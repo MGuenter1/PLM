@@ -10,6 +10,7 @@ import type { Detail } from './edit.ts';
 import { useSaver } from './saver.tsx';
 import { Comments, Documents, History, WhereUsed } from './side.tsx';
 import { PartLink, Values } from './values.tsx';
+import { UsageMark } from './mark.tsx';
 import { remember } from './recent.ts';
 
 const LINES = 12;
@@ -39,7 +40,7 @@ export function PartSheet({ id, revision, field }: { id: number; revision: numbe
   return (
     <article className="sheet">
       <div className="top">
-        <div className="grow"><p className="dim row"><span className="num">{part.number}</span><span>{label(cls?.label)}</span><span>{label(config.areas.find(a => a.id === part.areaId)?.name)}</span>{part.usage !== 'active' && <strong>{t(`usage.${part.usage}`)}</strong>}<State state={r.state}>{states.get(r.state)}</State></p><h1>{r.names[locale] ?? r.name}</h1></div>
+        <div className="grow"><p className="dim row"><span className="num">{part.number}</span><span>{label(cls?.label)}</span><span>{label(config.areas.find(a => a.id === part.areaId)?.name)}</span><UsageMark usage={part.usage} /><State state={r.state}>{states.get(r.state)}</State></p><h1>{r.names[locale] ?? r.name}</h1></div>
         <Actions detail={detail.data} saver={saver} bundled={bundled} extra={<>
           <Button icon="eye" aria-pressed={!!part.subscribed} title={t('side.watchHint')} onClick={() => { void watch(); }}>{t(part.subscribed ? 'side.watched' : 'side.watch')}</Button>
           {previous && <Button icon="compare" onClick={() => router.go({ path: ['bauteile', 'vergleich'], query: { links: String(previous.id), rechts: String(r.id), von: String(id), nach: String(id) } })}>{t('compare.open')}</Button>}

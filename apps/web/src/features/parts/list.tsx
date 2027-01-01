@@ -12,6 +12,7 @@ import { SwapDialog } from './actions.tsx';
 import { comparePlace } from './edit.ts';
 import { FacetBox, filterText, QuickFilters, readFilters, SYSTEM_COLUMNS, SYSTEM_FILTERS, useFilterTexts, type Filter } from './filters.tsx';
 import { useValueTexts } from './saver.tsx';
+import { UsageMark } from './mark.tsx';
 import { Views } from './views.tsx';
 
 const AddToChange = lazy(() => import('../changes/dialogs.tsx'));
@@ -49,7 +50,7 @@ export function PartList() {
   useTitle(t('nav.parts'));
   const go = (next: Record<string, string>) => router.go({ path: ['bauteile'], query: { ...query, ...next } }), change = (key: string, next: Filter[]) => go({ filter: filterText([...filters.filter(f => f.key !== key), ...next]) });
   const columns = useMemo((): Column<PartRow>[] => [
-    { key: '$number', title: t('parts.number'), width: 74, render: r => <Link className="num" tabIndex={-1} to={['bauteile', String(r.id)]}>{r.number}</Link> }, { key: '$name', title: t('parts.name'), width: 180, grow: 1, render: r => <span className="cut strong">{r.name}</span> },
+    { key: '$number', title: t('parts.number'), width: 74, render: r => <Link className="num" tabIndex={-1} to={['bauteile', String(r.id)]}>{r.number}</Link> }, { key: '$name', title: t('parts.name'), width: 180, grow: 1, render: r => <span className="row"><span className="cut strong">{r.name}</span><UsageMark usage={r.usage} /></span> },
     { key: '$revision', title: t('parts.revision'), width: 44, render: r => r.revision }, { key: '$state', title: t('parts.state'), width: 124, render: r => <State state={r.state}>{texts.state(r.state)}</State> },
     ...chosen.map((key): Column<PartRow> => {
       const d = look.defs.get(key);
@@ -67,6 +68,9 @@ export function PartList() {
   const range = async (from: number, to: number): Promise<RowKey[]> => { const out: RowKey[] = []; for (let at = from; at <= to; at += 500) out.push(...(await client.call('partsQuery', { body: { ...ask, columns: [], facets: [], offset: at, limit: Math.min(500, to - at + 1) } })).rows.map(r => { seen.current.set(r.revisionId, r); return r.revisionId; })); return out; };
   // Für „In Änderung aufnehmen“ braucht es die Teile selbst. Eines mehr als erlaubt genügt, damit der Dialog die Grenze zeigt.
   const chosenParts = async (): Promise<PartRow[]> => { const keys = everything ? await range(0, Math.min(first.data!.total, 501) - 1) : [...chosenRows]; return keys.flatMap(k => seen.current.get(k) ?? []); };
+  // Ein neuer Filter steht unten in der Spalte und soll trotzdem zu sehen sein
+  const added = useRef<string | null>(null);
+  useEffect(() => { const box = added.current && first.data?.facets[added.current] && document.getElementById(`filter-${added.current}`); if (box) { added.current = null; box.scrollIntoView({ block: 'nearest' }); } }, [first.data]);
   if (!first.data) return <Waiting error={first.error} retry={first.refetch} />;
 
   const { total, facets: found, tookMs } = first.data, [sortKey, sortDir] = sort.split(' '), groups = new Map(config.groups.map(g => [g.key, label(g.label)])), mayEdit = editAreas(session).length > 0;
@@ -76,7 +80,7 @@ export function PartList() {
     <Split id="bauteile" left={{ label: t('parts.filters'), size: 272, min: 200, max: 420, content: <>
       <QuickFilters filters={filters} onChange={next => go({ filter: filterText(next) })} within={within} onWithin={id => go({ in: id === null ? '' : String(id) })} />
       {asked.map(key => found[key] && <FacetBox key={key} name={key} facet={found[key]} filters={filters.filter(f => f.key === key)} onChange={next => change(key, next)} onRemove={extra.includes(key) ? () => go({ mehr: extra.filter(k => k !== key).join(' '), filter: filterText(filters.filter(f => f.key !== key)) }) : undefined} />)}
-      <section className="facet"><Select small label={t('parts.addFilter')} placeholder={t('parts.addFilter')} options={addable} value={null} onChange={k => { if (k) go({ mehr: [...extra, k].join(' ') }); }} /></section></> }}>
+      <section className="facet"><Select small label={t('parts.addFilter')} placeholder={t('parts.addFilter')} options={addable} value={null} onChange={k => { if (k) { added.current = k; go({ mehr: [...extra, k].join(' ') }); } }} /></section></> }}>
       <div className="top"><h1 aria-live="polite" className="grow">{total === 1 ? t('parts.countOne') : t('parts.count', { n: showCount(total, locale) })} <small className="dim">{t('parts.took', { ms: displayValue(config, undefined, tookMs, locale) })}</small></h1>
         {mayEdit && <Link className="button main" to={['bauteile', 'neu']} query={only?.length === 1 ? { klasse: only[0]! } : {}}><Icon name="plus" />{t('new.title')}</Link>}{mayEdit && <Link className="button" to={['bauteile', 'einlesen']}><Icon name="upload" />{t('io.import')}</Link>}
         <Views query={query} go={next => router.go({ path: ['bauteile'], query: next })} />

@@ -6,6 +6,7 @@ import type { ImportReport, ImportRow, Input, Job, Label, PartRow } from '@plm/c
 import type { Static } from '@sinclair/typebox';
 import { canSee, demand, loadAccess } from '../access/actor.ts';
 import { goalOf, missingFor } from '../config/attributes.ts';
+import { guessClass } from '../config/naming.ts';
 import { readFile, readVisibleFile } from '../files/uploads.ts';
 import { enqueue, readJob } from '../jobs/runner.ts';
 import { revisionCode } from '../numbers.ts';
@@ -157,12 +158,13 @@ async function propose({ db, actor, job, input, file, converted }: Proposal): Pr
   // Was nur als Referenz verbaut ist, etwa die Einbauumgebung, braucht keine Bauteile
   const real = new Set([root]);
   for (const queue = [root]; queue.length;) { const m = queue.shift()!; models[m]!.children.forEach((c, n) => { if (!real.has(c.model) && !result.positions[m]![n]!.reference) { real.add(c.model); queue.push(c.model); } }); }
-  // Bauteile mit derselben Form oder demselben Namen als Vorschlag
+  // Bauteile mit derselben Form oder demselben Namen als Vorschlag, auch wenn der vorhandene Name weitergeht („… M5×16 – 8.8“). Von selbst verknüpft wird nur der genaue Name.
   const lone = models.flatMap((m, i) => (olds.get(design[i]!)?.partId ?? null) === null ? [{ i, name: m.name.toLowerCase(), geometry: m.shape >= 0 ? geometry[m.shape] : null }] : []), candidates = new Map<number, number[]>(), named = new Map<number, number>();
   for (const c of await db.query<{ i: number; part: number; free: boolean; named: boolean }>(
     `with w as (select * from jsonb_to_recordset($1::jsonb) as w(i int, name text, geometry bigint))
      select w.i, p.id as part, false as free, false as named from w join design_revision dr on dr.geometry_id = w.geometry join design d on d.latest_revision_id = dr.id join part_design pd on pd.design_id = d.id join part p on p.id = pd.part_id where p.merged_into is null and ($2::bigint[] is null or p.area_id = any($2))
-     union select w.i, p.id, not exists (select 1 from part_design x where x.part_id = p.id and x.role = 'primary'), true from w join part_revision r on lower(r.name) = w.name join part p on p.latest_revision_id = r.id where p.merged_into is null and ($2::bigint[] is null or p.area_id = any($2)) order by 1, 4, 2`, [JSON.stringify(lone), areas])) {
+     union select w.i, p.id, not exists (select 1 from part_design x where x.part_id = p.id and x.role = 'primary'), true from w join part_revision r on lower(r.name) = w.name join part p on p.latest_revision_id = r.id where p.merged_into is null and ($2::bigint[] is null or p.area_id = any($2))
+     union select w.i, p.id, false, false from w join part_revision r on name_key(r.name) ~>=~ name_key(w.name) and name_key(r.name) ~<~ (name_key(w.name) || U&'\\FFFF') and substr(name_key(r.name), length(name_key(w.name)) + 1, 1) !~ '[0-9a-z]' join part p on p.latest_revision_id = r.id where length(name_key(w.name)) >= 6 and p.merged_into is null and ($2::bigint[] is null or p.area_id = any($2)) order by 1, 4, 2`, [JSON.stringify(lone), areas])) {
     const list = candidates.get(c.i) ?? candidates.set(c.i, []).get(c.i)!;
     if (!list.includes(c.part) && list.length < 5) list.push(c.part);
     if (c.named && c.free) named.set(c.i, named.has(c.i) ? -1 : c.part);
@@ -313,8 +315,7 @@ export async function confirmImport(ctx: Ctx, { id, body }: Input<'importConfirm
   await db.query('update design d set name = coalesce(w.name, d.name), kind = w.kind from jsonb_to_recordset($1::jsonb) as w(design bigint, name text, kind text) where d.id = w.design', [json(report.base)]);
 
   // ----- Bauteile -----
-  const usual = (kind: 'part' | 'assembly') => config.classes.filter(c => c.active && c.selectable && c.parentKey && c.kind === (kind === 'assembly' ? 'assembly' : 'component')).sort((a, b) => a.sort - b.sort)[0]?.key ?? '';
-  const plan = create.map(({ row, input, at }) => ({ row, at, input: { classKey: usual(row.kind), areaId: report.areaId, name: row.name, attrs: {}, ...(at === null && { duplicateNote: `Aus „${report.fileName}“ eingelesen` }), ...input, designRevisionId: row.revisionId } satisfies NewPart }));
+  const plan = create.map(({ row, input, at }) => ({ row, at, input: { classKey: guessClass(config, row.name, row.kind) ?? '', areaId: report.areaId, name: row.name, attrs: {}, ...(at === null && { duplicateNote: `Aus „${report.fileName}“ eingelesen` }), ...input, designRevisionId: row.revisionId } satisfies NewPart }));
   const make = async (list: typeof plan, pathOf: (path: string) => string) => {
     if (!list.length) return;
     const made = await createParts(ctx, list.map(p => p.input)).catch((error: unknown) => {

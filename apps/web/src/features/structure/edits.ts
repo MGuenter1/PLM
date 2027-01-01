@@ -16,6 +16,8 @@ export interface Edits {
   /** Macht das Ergebnis einer Änderung an der EBOM ungeschehen */
   back(result: EbomEditManyResult): () => Promise<unknown>;
   failed(error: unknown): void;
+  /** Jemand war schneller: nichts speichern, sagen warum und den neuen Stand zeigen */
+  clash(text: string): void;
 }
 
 export function useEdits(): Edits {
@@ -24,7 +26,7 @@ export function useEdits(): Edits {
     const fresh = () => queries.invalidateQueries({ queryKey: ['part'] });
     const failed = (error: unknown) => {
       const p = problemOf(error), more = [...new Set(p?.fields?.map(f => label(f.message)))].slice(0, 3).join(' ');
-      show({ tone: 'bad', text: p ? p.code === 'validation' && more ? more : [label(p.message), more].filter(Boolean).join(' ') : w('failed') });
+      show({ tone: 'bad', text: p ? p.code === 'conflict' && p.current !== undefined ? w('clash') : p.code === 'validation' && more ? more : [label(p.message), more].filter(Boolean).join(' ') : w('failed') });
       if (p?.code === 'conflict') void fresh();
     };
     const back: Edits['back'] = result => async () => { await client.call('ebomEditMany', { body: { edits: result.edits.map(e => ({ revisionId: e.revisionId, version: e.version, ops: e.undo })) } }); await fresh(); };
@@ -38,7 +40,7 @@ export function useEdits(): Edits {
       } catch (error) { failed(error); return null; } finally { setRunning(n => n - 1); }
     };
     return {
-      run, back, failed,
+      run, back, failed, clash: text => { show({ tone: 'bad', text }); void fresh(); },
       ebom: (text, list) => run(text, () => client.call('ebomEditMany', { body: { edits: list } }), back),
       design: async (text, id, version, ops) => await run(text, () => client.call('designEdit', { id, body: { version, ops } }), r => () => client.call('designEdit', { id, body: { version: r.version, ops: r.undo } })) !== null,
     };
