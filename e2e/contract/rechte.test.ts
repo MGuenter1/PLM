@@ -84,7 +84,7 @@ describe.each(adapters)('Rechte %s', (_, open) => {
     if (me !== people.K) return { id: job ??= await start() };
     return { id: await start() };
   };
-  const start = async () => { const j = await people.K.call('importStart', { body: { fileId: await import_(people.K, 'halter.step'), areaId: area, createParts: 'none' } }); await until(async () => (await people.K.call('jobGet', { id: j.id, body: {} })).state !== 'running' && (await people.K.call('jobGet', { id: j.id, body: {} })).state !== 'waiting'); return j.id; };
+  const start = async () => { const j = await people.K.call('importStart', { body: { fileId: await import_(people.K, 'halter.step'), areaId: area, createParts: 'none' } }); await until(async () => ['done', 'failed'].includes((await people.K.call('jobGet', { id: j.id, body: {} })).state)); return j.id; };
 
   const tryIt = async (c: Client, name: RouteName, input: object): Promise<string> => { try { await (c.call as (n: RouteName, i: unknown) => Promise<unknown>)(name, { body: {}, ...input }); return 'ok'; } catch (e) { if (!(e instanceof ClientError)) throw e; return e.problem.code; } };
   // Ein Entwurf, den es gerade nicht gibt, oder eine Kennung, die nur das Recht prüft: diese Antworten heißen „durfte“
