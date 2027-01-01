@@ -167,6 +167,78 @@ test('Anlegen zeigt Ähnliches beim Tippen und verlangt für Doppeltes einen Gru
   await expect(main.getByRole('textbox', { name: 'Zähnezahl' })).toHaveValue('54');   // das nächste Teil der Reihe
 });
 
+test('Liste: ausschließen, weitere Filter, verbaut in, Ansicht speichern', async ({ page }) => {
+  await open(page);
+  await page.getByRole('link', { name: 'Bauteile', exact: true }).click();
+  const title = page.getByRole('heading', { level: 1 }), chips = page.locator('.chips'), total = async () => Number((await title.innerText()).match(/^([\d.]+)/)![1]!.replace('.', ''));
+  await expect(title).toHaveText(/2\.038 Bauteile/);
+  const box = page.locator('.facet', { has: page.getByRole('heading', { name: 'Status' }) });
+  await box.getByRole('button', { name: 'Freigegeben ausschließen' }).click();
+  await expect(chips.getByText('nicht Freigegeben')).toBeVisible();
+  await expect.poll(total).toBeLessThan(1000);
+  await chips.getByRole('button', { name: 'nicht Freigegeben entfernen' }).click();
+  await expect(title).toHaveText(/2\.038 Bauteile/);
+  await page.getByRole('button', { name: /^Weitere Filter/ }).click();
+  await page.keyboard.type('bestell');
+  await page.getByRole('option', { name: /Bestellnummer/ }).click();
+  await page.getByRole('searchbox', { name: 'Bestellnummer enthält' }).fill('6306');
+  await page.keyboard.press('Enter');
+  await expect(chips.getByText('Bestellnummer enthält „6306“')).toBeVisible();
+  await expect.poll(total).toBeLessThan(20);
+  await page.getByRole('button', { name: 'Alle Filter löschen' }).click();
+  await page.getByRole('button', { name: /^Verbaut in Baugruppe/ }).click();
+  await page.keyboard.type('100400');
+  await page.getByRole('option', { name: /100400/ }).click();
+  await expect(title).toHaveText(/^[78] Bauteile/);
+  await page.getByRole('checkbox', { name: 'ohne 3D-Modell' }).check();
+  await expect(chips.getByText('ohne 3D-Modell')).toBeVisible();
+  await shot(page, 'liste-filter');
+  await page.getByRole('button', { name: 'Ansichten' }).click();
+  await page.getByRole('button', { name: 'Ansicht speichern' }).click();
+  await page.getByRole('dialog').getByRole('textbox', { name: /Name/ }).fill('Zwischenwelle ohne 3D');
+  await shot(page, 'ansicht-speichern');
+  await page.getByRole('dialog').getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('Ansicht „Zwischenwelle ohne 3D“ gespeichert')).toBeVisible();
+  await page.getByRole('button', { name: 'Alle Filter löschen' }).click();
+  await expect(title).toHaveText(/2\.038 Bauteile/);
+  await page.getByRole('button', { name: /Zwischenwelle ohne 3D/ }).click();
+  await shot(page, 'ansichten');
+  await page.getByRole('dialog', { name: 'Ansichten' }).getByRole('button', { name: 'Zwischenwelle ohne 3D', exact: true }).click();
+  await expect(chips.getByText('ohne 3D-Modell')).toBeVisible();
+});
+
+test('Massenänderung zeigt vorher, was geschieht, und lässt sich zurücknehmen', async ({ page }) => {
+  await open(page, `#x-${Buffer.from(`bauteile?filter=${encodeURIComponent(JSON.stringify([{ key: '$class', op: 'in', values: ['zahnrad'] }]))}`).toString('hex')}`);
+  await expect(page.getByRole('heading', { name: /^40 Bauteile/ })).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Alle auswählen' }).check();
+  await expect(page.getByText('40 Bauteile ausgewählt')).toBeVisible();
+  await page.getByRole('button', { name: 'Gemeinsam ändern' }).click();
+  const dialog = page.getByRole('dialog', { name: '40 Bauteile ändern' });
+  await dialog.getByRole('button', { name: /Angabe wählen/ }).click();
+  await page.keyboard.type('qualit');
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('button', { name: /^Qualität Auswählen/ }).click();
+  await page.getByRole('option', { name: 'DIN 6' }).click();
+  await expect(dialog.getByText('ändern sich direkt')).toBeVisible();
+  await dialog.getByRole('radio', { name: 'Freigegebene bekommen eine neue Revision' }).click();
+  await dialog.getByRole('textbox', { name: 'Titel der Änderung' }).fill('Verzahnung verfeinern');
+  await expect(dialog.getByText(/Wert stimmt schon|bekommen eine neue Revision/).last()).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /^\d+ ändern$/ })).toBeEnabled();
+  await shot(page, 'massenaenderung');
+  await dialog.getByRole('button', { name: /^\d+ ändern$/ }).click();
+  await expect(page.getByText(/\d+ Bauteile geändert/)).toBeVisible();
+  await expect(page.getByText('40 Bauteile ausgewählt')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Rückgängig' }).last().click();
+  await expect(page.getByText(/Zurückgenommen: \d+ Bauteile geändert/)).toBeVisible();
+  // Zwei auswählen und vergleichen
+  const boxes = page.getByRole('grid').getByRole('checkbox', { name: 'Zeile auswählen' });
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await shot(page, 'auswahl');
+  await page.getByRole('button', { name: 'Vergleichen' }).click();
+  await expect(page.getByRole('heading', { name: 'Vergleich' })).toBeVisible();
+});
+
 test('Stückliste lässt sich aufklappen, Klassen lassen sich ansehen', async ({ page }) => {
   await open(page);
   await find(page, '100100');

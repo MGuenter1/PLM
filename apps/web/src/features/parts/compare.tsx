@@ -6,10 +6,8 @@ import { Button, Empty, Icon, Segments, State, Switch } from '@plm/ui';
 import { showDay, showValue } from '../../format.ts';
 import { Link, useCall, useSession, useTitle } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
-import { attrsOf, same, type Detail } from './edit.ts';
+import { attrsOf, comparePlace, same, type Detail } from './edit.ts';
 
-/** Adresse eines Vergleichs: `links` und `rechts` sind Revisionen, `von` und `nach` ihre Bauteile */
-export const comparePlace = (left: { part: number; revision: number }, right: { part: number; revision: number }) => ({ path: ['bauteile', 'vergleich'], query: { links: String(left.revision), rechts: String(right.revision), von: String(left.part), nach: String(right.part) } });
 const sideOf = (d: Detail) => ({ part: d.part.id, revision: d.revision.id });
 
 function Head({ detail, pick }: { detail: Detail; pick: (revision: number) => void }) {
