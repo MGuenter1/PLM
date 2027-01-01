@@ -75,7 +75,7 @@ export function Stage({ scene, instead, viewer, setViewer, selected, onSelect, f
 
   const active = cuts.filter(c => c.on).length, set = (i: number, next: Partial<Cut>) => setCuts(old => old.map((c, k) => k === i ? { ...c, ...next } : c));
   const number = (n: number) => displayValue(config, undefined, Number(n.toFixed(3)), locale);
-  return <div className="stage">
+  return <div className="viewstage">
     {!error && scene && <Suspense fallback={<Loading>{w('stage.loading')}</Loading>}><ViewerCanvas theme={theme} label={w('stage.label')} onReady={ready} onError={() => setError(w('stage.impossible'))} /></Suspense>}
     {error && <Empty icon="warn" title={w('stage.none')}><p>{error}</p></Empty>}
     {!scene && instead}

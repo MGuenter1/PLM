@@ -59,6 +59,7 @@ export function AlignPane({ error, retry }: { error: ClientError | null; retry: 
     ws.select({ ebom, scene: places, row: r.key });
   };
   return <div className="sidepane">
+    {open.length === 0 && list.length > 0 && <p className="strip">{w('align.cleanKnown')}</p>}
     {list.length === 0 ? <Empty icon="check" title={w('align.clean')}><p>{w(alignment.assemblies ? 'align.cleanHint' : 'align.noDesign')}</p></Empty>
       : <Table label={w('tab.abgleich')} count={list.length} row={i => list[i]} rowKey={i => { const r = list[i]!; return 'head' in r ? r.head : r.key; }} rowHeight={58} columns={columns} rowClass={r => 'head' in r ? 'grouphead' : ''} active={list.findIndex(r => 'key' in r && r.key === selection.row)} onActive={pick} />}
     <div className="panelfoot"><Button icon="undo" disabled={!toasts.last} title={toasts.last} onClick={() => void toasts.undo()}>{w('undo')}</Button><span className="grow" />{open.length > 0 && <Button kind="main" onClick={() => setReview(true)}>{open.length === 1 ? w('align.reviewOne') : w('align.review', { n: open.length })}</Button>}</div>

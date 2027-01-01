@@ -25,7 +25,7 @@ test('Eine Auswahl gilt für Baum, 3D-Modell und Angaben', async ({ page }) => {
   await shot(page, 'struktur');
   // Umgekehrt: ein Klick auf das Gehäuse im 3D-Modell öffnet den Zweig im Baum
   await page.emulateMedia({ colorScheme: 'light' });
-  const box = (await page.locator('.stage canvas').boundingBox())!;
+  const box = (await page.locator('.viewstage canvas').boundingBox())!;
   await page.mouse.click(box.x + box.width * .62, box.y + box.height * .45);
   await expect(page.locator('.tr[aria-selected=true], .tr.active').first()).toContainText('Gehäuse');
   await expect(details(page).getByRole('heading', { level: 2 })).toContainText('Gehäuse');
@@ -141,20 +141,21 @@ test('Ansichtsregel, Filter, Einfärben, Schnitt und Vergleich', async ({ page }
   await expect(page.getByText('Ändern geht nur in der Ansicht „Neuester Stand“.')).toBeVisible();
 });
 
+// Denselben Weg mit dem ganzen Getriebe SG-200 geht server.spec.ts, dort liest OpenCASCADE die Datei
 test('Vom STEP bis zur bestätigten EBOM ohne Umweg', async ({ page }) => {
   await open(page);
-  await page.locator('#upload').setInputFiles(join(import.meta.dirname, '../packages/testdata/assets/sg200.step'));
-  await page.getByRole('link', { name: 'Einzeln prüfen' }).click({ timeout: 45_000 });
+  await page.locator('#upload').setInputFiles(join(import.meta.dirname, '../apps/converter/test/dateien/rolle.step'));
+  await page.getByRole('link', { name: 'Einzeln prüfen' }).click({ timeout: 30_000 });
   await expect(page.getByRole('heading', { name: '3D-Datei einlesen' })).toBeVisible();
-  await page.waitForTimeout(1500);
+  await page.getByRole('row').nth(1).click();
+  await expect(page.getByRole('complementary', { name: 'Entscheidung' }).getByRole('radiogroup', { name: 'Bauteil dazu' })).toBeVisible();
+  await page.waitForTimeout(1000);
   await shot(page, 'einlesen');
-  // Die Vorschau kennt nur Netze ohne eigene Lage, deshalb fragt sie bei mehrfach verbauten Teilen nach. Der Server erkennt alle.
-  await page.getByRole('button', { name: 'Alle sind dieselben' }).click();
   await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
   await expect(page.getByRole('tab', { name: /Abgleich \d+/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: /^Alle \d+ prüfen/ }).click();
+  await page.getByRole('button', { name: /^Alle \d+ prüfen|^Vorschlag prüfen/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^\d+ übernehmen/ }).click();
   await expect(page.getByText('Design-BOM und EBOM stimmen überein')).toBeVisible();
   await tab(page, /EBOM/);
-  await expect(row(page, /Gehäuse, montiert/)).toBeVisible();
+  await expect(page.getByRole('treegrid', { name: 'Struktur' }).getByRole('row').nth(1)).toContainText('Stk');
 });
