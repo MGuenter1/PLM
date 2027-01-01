@@ -237,3 +237,40 @@ Belegt mit `scripts/abnahme-betrieb.ts` am echten System in Docker. Die CI wiede
 Sicherung und Daten lagen bei diesen Läufen auf demselben Datenträger. Ein Netzlaufwerk ist noch nicht gemessen.
 
 ![Zustand des Systems im Betrieb](bilder/ap15-system.png)
+
+## AP16 Gesamt- und Lasttest, 01.01.2027
+
+Gemessen am ausgelieferten System in Docker mit Anmeldung, Rechten und HTTPS: 100.038 Bauteile, zwei Serverprozesse. Datenbank, Server und Lasterzeuger teilten sich 4 Kerne. Angegeben ist die Zeit, unter der 95 % der Aufrufe lagen. Wiederholen: [lasttest.md](lasttest.md).
+
+| Zielwert | Ziel | Server bei 500 Personen | Im Browser, in Klammern mit vierfach gebremstem Prozessor und 20 ms Netz |
+| --- | --- | --- | --- |
+| Filtern in 100.000 Bauteilen | 100 ms | 24 ms | 38 ms, Mitte 30 ms (245 ms, Mitte 96 ms) |
+| Ebene der Stückliste aufklappen | 50 ms | 27 ms | 20 ms (42 ms) |
+| Änderung speichern | 100 ms | 44 ms, Menge in der Stückliste 63 ms | |
+| Stückliste mit 50.000 Zeilen öffnen | 1 s | ganzes Produkt mit rund 70.000 Positionen 183 ms | 397 ms |
+| Verwendungsnachweis | 200 ms | 33 ms | |
+| Design-BOM und EBOM abgleichen, 10.000 Zeilen | 1 s | ohne Last 339 ms, siehe AP6 | |
+| 10.000 Bauteile auf einmal ändern | 2 s | ohne Last 1,7 bis 1,8 s, siehe AP4 | |
+| App öffnen, bis sie bedienbar ist | 1,5 s | | 167 ms beim ersten Besuch, danach 77 ms (571 ms und 328 ms) |
+| Klick in der Stückliste bis Markierung in 3D | 100 ms | | höchstens 20 ms ohne das Zeichnen, siehe AP10 |
+| Erstes 3D-Bild bei 1.000 Teilen | 2 s | | 1,2 s, gezeichnet ohne Grafikkarte, Viewer mitgeladen |
+| 10.000 Teile drehen | 60 Bilder/s | | 60 auf einem iPhone 18 Pro, siehe AP8 |
+
+**Nicht belegt:** Bilder je Sekunde und Zeichnen nach einem Klick auf einem Büro-Laptop. Die Ursache ist die fehlende Grafikkarte der Testumgebung. Der gebremste Prozessor ahmt einen schwachen Rechner nur nach: dort lag das Filtern in der Mitte unter 100 ms, im 95-%-Wert darüber.
+
+| Abnahme | Beleg |
+| --- | --- |
+| Durchgehender Ablauf über alle Ansichten | `e2e/durchlauf.spec.ts`: zwei Personen mit echter Anmeldung, vom neuen Bauteil über Stückliste, 3D-Modell, Änderung und Freigabe mit Kennwort bis zur Ausgabe |
+| 500 Personen gleichzeitig | rund 250 Aufrufe je Sekunde ohne Systemfehler, das 1,5-Fache der Annahme im Konzept. Bei 442 Aufrufen je Sekunde steigen die Zeiten auf 200 bis 350 ms |
+| Morgendliche Anmeldung | 500 Personen in 60 s: alle angemeldet, 95 % unter 643 ms |
+| Kein Anstieg des Speichers im Langzeitlauf | 500 Personen über eine Stunde, 577.000 Aufrufe, rund 160 je Sekunde, kein Systemfehler. Speicher je Serverprozess im Mittel von sechs Abschnitten zu 10 Minuten: 361, 399, 376, 342, 374, 379 MB und 391, 359, 373, 364, 371, 390 MB. Die Datenbank wuchs von 501 auf 613 MB, ihr Zwischenspeicher füllt sich, und fiel danach auf 441 MB. Die Zeiten dieses Laufs (Filtern 122 ms, in der Mitte 10 ms) belegen keinen Zielwert, weil auf demselben Rechner zugleich Tests und Bauläufe liefen |
+| Indizes und Datenbank unter Last gleich | 11 vollständige Vergleiche während dieser Stunde, jeweils alle 100.038 Teile, keine Abweichung. Verglichen hat ein dritter Serverprozess, der wie die beiden anderen mitlief |
+| 1 Mio. Teile (1,49 Mio. Revisionen, 4,2 Mio. Positionen) | Filter 28 bis 50 ms, schlechtester Suchtext 147 ms, 58.127 Positionen auflösen 83 ms, 10.000 Änderungen 1,3 s. Verwendungsnachweis im Regelfall 136 ms, für das meistverbaute Teil über alle Ebenen 396 ms. Start 52 s, 914 MB je Serverprozess |
+| Jede Änderung wird gemessen | CI-Auftrag „Zielwerte“: 100.000 Bauteile, alle Zielwerte des Servers mit dreifacher Toleranz für den langsamen CI-Rechner, danach 100 Personen gleichzeitig |
+
+Diese Fehler hat der Test gefunden, alle sind behoben:
+
+- Mit echter Anmeldung ließ sich keine Änderung freigeben, der Nachweis der Person wurde doppelt eingelöst.
+- Jeder Browser lud nach jeder fremden Änderung alles neu. Bei 500 Personen waren das 494 zusätzliche Abfragen je Sekunde und Antwortzeiten von 10 bis 30 s.
+- Die Übersicht brauchte 53 ms für die eigene Arbeit, weil ein Index fehlte. Jetzt 0,02 ms in der Datenbank.
+- Zwei Serverprozesse richteten beim ersten gemeinsamen Start den Startkatalog doppelt ein.
