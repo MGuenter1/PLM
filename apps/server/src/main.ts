@@ -9,6 +9,7 @@ import { readMigrations } from '@plm/db/migrations';
 import { devAuth } from './auth.ts';
 import { buildServer } from './server.ts';
 import { diskFiles, diskUploads } from './stores.ts';
+import { sendWebhook } from './webhook.ts';
 
 const env = process.env, production = env.NODE_ENV === 'production', dataDir = env.PLM_DATA_DIR ?? '.data', log = (text: string, detail?: unknown) => console.log(new Date().toISOString(), text, detail ?? '');
 if (production && env.PLM_DEV_LOGIN !== '1') throw new Error('Die Anmeldung für den Betrieb kommt mit Arbeitspaket 14. Zum Ausprobieren in einem geschützten Netz PLM_DEV_LOGIN=1 setzen.');
@@ -35,7 +36,7 @@ if (!production && !(await db.query('select 1 as ok from app_user limit 1')).len
 // 3D-Dateien wandelt der Server selbst um, solange kein eigener Dienst das übernimmt (apps/converter)
 const python = findPython(), converting = env.PLM_CONVERTER !== 'extern';
 if (converting && !python) log('Kein Python mit cadquery-ocp gefunden: STEP und IGES lassen sich nicht einlesen, GLB, STL und 3MF schon. Siehe README.');
-const app = await createApp({ db, files, ...(converting && { jobs: designJobs(createConverter({ files, python, log })) }), uploads: diskUploads(dataDir), checkOutput: !production, parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
+const app = await createApp({ db, files, sendWebhook: sendWebhook(), ...(converting && { jobs: designJobs(createConverter({ files, python, log })) }), uploads: diskUploads(dataDir), checkOutput: !production, parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
 const server = await buildServer({ app, db, files, auth: devAuth(db, env.PLM_SESSION_SECRET), web: env.PLM_WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url)) });
 log(`Bereit unter ${await server.listen({ port: Number(env.PORT ?? 3000), host: env.HOST ?? '127.0.0.1' })}`);
 // Aufräumen und Erinnern einmal am Tag. Laufen mehrere Server, erledigt es der erste, der den Auftrag holt. Erinnert wird auch gleich nach dem Start.

@@ -114,6 +114,8 @@ export const cleanup: JobHandler = async (job, payload) => {
   const jobs = await count("delete from job where state = 'done' and finished_at < $1::timestamptz - interval '30 days'");
   // Eine Vorschau gilt einen Tag, Rückgängig 30 Tage
   const bulk = await count("delete from bulk_change where created_at < $1::timestamptz - case when executed_at is null then interval '1 day' else interval '30 days' end");
+  // Ein Webhook, den niemand mehr einschaltet, soll nicht ewig Meldungen sammeln
+  await count("delete from webhook_delivery where created_at < $1::timestamptz - interval '30 days'");
   const imports = await dropProposals(job.db, { before: new Date(job.now.getTime() - 30 * 86_400_000).toISOString() });
   return { uploads: old.length, requests, jobs, bulk, imports };
 };

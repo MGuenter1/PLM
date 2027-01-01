@@ -4,11 +4,15 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeStream } from 'node:stream/web';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
-import { routes, type RouteName } from '@plm/contracts';
+import * as contract from '@plm/contracts';
+import { openApi } from '@plm/contracts/openapi';
 import { CHUNK_SIZE, isWrite, ProblemError, toProblem, type App } from '@plm/core';
 import type { Db, FileStore } from '@plm/core/runtime';
 import type { Auth } from './auth.ts';
 import { serveWeb } from './web.ts';
+
+const { routes } = contract;
+type RouteName = contract.RouteName;
 
 export interface ServerOptions { app: App; db: Db; files: FileStore; auth: Auth; /** Ordner der gebauten Oberfläche */ web?: string | undefined; logger?: boolean }
 
@@ -84,6 +88,8 @@ export async function buildServer({ app, db, files, auth, web, logger = false }:
     out.on('error', () => out.destroy());
   });
 
+  const described = { de: JSON.stringify(openApi(contract, 'de')), en: JSON.stringify(openApi(contract, 'en')) };
+  server.get<{ Querystring: { lang?: string } }>('/api/openapi.json', async (request, reply) => { userOf(request); return reply.type('application/json; charset=utf-8').send(described[request.query.lang === 'en' ? 'en' : 'de']); });
   server.get('/health', async () => { await db.query('select 1 as ok'); return { ok: true }; });
   auth.register(server);
 
