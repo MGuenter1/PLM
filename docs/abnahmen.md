@@ -204,6 +204,21 @@ Im Browser geprüft sind außerdem der Weg aus der Bauteilliste in eine Änderun
 ![Beschreibung der Schnittstelle](bilder/ap13-schnittstelle.png)
 ![Webhooks](bilder/ap13-webhooks.png)
 
+## AP14 Anmeldung, Rechte, Protokoll, 01.01.2027
+
+| Abnahme | Beleg |
+| --- | --- |
+| Jede Route, jede Rolle: „darf“ und „darf nicht“ | `e2e/contract/rechte.test.ts`: 95 Routen mit sechs Personen (Konstruktion, Stückliste, Freigabe, Verwaltung, Leser, eine Person nur für den Bereich Getriebe), über beide Zugänge, zusammen 198 Tests. Eine neue Route ohne Eintrag lässt den Test scheitern |
+| Kein Weg verrät ein gesperrtes Teil | `e2e/contract/geheim.test.ts` über beide Zugänge: ein Teil mit auffälliger Nummer und Namen, danach jede Antwort auf beides durchsucht, auch Suche, Zählungen, Export, Verlauf, Benachrichtigung, Live-Meldung und Fehler. Datei-Links und Bilder in `apps/server/test/dateien.test.ts` |
+| Nachträgliche Änderung am Protokoll wird gefunden | `packages/core/test/protokoll.test.ts`: 12 Arten von Manipulation direkt in der Datenbank, alle gefunden. Dazu lehnt die Datenbank Ändern und Löschen ab |
+| Schreib- und Leserechte je Attribut | `rechte.test.ts`: fehlt das Leserecht, fehlt der Wert in jeder Antwort, auch in Verlauf und Export |
+| Firmenkonto, eigene Konten, Sitzungen, Zugangsschlüssel | `apps/server/test/anmeldung.test.ts`, im Browser `e2e/konten.spec.ts`: Einladung, Kennwort, Firmenkonto, Freigabe mit erneuter Anmeldung, Ende der Sitzung. Der Anbieter des Firmenkontos ist nachgestellt |
+| Schutz gegen Webangriffe, Ratenbegrenzung, Sicherheitsköpfe | `anmeldung.test.ts` |
+| Bedienung | `e2e/verwaltung.spec.ts`: Zugang anlegen und sperren, Protokoll filtern und Siegel prüfen. Alle Ansichten in hell und dunkel mit axe geprüft |
+
+![Protokoll mit geprüftem Siegel](bilder/ap14-protokoll.png)
+
+![Link für eine neue Person](bilder/ap14-link.png)
 ## AP15 Betrieb und Auslieferung, 01.01.2027
 
 Belegt mit `scripts/abnahme-betrieb.ts` am echten System in Docker. Die CI wiederholt den Ablauf bei jeder Änderung mit 1.000 Bauteilen und einer STEP-Datei. Die Zahlen hier stammen aus einem Lauf mit 100.000 Bauteilen (Datenbank 256 MB) auf 4 Kernen.

@@ -1,5 +1,6 @@
 // Personen, Rollen und Bereiche verwalten
 import type { Input, Output } from '@plm/contracts';
+import { redrawAssemblies } from '../design/thumbnail.ts';
 import { ProblemError, type Field, type Text } from '../problem.ts';
 import { record } from '../record.ts';
 import type { Ctx, Db, Handlers } from '../runtime.ts';
@@ -104,6 +105,7 @@ export const handlers: Handlers = {
     const after = { key, name: body.name, parentId: body.parentId ?? null, restricted: body.restricted, singlePerson: body.singlePerson ?? false, active: body.active }, values = [key, JSON.stringify(body.name), after.parentId, after.restricted, after.singlePerson, after.active];
     const [row] = before ? await ctx.db.query<{ id: number }>('update area set key = $1, name = $2::jsonb, parent_id = $3, restricted = $4, single_person = $5, active = $6 where id = $7 returning id', [...values, before.id])
       : await ctx.db.query<{ id: number }>('insert into area (key, name, parent_id, restricted, single_person, active) values ($1, $2::jsonb, $3, $4, $5, $6) returning id', values);
+    if (before && (before.restricted !== after.restricted || before.parent_id !== after.parentId)) await redrawAssemblies(ctx.db, ctx.actor.id);
     await record(ctx.db, { actorId: ctx.actor.id, objectType: 'area', objectId: row!.id, action: before ? 'changed' : 'created', ...(before && { before: { key: before.key, name: before.name, parentId: before.parent_id, restricted: before.restricted, singlePerson: before.single_person, active: before.active } }), after, requestId: ctx.requestId });
     return { id: row!.id, key, name: body.name, restricted: after.restricted, active: after.active, ...(after.parentId !== null && { parentId: after.parentId }), ...(after.singlePerson && { singlePerson: true }) };
   },

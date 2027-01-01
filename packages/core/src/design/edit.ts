@@ -23,12 +23,12 @@ export async function createDesign(ctx: Ctx, { body }: Input<'designCreate'>): P
   const { db, actor, requestId } = ctx, name = body.name.trim();
   if (!name) throw wrong('name', 'Der Name fehlt.', 'The name is missing.');
   demand(actor, 'design.edit', body.areaId);
-  let part: { number: string; area: number; revision: number; code: string; open: boolean; model: string | null } | undefined;
+  let part: { number: string; area: number; revision: number; code: string; open: boolean; model: string | null; modelArea: number | null } | undefined;
   if (body.partId !== undefined) {
-    [part] = await db.query(`select p.number, p.area_id as area, r.id as revision, r.code, r.state = 'in_work' as open, (select d.number from part_design pd join design d on d.id = pd.design_id where pd.part_id = p.id and pd.role = 'primary') as model
-      from part p join part_revision r on r.id = p.latest_revision_id where p.id = $1 for update of p`, [body.partId]);
+    [part] = await db.query(`select p.number, p.area_id as area, r.id as revision, r.code, r.state = 'in_work' as open, m.number as model, m.area_id as "modelArea"
+      from part p join part_revision r on r.id = p.latest_revision_id left join lateral (select d.number, d.area_id from part_design pd join design d on d.id = pd.design_id where pd.part_id = p.id and pd.role = 'primary' limit 1) m on true where p.id = $1 for update of p`, [body.partId]);
     if (!part || (actor.visibleAreas !== 'all' && !actor.visibleAreas.has(part.area))) throw new ProblemError('not_found');
-    if (part.model) throw new ProblemError('duplicate', { text: { de: `Das Bauteil ${part.number} hat schon das 3D-Modell ${part.model}.`, en: `Part ${part.number} already has the 3D model ${part.model}.` } });
+    if (part.model) { const model = part.modelArea !== null && actor.visibleAreas !== 'all' && !actor.visibleAreas.has(part.modelArea) ? '' : ` ${part.model}`; throw new ProblemError('duplicate', { text: { de: `Das Bauteil ${part.number} hat schon ein 3D-Modell${model && `:${model}`}.`, en: `Part ${part.number} already has a 3D model${model && `:${model}`}.` } }); }
   }
   const [number] = await designNumbersFor(db, [part?.number ?? null], ctx.now);
   const [d] = await db.query<{ id: number }>('insert into design (number, name, kind, area_id, created_by) values ($1, $2, $3, $4, $5) returning id', [number, name, body.kind, body.areaId, actor.id]);

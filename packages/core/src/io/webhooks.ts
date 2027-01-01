@@ -5,6 +5,7 @@ import { enqueue } from '../jobs/runner.ts';
 import { ProblemError, type Text } from '../problem.ts';
 import { record } from '../record.ts';
 import type { Ctx, Db, Handlers, JobCtx, JobHandlers, WebhookSender } from '../runtime.ts';
+import type { Vault } from '../vault.ts';
 
 const BATCH = 200, BUSY_SECONDS = 120;
 /** Wartezeiten in Minuten, zusammen gut drei Tage. Danach ruht der Webhook, seine Meldungen warten weiter. */
@@ -36,7 +37,7 @@ export const webhookHandlers: Handlers = {
     if (internal && (!before?.allowInternal || moved) && !actor.can('user.manage', null)) throw new ProblemError('forbidden', { text: { de: 'Adressen im eigenen Netz kann nur freigeben, wer auch Personen und Rollen verwaltet.', en: 'Only someone who manages people and roles can allow addresses in your own network.' } });
     const secret = before ? undefined : `plm_${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll('-', '');
     const [row] = before ? await db.query<{ id: number }>('update webhook set url = $2, events = $3::text[], active = $4, allow_internal = $5, attempts = 0, next_at = null, last_error = null where id = $1 returning id', [before.id, url, events, body.active, internal])
-      : await db.query<{ id: number }>('insert into webhook (url, events, active, allow_internal, secret, created_by) values ($1, $2::text[], $3, $4, $5, $6) returning id', [url, events, body.active, internal, secret, actor.id]);
+      : await db.query<{ id: number }>('insert into webhook (url, events, active, allow_internal, secret, created_by) values ($1, $2::text[], $3, $4, $5, $6) returning id', [url, events, body.active, internal, await ctx.vault.lock(secret!), actor.id]);
     const said = (w: { url: string; events: string[]; active: boolean; allowInternal: boolean }) => ({ url: origin(w.url), events: w.events, active: w.active, allowInternal: w.allowInternal });
     await record(db, { actorId: actor.id, objectType: 'webhook', objectId: row!.id, action: before ? 'changed' : 'created', ...(before && { before: said(before) }), after: said({ url, events, active: body.active, allowInternal: internal }), requestId });
     const webhook = clean((await read(db, row!.id))!);
@@ -64,9 +65,9 @@ interface Waiting { delivery: number; id: number; name: string; at: string; type
 const messageOf = (w: Waiting) => ({ id: w.id, event: w.name, at: w.at, action: w.action, object: { type: w.type, id: w.object }, ...(w.part !== null && { part: { id: w.part, ...(w.number !== null && !w.secret && { number: w.number }) } }), ...(w.change !== null && { changeId: w.change }) });
 const RESULT = (status: number): Text => status >= 300 && status < 400 ? { de: `Die Adresse leitet weiter (Antwort ${status}). Bitte das endgültige Ziel eintragen.`, en: `The address redirects (response ${status}). Please enter the final target.` } : { de: `Der Empfänger hat mit ${status} geantwortet.`, en: `The receiver answered with ${status}.` };
 
-export function webhookJobs(send: WebhookSender): JobHandlers {
+export function webhookJobs(send: WebhookSender, vault: Vault): JobHandlers {
   const post = async (t: Target, body: unknown, id: string) => {
-    const sent = await send({ url: t.url, secret: t.secret, allowInternal: t.internal, id, body: JSON.stringify(body) }), ok = sent.status >= 200 && sent.status < 300;
+    const sent = await send({ url: t.url, secret: await vault.open(t.secret), allowInternal: t.internal, id, body: JSON.stringify(body) }), ok = sent.status >= 200 && sent.status < 300;
     return { ok, status: sent.status, error: ok ? null : sent.error ?? RESULT(sent.status) };
   };
   async function deliver(job: JobCtx, t: Target): Promise<number> {
@@ -79,8 +80,10 @@ export function webhookJobs(send: WebhookSender): JobHandlers {
       if (!rows.length) return count;
       const got = await post(t, { webhookId: t.id, events: rows.map(messageOf) }, `${t.id}-${rows[0]!.delivery}-${rows.at(-1)!.delivery}`);
       if (got.ok) {
-        await db.query('delete from webhook_delivery where id = any($1::bigint[])', [rows.map(r => r.delivery)]);
-        await db.query(`update webhook set last_status = $2, last_at = now(), last_error = null, attempts = 0, next_at = null, busy_until = now() + interval '${BUSY_SECONDS} seconds' where id = $1`, [t.id, got.status]);
+        await db.tx(async tx => {
+          await tx.query('delete from webhook_delivery where id = any($1::bigint[])', [rows.map(r => r.delivery)]);
+          await tx.query(`update webhook set last_status = $2, last_at = now(), last_error = null, attempts = 0, next_at = null, busy_until = now() + interval '${BUSY_SECONDS} seconds' where id = $1`, [t.id, got.status]);
+        });
         count += rows.length; t.attempts = 0;
         continue;
       }

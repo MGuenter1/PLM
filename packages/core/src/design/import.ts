@@ -6,7 +6,7 @@ import type { ImportReport, ImportRow, Input, Job, Label, PartRow } from '@plm/c
 import type { Static } from '@sinclair/typebox';
 import { canSee, demand, loadAccess } from '../access/actor.ts';
 import { goalOf, missingFor } from '../config/attributes.ts';
-import { readFile } from '../files/uploads.ts';
+import { readFile, readVisibleFile } from '../files/uploads.ts';
 import { enqueue, readJob } from '../jobs/runner.ts';
 import { revisionCode } from '../numbers.ts';
 import { createParts, type NewPart } from '../parts/create.ts';
@@ -42,7 +42,7 @@ const wrong = (path: string, de: string, en: string) => new ProblemError('valida
 
 // ---------- Start ----------
 export async function startImport(ctx: Ctx, { body }: Input<'importStart'>): Promise<Static<typeof Job>> {
-  const { db, actor } = ctx, file = await readFile(db, body.fileId).catch(() => { throw wrong('fileId', 'Diese Datei gibt es nicht.', 'This file does not exist.'); });
+  const { db, actor } = ctx, file = await readVisibleFile(ctx, body.fileId).catch(() => { throw wrong('fileId', 'Diese Datei gibt es nicht.', 'This file does not exist.'); });
   demand(actor, 'design.edit', body.areaId);
   if (!FORMATS.has(file.format)) throw wrong('fileId', `„${file.name}“ ist keine 3D-Datei. Möglich sind STEP, IGES, GLB, glTF, STL und 3MF.`, `“${file.name}” is not a 3D file. Supported formats are STEP, IGES, GLB, glTF, STL and 3MF.`);
   if (body.targetDesignId !== undefined) {
@@ -120,13 +120,14 @@ async function propose({ db, actor, job, input, file, converted }: Proposal): Pr
   const olds = new Map(tree);
   for (const [id, o] of await readTree(db, [...found], new Set(tree.keys()))) olds.set(id, { ...o, outside: found.has(id) ? 'found' : 'near' });
 
+  const seen = (d: number) => { const o = olds.get(d); return !o || canSee(actor, o.areaId) && (o.partArea === null || canSee(actor, o.partArea)); };
   const result = match(models, shapes, root, target, [...olds.values()]);
   if (target === null && result.models[root]!.design !== null) {
     // Ohne Ziel ist die Datei selbst immer etwas Neues, auch wenn es sie schon gibt
     const o = olds.get(result.models[root]!.design!)!;
     result.models[root] = { design: null, method: 'none', confidence: 1, changed: true };
     result.positions[root]!.forEach((p, i) => { result.positions[root]![i] = { uid: null, change: 'new', method: 'none', confidence: 1, reference: p.reference }; });
-    converted.notes.push({ de: `Dieses Modell gibt es schon als ${o.number} ${o.name}. Soll die Datei dessen neuer Stand werden, bitte dort eine neue 3D-Datei einlesen.`, en: `This model already exists as ${o.number} ${o.name}. If the file is its new version, please import it there.` });
+    if (seen(o.design)) converted.notes.push({ de: `Dieses Modell gibt es schon als ${o.number} ${o.name}. Soll die Datei dessen neuer Stand werden, bitte dort eine neue 3D-Datei einlesen.`, en: `This model already exists as ${o.number} ${o.name}. If the file is its new version, please import it there.` });
     result.removed = [];
   }
   result.models[root]!.changed = true;
@@ -149,7 +150,6 @@ async function propose({ db, actor, job, input, file, converted }: Proposal): Pr
   await insertPositions(db, models.flatMap((m, i) => result.models[i]!.changed ? m.children.map((c, n) => ({ parent: state[i]!, uid: uids[i]![n]!, source: c.id || null, name: c.name, design: design[c.model]!, fixed: state[c.model]!, transform: c.transform, reference: result.positions[i]![n]!.reference, sort: n })) : []));
 
   // ---------- Bericht ----------
-  const seen = (d: number) => { const o = olds.get(d); return !o || canSee(actor, o.areaId) && (o.partArea === null || canSee(actor, o.partArea)); };
   const paths = new Map<number, string[]>([[root, []]]), count = models.map(() => 0), moved = new Set<number>();
   for (const queue = [root]; queue.length;) { const m = queue.shift()!; for (const c of models[m]!.children) { if (!paths.has(c.model)) { paths.set(c.model, [...paths.get(m)!, models[m]!.name]); queue.push(c.model); } } }
   models.forEach((m, i) => m.children.forEach((c, n) => { count[c.model]!++; if (result.positions[i]![n]!.change === 'moved') moved.add(c.model); }));
@@ -177,7 +177,7 @@ async function propose({ db, actor, job, input, file, converted }: Proposal): Pr
   for (const [i] of paths) {
     const m = models[i]!, r = result.models[i]!, old = r.design === null ? undefined : olds.get(r.design), uncertain = r.confidence < SURE, isNew = !old, part = old ? old.partId : link(i), extra = candidates.get(i) ?? [], visible = !old || seen(old.design);
     const note: Label | undefined = old && r.changed && old.state === 'released' ? { de: 'Der bisherige Stand ist freigegeben und bleibt unverändert. Der neue gehört zur nächsten Revision.', en: 'The current version is released and stays unchanged. The new one belongs to the next revision.' }
-      : old?.outside ? { de: `Gibt es schon als ${old.number}, wird hier mitverwendet.`, en: `Already exists as ${old.number} and is reused here.` } : undefined;
+      : old?.outside && visible ? { de: `Gibt es schon als ${old.number}, wird hier mitverwendet.`, en: `Already exists as ${old.number} and is reused here.` } : undefined;
     rows.push({
       rowId: `m${i}`, about: 'model', kind: kindOf(i), path: paths.get(i)!, name: m.name, count: count[i]!, change: isNew ? 'new' : old.outside && !r.changed ? 'new' : r.changed && !(i !== root && !contentChanged(i)) ? 'changed' : moved.has(i) ? 'moved' : 'same', ...(old && visible && old.name !== m.name && { previous: old.name }),
       method: r.method, confidence: r.confidence, uncertain, designId: design[i]!, revisionId: state[i]!, pending: r.changed, isNew, partId: part, candidates: part !== null ? [...new Set([part, ...extra])] : extra, ...(m.number && { number: m.number }), ...(visible && note && { note }),

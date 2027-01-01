@@ -1,5 +1,6 @@
 import type { Static } from '@sinclair/typebox';
 import type { FileInfo } from '@plm/contracts';
+import { fileAccess } from './access.ts';
 import { dropProposals } from '../design/import.ts';
 import { ProblemError } from '../problem.ts';
 import { record, recordAll } from '../record.ts';
@@ -51,6 +52,13 @@ export async function readFile(db: Db, id: number): Promise<Info> {
   return file;
 }
 
+/** Wie `readFile`, aber nur für Dateien, die diese Person lesen darf */
+export async function readVisibleFile(ctx: Pick<Ctx, 'db' | 'actor'>, id: number): Promise<Info> {
+  const file = await readFile(ctx.db, id);
+  if (!(await fileAccess(ctx, file.sha256))) throw new ProblemError('not_found');
+  return file;
+}
+
 /** Nimmt einen Teil entgegen. Läuft nicht über den Vertrag, weil der Inhalt roh übertragen wird: PUT /api/uploads/:upload/:nr */
 export async function writeChunk(ctx: Pick<Ctx, 'db' | 'uploads' | 'actor'>, id: string, nr: number, data: Uint8Array): Promise<void> {
   mayUpload(ctx);
@@ -68,7 +76,8 @@ export const handlers: Handlers = {
     if (!name) throw new ProblemError('validation', { fields: [{ path: 'name', code: 'required', message: { de: 'Der Dateiname fehlt.', en: 'The file name is missing.' } }] });
     if (body.size < 1) throw new ProblemError('validation', { text: { de: 'Die Datei ist leer.', en: 'The file is empty.' } });
     if (body.size > MAX_FILE_SIZE) throw new ProblemError('too_large', { text: { de: 'Die Datei ist größer als 4 GB. Bitte die Baugruppe in kleinere Dateien teilen.', en: 'The file is larger than 4 GB. Please split the assembly into smaller files.' } });
-    if (body.sha256 && await ctx.files.has(body.sha256)) {
+    // Nur was die Person ohnehin lesen darf. Sonst verriete die Abkürzung, dass es die Datei gibt, und gäbe sie gleich heraus.
+    if (body.sha256 && (await fileAccess(ctx, body.sha256))?.hidden.length === 0 && await ctx.files.has(body.sha256)) {
       const [known] = await ctx.db.query<{ size: number }>('select size from blob where sha256 = $1', [body.sha256]);
       if (known?.size === body.size) return addFile(ctx, name, { sha256: body.sha256, size: body.size });
     }
@@ -132,6 +141,10 @@ export const cleanup: JobHandler = async (job, payload) => {
   const bulk = await count("delete from bulk_change where created_at < $1::timestamptz - case when executed_at is null then interval '1 day' else interval '30 days' end");
   // Ein Webhook, den niemand mehr einschaltet, soll nicht ewig Meldungen sammeln
   await count("delete from webhook_delivery where created_at < $1::timestamptz - interval '30 days'");
+  // Abgelaufene Anmeldungen, Einladungen und Nachweise
+  await count('delete from session where expires_at < $1::timestamptz');
+  await count('delete from invite where expires_at < $1::timestamptz');
+  await count('delete from sign_proof where expires_at < $1::timestamptz');
   const imports = await dropProposals(job.db, { before: new Date(job.now.getTime() - 30 * 86_400_000).toISOString() });
   const exports = await dropExports(job);
   return { exports, uploads: old.length, requests, jobs, bulk, imports };

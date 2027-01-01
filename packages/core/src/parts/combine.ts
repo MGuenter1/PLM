@@ -1,6 +1,6 @@
 // Zwei Teile, die dasselbe sind, zusammenführen, und ein Teil in Stücklisten durch ein anderes ersetzen. Freigegebene Stände bleiben immer, wie sie sind.
 import type { EbomOp, Input, Output } from '@plm/contracts';
-import { canSee } from '../access/actor.ts';
+import { canSee, isLocked } from '../access/actor.ts';
 import { editSheets, preview, type SheetEdit } from '../bom/edit.ts';
 import { ProblemError, type Text } from '../problem.ts';
 import { recordAll } from '../record.ts';
@@ -22,6 +22,8 @@ const usesOf = (ctx: Ctx, partId: number, withSubstitutes: boolean): Promise<Use
    from ebom_line l join part_revision r on r.id = l.revision_id join part p on p.latest_revision_id = r.id
    where p.merged_into is null and (l.child_part_id = $1 ${withSubstitutes ? 'or exists (select 1 from ebom_substitute s where s.line_id = l.id and s.part_id = $1)' : ''}) order by p.number, l.find_no`, [partId]);
 
+/** Für Vermerke, die bei allen betroffenen Baugruppen stehen: auch wer den gesperrten Bereich nicht sieht, liest sie. */
+const nameFor = (ctx: Ctx, part: { number: string; areaId: number }) => isLocked(ctx.config.areas, part.areaId) ? '(nicht einsehbar)' : part.number;
 /** Das andere Teil: sichtbar, nicht zusammengeführt, nicht dasselbe, gleiche Art von Menge */
 function checkOther(ctx: Ctx, part: PartData, other: PartData | undefined, path: string): PartData {
   if (!other || !canSee(ctx.actor, other.areaId)) throw invalid(path, 'not_found', 'Dieses Bauteil gibt es nicht.', 'This part does not exist.');
@@ -59,7 +61,7 @@ export const mergeParts = (ctx: Ctx, { id, body }: Input<'partMerge'>): Promise<
   if (uses.some(u => (u.state === 'in_work' || u.state === 'in_review') && !(canSee(actor, u.area) && actor.can('ebom.edit', u.area)))) throw new ProblemError('forbidden', { text: { de: `${part.number} steht in Stücklisten, die du nicht ändern darfst.`, en: `${part.number} is used in BOMs that you are not allowed to change.` } });
   if (review.length) throw new ProblemError('locked', { text: waitFor(review) });
 
-  const affected = affectedRows(ctx, work), note = `${part.number} mit ${into.number} zusammengeführt`;
+  const affected = affectedRows(ctx, work), note = `${nameFor(ctx, part)} mit ${nameFor(ctx, into)} zusammengeführt`;
   if (work.length) await editSheets(ctx, stepsOf(work, id, into.id, u => u.revisionId), { note });
   // Eine angefangene Revision des alten Teils führt niemand mehr weiter
   if (open) await moveRevisions(ctx, [open.id], 'withdrawn', { comment: note });
@@ -98,7 +100,7 @@ export const replacePart = (ctx: Ctx, { id, body }: Input<'partReplace'>): Promi
   if (review.length) throw new ProblemError('locked', { text: waitFor(review) });
   if (!uses.length) return { affected: [] };
 
-  const affected = affectedRows(ctx, uses), note = `${part.number} durch ${other.number} ersetzt`, closed = [...new Map(uses.filter(u => u.state !== 'in_work').map(u => [u.revisionId, u])).values()], next = new Map<number, number>();
+  const affected = affectedRows(ctx, uses), note = `${nameFor(ctx, part)} durch ${nameFor(ctx, other)} ersetzt`, closed = [...new Map(uses.filter(u => u.state !== 'in_work').map(u => [u.revisionId, u])).values()], next = new Map<number, number>();
   let changeId: number | undefined;
   if (closed.length) {
     changeId = await createChange(ctx, note, closed[0]!.area);

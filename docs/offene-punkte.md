@@ -4,8 +4,6 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 
 | Punkt | Entstanden in | Übernimmt |
 | --- | --- | --- |
-| `uploadStart` sagt mit der Prüfsumme, ob ein Inhalt schon da ist. Wer die Prüfsumme kennt, kann das auch bei Dateien erfahren, die er nicht öffnen darf. | AP1 | AP14 |
-| Live-Meldungen nennen geänderte Teile nur mit ihrer Nummer im System und gehen an alle Angemeldeten, auch bei gesperrten Bereichen. | AP1 | AP14 |
 | Ob der Viewer auf dem Rechner des Auftraggebers mit 10.000 Teilen 60 Bilder je Sekunde erreicht, zeigt erst dessen Messung auf der 3D-Testseite. Im Container fehlt die Grafikkarte. | AP8 | AP8 |
 | Nach dem Veröffentlichen baut jeder Server den Filterindex neu auf, bei 100.000 Teilen rund 3 s. So lange wartet, wer gerade speichert. | AP3 | AP5 |
 | Der Server schickt JSON ungepackt. Eine EBOM mit 51.000 Positionen sind 3,4 MB, gepackt wäre es ein Bruchteil. | AP5 | AP16 |
@@ -13,10 +11,8 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Ändert sich die Benennungsregel einer Klasse, behalten vorhandene Teile ihren Namen. Neu bilden lässt er sich je Revision mit leerer Benennung, für viele Teile auf einmal fehlt das noch in der Massenänderung. Die Verwaltung weist beim Ändern und beim Veröffentlichen darauf hin. | AP3 | AP17 |
 | Meterware leitet der Abgleich mit „nach Bedarf“ ab. Die Länge steht nicht verlässlich im 3D-Modell und wird von Hand eingetragen. | AP6 | AP17 |
 | Eine Baseline der Art „Freigabe“ legt noch nichts von selbst an, `createBaseline(ctx, …, 'release')` in `bom/baseline.ts` ist dafür vorbereitet. | AP6 | AP12 |
-| Eine Freigabe zählt die laufende Anmeldung als Unterschrift. `access/signature.ts` ist die Stelle für den frischen Nachweis. | AP4 | AP14 |
 | 10.000 neue Revisionen mit zusammen 190.000 Positionen brauchen rund 9 s in einem Aufruf. Große Mengen gehören in einen Auftrag mit Fortschritt. | AP4 | AP12 |
 | Wandert eine Unterbaugruppe im 3D-Modell in eine andere Baugruppe, meldet der Abgleich dort „neu“ und hier „entfallen“. Übernehmen legt die Position neu an, Alternativteile und Attribute der alten gehen dabei verloren. Wer sie behalten will, verschiebt die Position von Hand. Die Oberfläche könnte das als einen Schritt anbieten. | AP6 | AP10 |
-| Eine Freigabe zählt die laufende Anmeldung als Unterschrift, das Häkchen „Ich bin …“ ist nur ein Platzhalter. `access/signature.ts` ist die Stelle für den frischen Nachweis, der Dialog dazu steht in `features/changes/dialogs.tsx`. | AP4, AP12 | AP14 |
 | 10.000 neue Revisionen mit zusammen 190.000 Positionen brauchen rund 9 s in einem Aufruf. Aus der Liste nimmt eine Änderung deshalb höchstens 500 Teile auf einmal auf, über die Schnittstelle 5.000. Größere Mengen gehören in einen Auftrag mit Fortschritt. | AP4, AP12 | AP16 |
 | Der Bericht eines Imports steht kurz auf der Startseite und wird dort nur im Ganzen übernommen. Einzelne Zeilen entscheiden (`importConfirm` mit `decisions`), unsichere Treffer und Referenzen brauchen eine Seite im Arbeitsplatz. | AP7 | AP10 |
 | Die Vorschau liest STEP und IGES vereinfacht: kein exaktes Messen, mehrere Körper in einer IGES-Gruppe bleiben ein Teil, höchstens 50 MB. | AP7 | AP17 |
@@ -25,6 +21,7 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Die englische Benennung einer Revision (`names.en`) entsteht nur aus der Regel der Klasse. Im Datenblatt lässt sie sich noch nicht von Hand ändern. | AP9 | AP17 |
 | Die Vorschau im Browser kennt beim STEP nur Netze an ihrem Ort, keine eigene Lage der Teile. Liest man dort eine Datei zu Modellen ein, die nicht aus der Vorschau stammen, gelten mehrfach verbaute Teile als unsicher. „Alle sind dieselben“ bestätigt sie auf einmal. Der Server erkennt sie von selbst. | AP10 | AP17 |
 | Ob der Klick zwischen Baum und 3D-Modell auf dem Rechner des Auftraggebers unter 100 ms bleibt, hängt vom Zeichnen auf dessen Grafikkarte ab. Ohne Zeichnen sind es bis zu 20 ms, der Container hat keine Grafikkarte. | AP10 | AP17 |
+| `systemStatus` nennt Indizes, Aufträge, Speicher und Aufrufe des Prozesses, der antwortet. Sicherung, Wiederherstellungsprobe und die Sicht über mehrere Server fehlen noch. | AP11 | AP15 |
 | Neue Personen bekommen `email:<Adresse>` als Kennung (`subject`) und können sich so noch nicht anmelden. AP14 verbindet sie bei der ersten Anmeldung mit dem Firmenkonto. Personen, Rollen und Bereiche verwaltet `access/manage.ts`, jede Änderung steht im Protokoll. | AP11 | AP14 |
 | Wer den Prüfauftrag bekommt, wird gesucht, aber die Auswahl zeigt alle Personen. Wer nicht freigeben darf oder selbst mitgearbeitet hat, wird erst beim Absenden mit Begründung abgelehnt. | AP12 | AP17 |
 | Erinnerungen laufen beim Start und danach alle 24 Stunden, nicht zu einer festen Uhrzeit. In der Vorschau nur beim Öffnen. E-Mail gibt es nicht. | AP12 | AP16 |
@@ -34,6 +31,14 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | PDF kennt nur westeuropäische Zeichen, andere werden ersetzt. | AP13 | später |
 | Ein Import, der neue Teile anlegt, lässt sich nicht als Ganzes zurücknehmen. | AP13 | AP17 |
 | Aus einer Excel-Datei wird nur das erste Blatt gelesen, das alte Format .xls gar nicht. | AP13 | später |
+| Ausgegebene Dateien bleiben im Dateispeicher liegen und werden nie aufgeräumt. | AP13 | AP15 |
+| Erklärungen einzelner Felder in der Beschreibung der Schnittstelle gibt es nur auf Deutsch. | AP13 | AP17 |
+| Die Anmeldung mit Firmenkonto ist gegen einen nachgestellten Anbieter geprüft, nicht gegen einen echten (Entra ID, Keycloak, Google). | AP14 | AP17 |
+| Grenzen für Anmeldeversuche und Anfragen zählt jeder Serverprozess für sich. Bei mehreren Servern gilt die Grenze je Server. | AP14 | AP16 |
+| Das Protokoll wird stündlich versiegelt. Eine Änderung an Einträgen seit dem letzten Siegel und das Entfernen der jüngsten Siegel samt Einträgen fällt nur auf, wenn jemand ein Siegel außerhalb aufbewahrt. Die Seite „Protokoll“ zeigt es an, der Server schreibt es ins Log. | AP14 | AP17 |
+| Unvermeidbare Hinweise auf gesperrte Teile: Lücken in fortlaufenden Nummern, „Nummer schon vergeben“ beim Anlegen, der Zähler `indexVersion`, die Anzahl betroffener Werte im Probelauf der Konfiguration. Kein Hinweis nennt Nummer, Name oder Bild. | AP14 | – |
+| In Struktur und Verwendung steht ein gesperrtes Teil als Platzhalter „nicht einsehbar“ mit Position und Menge, damit Stücklisten nicht unbemerkt unvollständig sind. | AP14 | AP17 |
+| Wer ein Leserecht verliert, hat schon geladene Anzeigepakete womöglich noch im Zwischenspeicher des Browsers. Gefilterte Pakete speichert der Browser nicht. | AP14 | – |
 | Die Schlüssel der Webhooks stehen lesbar in der Datenbank, weil der Server damit unterschreibt. Verschlüsseln braucht einen Schlüssel außerhalb der Datenbank. | AP13 | AP14 |
 | Programme können sich noch nicht mit einem eigenen Zugang anmelden (`token*`). Die Seite „Schnittstelle“ sagt das, den Satz dann ändern (`api.basic5`). | AP13 | AP14 |
 | Erklärungen einzelner Felder in der Beschreibung der Schnittstelle gibt es nur auf Deutsch. | AP13 | AP17 |

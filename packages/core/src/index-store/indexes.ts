@@ -13,6 +13,8 @@ export interface Indexes {
   parts: PartIndex; structure: StructureIndex;
   /** Liest diese Teile neu ein. Danach enthält der Index mindestens den Stand vom Zeitpunkt des Aufrufs. */
   refresh(partIds: readonly number[]): Promise<void>;
+  /** Bereich je Teil, wie ihn der Index gerade kennt. Gelöschte und unbekannte Teile fehlen. */
+  areasOf(partIds: readonly number[]): Map<number, number>;
   /** Baut alles neu auf. Der alte Stand antwortet weiter und wird weiter nachgeführt, bis der neue fertig ist. */
   rebuild(): Promise<void>;
   /** Vergleicht den Index mit der Datenbank und berichtigt Abweichungen */
@@ -139,5 +141,6 @@ export function createIndexes({ db, config, onError }: { db: Db; config: () => C
     return { ok, parts: ids.length, wrong: [...wrong], ms: Math.round(performance.now() - started) };
   };
 
-  return { parts, structure, refresh: ids => ids.length ? refresh(ids) : Promise.resolve(), rebuild, check, stop() { stopped = true; clearTimeout(retry); } };
+  const areasOf = (ids: readonly number[]) => new Map(ids.flatMap((id): [number, number][] => { const slot = store?.partSlots.get(id) ?? -1, r = slot < 0 ? -1 : store!.latest[slot]!; return r < 0 ? [] : [[id, Number(store!.value(r, '$area'))]]; }));
+  return { parts, structure, areasOf, refresh: ids => ids.length ? refresh(ids) : Promise.resolve(), rebuild, check, stop() { stopped = true; clearTimeout(retry); } };
 }

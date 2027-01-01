@@ -1,4 +1,5 @@
 // Was Bauteile über ihre Änderung wissen müssen: gemeinsame Freigabe schützen, Schnellweg für eine einzelne Revision
+import { canSee } from '../access/actor.ts';
 import { nextNumbers } from '../numbers.ts';
 import { ProblemError } from '../problem.ts';
 import { record } from '../record.ts';
@@ -6,8 +7,9 @@ import type { Ctx } from '../runtime.ts';
 
 /** Revisionen in einer laufenden Änderung werden nur zusammen geprüft und freigegeben. */
 export async function refuseOpenChange(ctx: Ctx, revisionIds: readonly number[]): Promise<void> {
-  const [hit] = await ctx.db.query<{ id: number; number: string; part: string; code: string }>(
-    `select c.id, c.number, p.number as part, r.code from part_revision r join part p on p.id = r.part_id join change_order c on c.id = r.change_id where r.id = any($1::bigint[]) and c.state in ('draft', 'in_review') order by array_position($1::bigint[], r.id) limit 1`, [revisionIds]);
+  const [hit] = await ctx.db.query<{ id: number; number: string; area: number; part: string; code: string }>(
+    `select c.id, c.number, c.area_id as area, p.number as part, r.code from part_revision r join part p on p.id = r.part_id join change_order c on c.id = r.change_id where r.id = any($1::bigint[]) and c.state in ('draft', 'in_review') order by array_position($1::bigint[], r.id) limit 1`, [revisionIds]);
+  if (hit && !canSee(ctx.actor, hit.area)) throw new ProblemError('locked', { text: { de: `${hit.part} ${hit.code} gehört zu einer Änderung, die du nicht einsehen kannst, und wird nur mit ihr zusammen geprüft und freigegeben.`, en: `${hit.part} ${hit.code} belongs to a change you cannot see and is only reviewed and released together with it.` } });
   if (hit) throw new ProblemError('locked', { current: { changeId: hit.id }, text: { de: `${hit.part} ${hit.code} gehört zur Änderung ${hit.number} und wird nur mit ihr zusammen geprüft und freigegeben.`, en: `${hit.part} ${hit.code} belongs to change ${hit.number} and is only reviewed and released together with it.` } });
 }
 

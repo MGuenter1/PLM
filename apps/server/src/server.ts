@@ -6,7 +6,7 @@ import type { ReadableStream as NodeStream } from 'node:stream/web';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import * as contract from '@plm/contracts';
 import { openApi } from '@plm/contracts/openapi';
-import { CHUNK_SIZE, isWrite, ProblemError, toProblem, type App } from '@plm/core';
+import { CHUNK_SIZE, fileAccess, isWrite, ProblemError, toProblem, type App } from '@plm/core';
 import type { Db, FileStore } from '@plm/core/runtime';
 import type { Auth } from './auth.ts';
 import { createLimit } from './limits.ts';
@@ -70,10 +70,14 @@ export async function buildServer({ app, db, files, auth, web, logger = false, p
   });
 
   server.get<{ Params: { sha256: string }; Querystring: { name?: string } }>('/api/files/:sha256', async (request, reply) => {
-    await userOf(request);
-    const { sha256 } = request.params;
-    const [blob] = /^[0-9a-f]{64}$/.test(sha256) ? await db.query<{ media: string; size: number }>('select media_type as media, size from blob where sha256 = $1', [sha256]) : [];
-    if (!blob) throw new ProblemError('not_found');
+    const userId = await userOf(request), { sha256 } = request.params, allowed = await fileAccess(app.context(userId), sha256);
+    const [blob] = allowed ? await db.query<{ media: string; size: number }>('select media_type as media, size from blob where sha256 = $1', [sha256]) : [];
+    if (!allowed || !blob) throw new ProblemError('not_found');
+    if (allowed.hidden.length) {
+      // Im Paket liegen auch Formen gesperrter Modelle: die kommen heraus. Das Ergebnis gilt nur für diese Person und nur jetzt.
+      const { withoutShapes } = await import('@plm/viewer/filter'), part = await withoutShapes(await new Response(await files.get(sha256) as never).arrayBuffer(), allowed.hidden);
+      return reply.headers({ 'cache-control': 'private, no-store', 'content-type': 'application/octet-stream', 'content-security-policy': "sandbox; default-src 'none'" }).send(Buffer.from(part.buffer));
+    }
     const show = INLINE.has(blob.media), name = typeof request.query.name === 'string' ? request.query.name.slice(0, 200) : '';
     // Der Inhalt zu einer Prüfsumme ändert sich nie: der Browser darf ihn für immer behalten
     reply.headers({ 'cache-control': 'private, max-age=31536000, immutable', etag: `"${sha256}"`, 'content-type': show ? blob.media : 'application/octet-stream', 'content-length': blob.size, 'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'", ...((!show || name) && { 'content-disposition': `${show ? 'inline' : 'attachment'}${name ? `; filename*=UTF-8''${encodeURIComponent(name)}` : ''}` }) });

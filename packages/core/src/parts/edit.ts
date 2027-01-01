@@ -2,6 +2,7 @@
 import type { Input, Output } from '@plm/contracts';
 import { canSee, demand } from '../access/actor.ts';
 import { computeAttrs, isPartValue, lookup, normalizeAttrs } from '../config/attributes.ts';
+import { readVisibleFile } from '../files/uploads.ts';
 import { ProblemError, type Field, type Text } from '../problem.ts';
 import { record } from '../record.ts';
 import type { Ctx } from '../runtime.ts';
@@ -92,10 +93,7 @@ export async function addAttachment(ctx: Ctx, { id, body }: Input<'attachmentAdd
   const { part, revision } = await openRevision(ctx, id), title = body.title.trim();
   if (revision.state !== 'in_work') throw new ProblemError('locked', { text: LOCKED });
   // Eine Nummer allein öffnet keine fremde Datei: selbst hochgeladen oder an etwas Sichtbarem schon vorhanden
-  const [file] = await ctx.db.query<{ name: string; by: number; areas: number[] }>(
-    `select f.name, f.uploaded_by as by, array(select p.area_id from attachment a join part_revision r on r.id = a.revision_id join part p on p.id = r.part_id where a.file_id = f.id
-       union select d.area_id from design_revision dr join design d on d.id = dr.design_id where dr.file_id = f.id) as areas from file f where f.id = $1`, [body.fileId]);
-  if (!file || (file.by !== ctx.actor.id && !file.areas.some(a => canSee(ctx.actor, a)))) throw invalid('fileId', 'not_found', 'Diese Datei gibt es nicht. Bitte noch einmal hochladen.', 'This file does not exist. Please upload it again.');
+  const file = await readVisibleFile(ctx, body.fileId).catch(() => { throw invalid('fileId', 'not_found', 'Diese Datei gibt es nicht. Bitte noch einmal hochladen.', 'This file does not exist. Please upload it again.'); });
   const [row] = await ctx.db.query<{ id: number }>('insert into attachment (revision_id, file_id, kind, title, sort) select $1, $2, $3, $4, 1 + coalesce(max(sort), 0) from attachment where revision_id = $1 returning id', [id, body.fileId, body.kind, title || file.name]);
   await bump(ctx, id);
   await record(ctx.db, { actorId: ctx.actor.id, requestId: ctx.requestId, objectType: 'revision', objectId: id, partId: part.id, action: 'attached', after: { attachmentId: row!.id, fileId: body.fileId, kind: body.kind, title: title || file.name, name: file.name } });

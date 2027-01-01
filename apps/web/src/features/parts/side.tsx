@@ -85,6 +85,6 @@ export function History({ id }: { id: number }) {
     return out;
   };
   const events = list.data?.pages.flat() ?? [];
-  return <section className="events"><h2>{t('side.history')}</h2><ol>{events.map(e => <li key={e.id}><p><b>{title(e)}</b></p>{lines(e).slice(0, 6).map((l, i) => <p key={i} className="said">{l}</p>)}<p className="dim"><time dateTime={e.at} title={showDay(e.at, locale)}>{showSince(e.at, locale)}</time>{e.actorId !== null && ` · ${people?.find(p => p.id === e.actorId)?.name ?? '…'}`}</p></li>)}</ol>
+  return <section className="events"><h2>{t('side.history')}</h2><ol>{events.map(e => <li key={e.id}><p><b>{title(e)}</b></p>{e.hidden && <p className="said">{t('history.hidden')}</p>}{!e.hidden && lines(e).slice(0, 6).map((l, i) => <p key={i} className="said">{l}</p>)}<p className="dim"><time dateTime={e.at} title={showDay(e.at, locale)}>{showSince(e.at, locale)}</time>{e.actorId !== null && ` · ${people?.find(p => p.id === e.actorId)?.name ?? '…'}`}</p></li>)}</ol>
     {list.hasNextPage && <Button kind="plain" small busy={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{t('side.older')}</Button>}</section>;
 }

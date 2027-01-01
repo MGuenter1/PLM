@@ -36,6 +36,13 @@ export const thumbnailJob = (converter: Pick<Converter, 'picture'>): JobHandler 
   }
   return { drawn };
 };
+/** Nach dem Sperren eines Bereichs: Bilder von Baugruppen könnten zeigen, was jetzt gesperrt ist. Sie verschwinden sofort und werden neu gezeichnet. */
+export async function redrawAssemblies(db: Db, createdBy: number, above?: readonly number[]): Promise<void> {
+  const gone = await db.query<{ id: number }>(
+    `update design_revision dr set thumbnail_sha256 = null from design d where d.id = dr.design_id and d.kind = 'assembly' and dr.thumbnail_sha256 is not null ${above ? `and d.id in (
+       with recursive up(id) as (select pd.design_id from part_design pd where pd.part_id = any($1::bigint[]) union select r.design_id from design_position p join design_revision r on r.id = p.parent_revision_id join up on up.id = p.child_design_id) select id from up)` : ''} returning dr.id`, above ? [above] : []);
+  for (let i = 0; i < gone.length; i += 500) await askThumbnails(db, gone.slice(i, i + 500).map(r => r.id), createdBy);
+}
 /** Stellt neue Vorschaubilder in Auftrag. Kurz hintereinander geänderte Baugruppen werden nur einmal gezeichnet. */
 export async function askThumbnails(db: Db, revisions: number[], createdBy: number, soon = true): Promise<void> {
   const waiting = new Set((await db.query<{ id: number }>("select jsonb_array_elements_text(payload->'revisions')::bigint as id from job where kind = $1 and state = 'waiting'", [THUMBNAIL_JOB])).map(r => r.id)), open = revisions.filter(r => !waiting.has(r));

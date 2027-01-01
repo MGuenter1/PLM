@@ -1,6 +1,7 @@
 import type { TObject, TSchema } from '@sinclair/typebox';
 import { Value, ValueErrorType, type ValueError } from '@sinclair/typebox/value';
 import { routes, type Input, type Output, type RouteName } from '@plm/contracts';
+import { redact, unreadableKeys } from './access/redact.ts';
 import { isRetryable, ProblemError, StaleConfig, type Field, type Text } from './problem.ts';
 import type { Ctx, Db, Handlers } from './runtime.ts';
 
@@ -85,9 +86,10 @@ export function createDispatch({ handlers, checkOutput = false, onCommitted, onC
     const handler = handlers[name] as ((ctx: Ctx, input: Input<N>) => Promise<Output<N>>) | undefined;
     if (!handler) throw new ProblemError('unavailable', { text: { de: 'Diese Funktion ist noch nicht fertig.', en: 'This feature is not ready yet.' } });
     const input = { ...query, ...params, body } as Input<N>;
+    const unreadable = unreadableKeys(base.config, base.actor);
     const finish = (out: Output<N>): Output<N> => {
       // Eine leere Antwort ist {} und nie undefined, damit beide Adapter dasselbe liefern
-      const value = out ?? {};
+      const value = redact(out ?? {}, unreadable);
       if (checkOutput && !Value.Check(route.res as TSchema, value)) { const first = Value.Errors(route.res as TSchema, value).First(); throw new Error(`Antwort von ${name} passt nicht zum Vertrag: ${first?.path} ${first?.message}, Wert ${JSON.stringify(first?.value)?.slice(0, 200)}`); }
       return value as Output<N>;
     };
@@ -123,7 +125,12 @@ export function createDispatch({ handlers, checkOutput = false, onCommitted, onC
   return async (name, input, base, requestId) => {
     const started = performance.now();
     try { const out = await execute(name, input, base, requestId); onCall?.({ route: name, ms: performance.now() - started }); return out; }
-    catch (error) { if (!(error instanceof StaleConfig)) onCall?.({ route: name, ms: performance.now() - started, error }); throw error; }
+    catch (error) {
+      if (!(error instanceof StaleConfig)) onCall?.({ route: name, ms: performance.now() - started, error });
+      // Ein Konflikt bringt den aktuellen Stand mit, auch dort gelten Leserechte
+      if (error instanceof ProblemError && error.current !== undefined) { const { code, text, fields } = error, current = redact(error.current, unreadableKeys(base.config, base.actor)); if (current !== error.current) throw new ProblemError(code, { text, ...(fields && { fields }), current, cause: error }); }
+      throw error;
+    }
   };
 }
 

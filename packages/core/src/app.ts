@@ -8,6 +8,7 @@ import { handlers as config } from './config/index.ts';
 import { recompute } from './config/publish.ts';
 import { readSnapshot, type Snapshot } from './config/snapshot.ts';
 import { handlers as design } from './design/index.ts';
+import { sealJob } from './access/audit.ts';
 import { createDispatch, type CallRecord } from './dispatch.ts';
 import { cleanup, handlers as files, writeChunk } from './files/uploads.ts';
 import { handlers as indexParts } from './index-parts/index.ts';
@@ -24,6 +25,7 @@ import type { Ctx, Db, FileStore, Handlers, JobHandlers, UploadStore, WebhookSen
 import { callStats, handlers as system } from './system/index.ts';
 import { beat, leave } from './system/processes.ts';
 import { findTrouble, tellTrouble } from './system/trouble.ts';
+import { createVault } from './vault.ts';
 import { handlers as views } from './views/index.ts';
 
 /** Alle Umsetzungen der Routen. Jedes Paket trägt nur in seinem eigenen Ordner ein. */
@@ -38,6 +40,8 @@ export interface AppOptions {
   sendWebhook?: WebhookSender;
   /** Freigaben verlangen einen frischen Nachweis der Anmeldung, so im Betrieb. Nur wo sich alle ohne Kennwort anmelden, genügt die laufende. */
   freshProof?: boolean;
+  /** Schlüssel des Servers: siegelt das Protokoll und verschlüsselt gespeicherte Geheimnisse. Muss dauerhaft gleich bleiben. */
+  secret?: string;
   /** 0 = dieser Prozess holt keine Aufträge ab */
   parallelJobs?: number;
   checkOutput?: boolean;
@@ -75,7 +79,8 @@ function baselineRules(value: unknown, depth = 0): string[] {
 }
 
 /** Setzt das System zusammen. Server, Vorschau und Tests starten genau hier und unterscheiden sich nur in Datenbank und Dateispeicher. */
-export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = noSender, freshProof = false, parallelJobs = 1, checkOutput = false, version = '0.1.0', expectBackup = false, log = () => {}, onCall }: AppOptions): Promise<App> {
+export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = noSender, freshProof = false, secret, parallelJobs = 1, checkOutput = false, version = '0.1.0', expectBackup = false, log = () => {}, onCall }: AppOptions): Promise<App> {
+  const vault = await createVault(secret);
   let snapshot: Snapshot, release: number, access: Access, bare: Config;
   // Alles aus einem Guss: während des Lesens kann ein neuer Stand veröffentlicht werden
   const loadConfig = async () => {
@@ -99,7 +104,7 @@ export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = n
 
   const hub = createHub(), fail = (what: string) => (error: unknown) => log('error', what, error);
   const indexes = createIndexes({ db, config: () => bare, onError: fail('Index') }), { parts, structure, refresh } = indexes;
-  const runner = createRunner({ db, files, uploads, jobs: { ...coreJobs, 'io.export': exportJob(userId => context(userId)), ...webhookJobs(sendWebhook), ...jobs }, parallel: parallelJobs, onError: (error, job) => {
+  const runner = createRunner({ db, files, uploads, jobs: { ...coreJobs, 'io.export': exportJob(userId => context(userId)), ...webhookJobs(sendWebhook, vault), 'audit.seal': sealJob(vault, text => log('info', text)), ...jobs }, parallel: parallelJobs, onError: (error, job) => {
     // Eine unlesbare Datei ist kein Fehler des Systems, die Meldung steht am Auftrag
     if (error instanceof ProblemError && error.code !== 'internal' && error.code !== 'unavailable') log('info', `Auftrag ${job.kind} ${job.id}: ${error.message}`); else log('error', `Auftrag ${job.kind} ${job.id}`, error);
   } });
@@ -107,7 +112,7 @@ export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = n
   // Erst zuhören, dann einlesen: so geht keine Änderung dazwischen verloren
   const unwatch = await watchDatabase({
     db, hub, config: () => release, onError: fail('Meldung der Datenbank'), onJob: () => { if (parallelJobs > 0) runner.wake(); },
-    onParts: async ids => { await refresh(ids); return parts.version; },
+    onParts: async ids => { const before = indexes.areasOf(ids); await refresh(ids); const after = indexes.areasOf(ids); return { version: parts.version, areas: id => [before.get(id), after.get(id)].filter(a => a !== undefined) }; },
     onConfig: async () => { await reloadConfig(); return { ready: indexes.rebuild() }; },
     onAccess: reloadAccess,
     onResync: async () => { await reloadConfig(); await reloadAccess(); if (parallelJobs > 0) runner.wake(); return { ready: indexes.rebuild() }; },
@@ -124,7 +129,7 @@ export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = n
   } });
   const context = (userId: number): Omit<Ctx, 'requestId'> => {
     const { actor, me } = access.actor(userId);
-    return { db, files, uploads, actor, config: { ...bare, me }, parts, structure, now: new Date(), process, freshProof };
+    return { db, files, uploads, actor, config: { ...bare, me }, parts, structure, now: new Date(), process, freshProof, vault };
   };
   // Eine eigene Änderung an Einstellungen gilt sofort, die Meldung der Datenbank käme eine Spur zu spät
   const own = new Set<RouteName>(['mePatch', 'userCreate', 'userSave', 'roleSave', 'areaSave']);
@@ -144,7 +149,7 @@ export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = n
     callRaw,
     writeChunk: async (upload, nr, data, { userId }) => writeChunk(context(userId), upload, nr, data),
     context,
-    subscribe: (userId, send) => hub.subscribe({ actor: context(userId).actor, send }),
+    subscribe: (userId, send) => { context(userId); return hub.subscribe({ actor: () => access.actor(userId).actor, send }); },
     enqueue: (kind, payload, o) => enqueue(db, kind, payload, o),
     reloadAccess,
     checkIndexes: () => indexes.check(),

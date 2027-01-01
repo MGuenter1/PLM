@@ -57,6 +57,13 @@ export async function loadAccess(db: Db): Promise<Access> {
 }
 
 export const canSee = (actor: Actor, areaId: number): boolean => actor.visibleAreas === 'all' || actor.visibleAreas.has(areaId);
+/** Liegt dieser Bereich in einem gesperrten? */
+export function isLocked(areas: readonly Static<typeof Area>[], id: number): boolean {
+  for (let at = areas.find(a => a.id === id), n = 0; at && n < 50; at = at.parentId === undefined ? undefined : areas.find(a => a.id === at!.parentId), n++) if (at.restricted) return true;
+  return false;
+}
+/** Sichtbare Bereiche als Liste für Abfragen, `null` = alle */
+export const areasOf = (actor: Actor): number[] | null => actor.visibleAreas === 'all' ? null : [...actor.visibleAreas];
 
 /** Wirft `forbidden`, wenn das Recht im Bereich fehlt. */
 export function demand(actor: Actor, permission: Permission, areaId?: number | null): void {
