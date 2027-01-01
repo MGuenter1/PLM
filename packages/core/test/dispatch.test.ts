@@ -25,7 +25,7 @@ describe('Verteiler', () => {
     expect(await problem(call('draftGet', { body: {} }, 'dev:leser'))).toMatchObject({ code: 'forbidden', status: 403 });
     expect(await problem(s.app.callRaw('configGet', {}, { userId: 99999 }))).toMatchObject({ code: 'unauthenticated', status: 401 });
   });
-  it('sagt bei noch fehlenden Funktionen klar Bescheid', async () => expect(await problem(call('systemStatus', { body: {} }))).toMatchObject({ code: 'unavailable', message: { de: 'Diese Funktion ist noch nicht fertig.' } }));
+  it('sagt bei noch fehlenden Funktionen klar Bescheid', async () => expect(await problem(call('auditCheck', { body: {} }))).toMatchObject({ code: 'unavailable', message: { de: 'Diese Funktion ist noch nicht fertig.' } }));
   it('bemerkt eine Antwort, die nicht zum Vertrag passt', async () => {
     const dispatch = createDispatch({ checkOutput: true, handlers: { jobGet: async () => ({ id: 'x' }) as never } });
     expect(await problem(dispatch('jobGet', { id: 1 }, s.app.context(s.user['dev:alle'])))).toMatchObject({ code: 'internal' });
