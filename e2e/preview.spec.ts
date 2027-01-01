@@ -239,6 +239,23 @@ test('Massenänderung zeigt vorher, was geschieht, und lässt sich zurücknehmen
   await expect(page.getByRole('heading', { name: 'Vergleich' })).toBeVisible();
 });
 
+test('Übersicht zeigt eigene Arbeit und zuletzt Geöffnetes', async ({ page }) => {
+  await open(page);
+  const box = (name: string) => page.locator('.box', { has: page.getByRole('heading', { name: new RegExp(`^${name}`) }) });
+  await expect(box('Zuletzt geöffnet').getByText('Hier erscheinen die Bauteile')).toBeVisible();
+  await find(page, '100411');
+  await expect(page.getByRole('heading', { name: 'Zahnrad z54' })).toBeVisible();
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await page.getByRole('menuitem', { name: 'Als Vorlage kopieren' }).click();
+  await page.getByRole('main').getByRole('textbox', { name: 'Zähnezahl' }).fill('55');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page.getByRole('heading', { level: 1, name: /Zahnrad z55/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Start' }).click();
+  await expect(box('Zuletzt geöffnet').getByRole('link')).toHaveText([/Zahnrad z55/, /Zahnrad z54/]);
+  await expect(box('Meine Arbeit').getByRole('link', { name: /Zahnrad z55/ })).toBeVisible();
+  await shot(page, 'uebersicht');
+});
+
 test('Stückliste lässt sich aufklappen, Klassen lassen sich ansehen', async ({ page }) => {
   await open(page);
   await find(page, '100100');

@@ -13,7 +13,9 @@ const ready = new Promise<void>((done, fail) => {
   worker.onmessage = ({ data }: MessageEvent<{ step?: string; ready?: true; failed?: string }>) => { if (data.step) text.textContent = data.step; if (data.ready) done(); if (data.failed) fail(new Error(data.failed)); };
   worker.onerror = event => fail(new Error(event.message || 'Der Hintergrunddienst ließ sich nicht laden.'));
 });
-worker.postMessage({ port: channel.port2, person: Number(notes.get('person')) || null, fresh: notes.get('neu') === '1' }, [channel.port2]);
+// `?teile=20000` in der Adresse füllt die Vorschau zum Messen, e2e/tempo.spec.ts nutzt das
+const wanted = Math.min(100_000, Number(new URLSearchParams(location.search).get('teile')) || 0);
+worker.postMessage({ port: channel.port2, person: Number(notes.get('person')) || null, fresh: notes.get('neu') === '1', ...(wanted && { parts: wanted }) }, [channel.port2]);
 try {
   await ready;
   notes.set('neu', '');

@@ -116,3 +116,18 @@ Gemessen mit `apps/converter` auf 4 Kernen mit OpenCASCADE 8.0.1. Alle Beispield
 ![Einlesen in der Vorschau](bilder/ap7-einlesen.png)
 
 Die Szene einer Baugruppe mit 50.501 Knoten baut der Server in rund 0,2 s aus PostgreSQL auf (8 Läufe, 176 bis 296 ms, 20 Formen). Ein Zwischenspeicher lohnt sich dafür nicht.
+
+## AP9 Ansicht Bauteile, 01.01.2027
+
+Gemessen in der Vorschau im Chromium ohne Grafikkarte, 4 Kerne.
+
+| Abnahme | Beleg |
+| --- | --- |
+| Neues Teil in unter 30 s, ähnliches in unter 10 s | Ablauftest in `e2e/preview.spec.ts`: Zahnrad über Strg+K, Klasse und drei Maße in 9,6 s, Kopie mit anderer Zähnezahl in 2,3 s. Getippt wird mit 130 ms je Taste und 0,6 s Pause davor, Mausklicks laufen ohne Pause. Ein Mensch, der das Formular zum ersten Mal sieht, braucht länger |
+| Filterklick bis Anzeige p95 unter 100 ms, Vorschau mit 20.000 Teilen | `e2e/tempo.spec.ts`: 20.038 Teile, 60 Klicks mit je einer neuen Abfrage, vom Klick bis zum gemalten Bild. Mitte 20 ms, p95 27 ms, höchstens 34 ms |
+| Konflikt beim gleichzeitigen Ändern wird verständlich gelöst | `e2e/server.spec.ts` mit zwei angemeldeten Personen: wer später speichert, sieht beide Werte und den Namen der anderen Person und entscheidet. Verschiedene Angaben laufen ohne Rückfrage zusammen, geprüft über beide Zugänge in `e2e/contract/bauteilansicht.test.ts` |
+
+![Datenblatt](bilder/ap9-datenblatt.png)
+![Gleichzeitiges Ändern](bilder/ap9-konflikt.png)
+![Liste mit Filtern](bilder/ap9-liste.png)
+![Massenänderung](bilder/ap9-massenaenderung.png)
