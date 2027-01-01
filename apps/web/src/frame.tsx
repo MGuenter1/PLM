@@ -44,6 +44,8 @@ export function Frame({ children }: { children: ReactNode }) {
   useCommands(useMemo((): Command[] => [
     ...AREAS.map(([key, text, icon]) => ({ key: text, label: t(text), icon, words: t('command.go'), run: () => router.go({ path: target(key), query: {} }) })),
     ...(editAreas({ config }).length ? [{ key: 'neu', label: t('new.title'), icon: 'plus' as const, words: t('new.words'), run: () => router.go({ path: ['bauteile', 'neu'], query: {} }) }] : []),
+    ...(editAreas({ config }).length ? [{ key: 'einlesen', label: t('io.importParts'), icon: 'upload' as const, words: 'Excel CSV Import', run: () => router.go({ path: ['bauteile', 'einlesen'], query: {} }) }] : []),
+    { key: 'schnittstelle', label: t('io.interface'), icon: 'info', words: 'API REST OpenAPI', run: () => router.go({ path: ['schnittstelle'], query: {} }) },
     ...(changeAreas({ config }).length ? [{ key: 'aenderung', label: t('changes.new'), icon: 'compare' as const, run: () => router.go({ path: ['aenderungen'], query: { neu: '1' } }) }] : []),
     { key: 'light', label: `${t('user.theme')}: ${t('theme.light')}`, icon: 'sun', run: () => void setTheme('light') }, { key: 'dark', label: `${t('user.theme')}: ${t('theme.dark')}`, icon: 'moon', run: () => void setTheme('dark') }, { key: 'auto', label: `${t('user.theme')}: ${t('theme.auto')}`, icon: 'eye', run: () => void setTheme('auto') },
     config.me.locale === 'de' ? { key: 'en', label: 'Switch to English', words: 'Sprache Englisch language', run: () => void setLocale('en') } : { key: 'de', label: 'Auf Deutsch umstellen', words: 'language German Sprache', run: () => void setLocale('de') },

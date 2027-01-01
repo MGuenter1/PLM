@@ -1,5 +1,5 @@
 // Verwaltung: Klassen und Attribute, Wertelisten, Nummern, Verlauf, Personen und Rechte, System. Lädt erst beim Öffnen.
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { ActionBar, Button, useToasts } from '@plm/ui';
 import { useCommands } from '../../commands.ts';
 import { Link, problemOf, useCall, usePlace, useSession } from '../../session.tsx';
@@ -16,7 +16,8 @@ import { SystemPage } from './system.tsx';
 import { DraftContext, mayEverywhere, useDraft, useWords } from './words.ts';
 import './admin.css';
 
-const SECTIONS = [['klassen', 'nav.classes'], ['attribute', 'nav.attributes'], ['listen', 'nav.lists'], ['nummern', 'nav.numbers'], ['verlauf', 'nav.history', 'config.manage'], ['personen', 'nav.people', 'user.manage'], ['system', 'nav.system', 'system.operate']] as const;
+const InterfacePage = lazy(() => import('../io/interface.tsx'));
+const SECTIONS = [['klassen', 'nav.classes'], ['attribute', 'nav.attributes'], ['listen', 'nav.lists'], ['nummern', 'nav.numbers'], ['verlauf', 'nav.history', 'config.manage'], ['personen', 'nav.people', 'user.manage'], ['schnittstelle', 'nav.interface', 'system.operate'], ['system', 'nav.system', 'system.operate']] as const;
 
 export default function AdminPage() {
   const { config } = useSession();
@@ -50,6 +51,7 @@ function Sections() {
       case 'nummern': return <NumbersPage />;
       case 'verlauf': return <HistoryPage />;
       case 'personen': return <PeoplePage tab={id} />;
+      case 'schnittstelle': return <Suspense fallback={null}><InterfacePage base={['verwaltung', 'schnittstelle']} /></Suspense>;
       case 'system': return <SystemPage />;
       default: return <ClassesPage classKey={id} attributeKey={more} />;
     }

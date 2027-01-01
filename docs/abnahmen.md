@@ -184,3 +184,22 @@ Im Browser geprüft sind außerdem der Weg aus der Bauteilliste in eine Änderun
 ![Gefährliche Änderung im Probelauf](bilder/ap11-gefahr.png)
 
 ![Werte aus einer Tabelle einlesen](bilder/ap11-einlesen.png)
+
+## AP13 Import und Export, 01.01.2027
+
+| Abnahme | Beleg |
+| --- | --- |
+| 20.000 Zeilen in unter 60 s | `scripts/measure-import.ts` auf PostgreSQL 19, Prüflauf und Einlesen zusammen: 20.000 neue Bauteile 4,2 s, 20.000 geänderte 2,6 s, Stückliste mit 20.000 Zeilen in zwei Ebenen 2,6 s |
+| Ausgeben und wieder einlesen ergibt „keine Änderung“ | Dieselbe Messung: 20.000 von 20.000 unverändert, für Bauteile und Stückliste. Jede Art von Attribut in `packages/core/test/tabellen.test.ts`, im Browser `e2e/tabellen.spec.ts` und mit echter Excel-Datei `e2e/server-tabellen.spec.ts` |
+| Umlaute, Dezimalkomma, Datumsformate | `packages/core/test/tabellen-dateien.test.ts` und `tabellen.test.ts`: CSV in UTF-8 und Windows-1252, „1.234,5“ und „1234.5“, Tage als 31.01.2027, 2027-01-31 und Excel-Datum. Mehrdeutiges wie „1.234“ wird gemeldet, nie geraten |
+| Zuordnung, Prüflauf, Fehlerliste je Zeile | Vorschlag aus den Überschriften, jede Änderung daran prüft neu. Ohne den Abdruck des Prüflaufs schreibt der Server nichts |
+| Excel, CSV und PDF, ein- und mehrstufig | Bauteilliste, Stückliste und Vergleich. In der Vorschau als Tabelle zum Kopieren, weil dort nichts heruntergeladen werden kann |
+| Webhooks mit Signatur und Wiederholung | `apps/server/test/webhook.test.ts`: Signatur nachgerechnet, Ausfall und Wiederholung, Reihenfolge |
+| Adressen im eigenen Netz nur nach Freigabe | Derselbe Test: abgelehnt ohne Freigabe, auch wenn ein Name dorthin zeigt. Freigeben kann nur, wer `user.manage` hat |
+| Lesbare Beschreibung der Schnittstelle | Seite „Schnittstelle“ und `/api/openapi.json`, beides aus dem Vertrag. `packages/contracts/test/openapi.test.ts` |
+| Läuft auf Server und Vorschau | `e2e/contract/tabellen.test.ts` über beide Zugänge, dazu die beiden Browsertests. Ansichten in hell und dunkel mit axe geprüft |
+
+![Bauteile einlesen mit Fehlerliste](bilder/ap13-einlesen.png)
+![Liste in der Vorschau kopieren](bilder/ap13-ausgeben.png)
+![Beschreibung der Schnittstelle](bilder/ap13-schnittstelle.png)
+![Webhooks](bilder/ap13-webhooks.png)
