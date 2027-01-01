@@ -1,7 +1,9 @@
 // AP12 Änderungen, Freigabe, Kommentare, Benachrichtigungen. Neue Routen hier eintragen, der Verteiler findet sie von selbst.
 import type { Handlers } from '../runtime.ts';
+import { createComment, listComments, resolveComment } from './comments.ts';
 
 export const handlers: Handlers = {
+  commentList: listComments, commentCreate: createComment, commentResolve: resolveComment,
   // `payload` hat die Form { text: { de, en }, partId?, changeId? }, so zeigt sie die Glocke im Kopf an.
   notificationList: async ({ db, actor }, { before, limit }) => (await db.query<{ id: number; kind: string; payload: unknown; created_at: string; read_at: string | null }>(
     'select id, kind, payload, created_at, read_at from notification where user_id = $1 and ($2::bigint is null or id < $2) order by id desc limit $3', [actor.id, before ?? null, limit ?? 50]))
