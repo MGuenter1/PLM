@@ -13,12 +13,14 @@ export default defineConfig({
   projects: [
     { name: 'vorschau', testMatch: ['preview.spec.ts', 'aenderungen.spec.ts', 'struktur.spec.ts', 'verwaltung.spec.ts', 'bausteine.spec.ts', 'tabellen.spec.ts'], use: { baseURL: previewUrl } },
     { name: 'server', testMatch: ['server.spec.ts', 'server-tabellen.spec.ts'], use: { baseURL: serverUrl } },
+    { name: 'konten', testMatch: 'konten.spec.ts', use: { baseURL: 'http://127.0.0.1:4177/' } },
     { name: 'viewer', testMatch: 'viewer.spec.ts', use: { baseURL: demoUrl, viewport: { width: 1100, height: 700 } } },
-    { name: 'tempo', testMatch: 'tempo.spec.ts', use: { baseURL: previewUrl }, dependencies: ['vorschau', 'server', 'viewer'] },
+    { name: 'tempo', testMatch: 'tempo.spec.ts', use: { baseURL: previewUrl }, dependencies: ['vorschau', 'server', 'konten', 'viewer'] },
   ],
   webServer: [
     { command: 'node e2e/static.ts', url: previewUrl, env: { PORT: '4174' }, reuseExistingServer },
     { command: 'node apps/server/src/main.ts', url: `${serverUrl}health`, env: { PORT: '4175', PLM_DATA_DIR: mkdtempSync(join(tmpdir(), 'plm-e2e-')) }, reuseExistingServer },
+    { command: 'node e2e/konten-server.ts', url: 'http://127.0.0.1:4177/health', reuseExistingServer },
     { command: 'npx vite preview --config packages/viewer/demo/vite.config.ts --host 127.0.0.1 --port 4176 --strictPort', url: demoUrl, reuseExistingServer },
   ],
 });

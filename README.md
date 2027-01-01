@@ -51,12 +51,35 @@ npm run dev
 | `PLM_DATABASE_POOL` | Verbindungen zur Datenbank | 10 |
 | `PLM_DATA_DIR` | Ordner für Dateien und die eingebettete Datenbank | `.data` |
 | `PLM_JOBS` | Hintergrundaufträge gleichzeitig, 0 = keine | 2 |
-| `PLM_DEV_LOGIN` | Mit `1` ist die Anmeldung ohne Kennwort auch bei `NODE_ENV=production` erlaubt. Nur in einem geschützten Netz. | aus |
-| `PLM_SESSION_SECRET` | Schlüssel für Sitzungen. Ohne Angabe gelten sie nur bis zum Neustart. | zufällig |
+| `PLM_PUBLIC_URL` | Adresse im Browser, zum Beispiel `https://plm.firma.example`. Mit `https` gibt es nur sichere Cookies. | `http://HOST:PORT` |
+| `PLM_SECRET` | Dauerhafter Schlüssel, mindestens 32 Zeichen. Gehört in die Sicherung, getrennt von der Datenbank. | wird in `PLM_DATA_DIR/secret.key` angelegt |
+| `PLM_TRUST_PROXY` | Zahl der Proxys vor dem Server. Nur dann gilt die Adresse, die sie melden. | 0 |
+| `PLM_LOCAL_LOGIN` | Mit `0` gibt es keine Kennwörter, nur das Firmenkonto | 1 |
+| `PLM_DEV_LOGIN` | Mit `1` wählt man eine Person ohne Kennwort. Im Betrieb nur in einem geschützten Netz. | `1` beim Entwickeln, `0` bei `NODE_ENV=production` |
 | `HOST`, `PORT` | Adresse des Servers | `127.0.0.1`, `3000` |
 | `PLM_CONVERTER` | Mit `extern` wandelt der Server keine 3D-Dateien um, das übernimmt der eigene Dienst | leer |
 | `PLM_BACKUP` | Mit `1` gilt eine fehlende Sicherung als Störung | aus |
 | `PLM_PYTHON` | Python mit `cadquery-ocp` für STEP und IGES | `python3` |
+
+## Anmeldung
+
+Das erste Konto legt ein Befehl an. Er nennt einen Link, der einmal und 24 Stunden gilt, und hilft auch, wenn niemand mehr hineinkommt. Alle weiteren Personen lädt die Verwaltung ein.
+
+```sh
+node apps/server/src/admin.ts chris@firma.example "Chris Beispiel"
+```
+
+Mit einem Firmenkonto über OpenID Connect (zum Beispiel Entra ID, Keycloak, Google Workspace). Als Rückadresse beim Anbieter `<PLM_PUBLIC_URL>/auth/oidc/callback` eintragen.
+
+| Einstellung | Bedeutung | Vorgabe |
+| --- | --- | --- |
+| `PLM_OIDC_ISSUER` | Adresse des Anbieters. Bei Entra ID die des eigenen Mandanten, nie die gemeinsame für alle Firmen. | leer = kein Firmenkonto |
+| `PLM_OIDC_CLIENT_ID`, `PLM_OIDC_CLIENT_SECRET` | Zugang dieses Systems beim Anbieter | leer |
+| `PLM_OIDC_LABEL` | Name am Knopf „Mit … anmelden“ | `Firmenkonto` |
+| `PLM_OIDC_GROUPS` | Gruppen zu Rollen: `{"Konstruktion": ["designer"], "Projekt Nord": "designer@kundenprojekt"}`, nach dem `@` der Bereich | leer |
+| `PLM_OIDC_GROUPS_CLAIM`, `PLM_OIDC_SCOPE` | Name der Angabe mit den Gruppen und was angefragt wird | `groups`, `openid profile email` |
+
+Wer eingeladen ist, wird beim ersten Mal über die E-Mail-Adresse verbunden. Andere bekommen nur dann ein Konto, wenn eine ihrer Gruppen hier eine Rolle gibt. Rollen aus Gruppen gleicht jede Anmeldung ab, von Hand vergebene bleiben.
 
 ## 3D-Dateien
 

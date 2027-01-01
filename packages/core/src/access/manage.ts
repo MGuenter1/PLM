@@ -1,9 +1,10 @@
-// Personen, Rollen und Bereiche verwalten. Anmeldung, Zugangsschlüssel und Protokoll ergänzt AP14.
+// Personen, Rollen und Bereiche verwalten
 import type { Input, Output } from '@plm/contracts';
 import { ProblemError, type Field, type Text } from '../problem.ts';
 import { record } from '../record.ts';
 import type { Ctx, Db, Handlers } from '../runtime.ts';
 import { demand } from './actor.ts';
+import { createInvite, endSessions } from './identity.ts';
 
 type User = Output<'userList'>[number];
 interface UserRow { id: number; display_name: string; email: string | null; active: boolean; last_login_at: string | null; roles: User['roles'] | null }
@@ -21,9 +22,9 @@ async function readUsers(db: Db, id?: number): Promise<User[]> {
 }
 
 /** Alle Änderungen an Rechten nacheinander, damit zwei gleichzeitige nicht zusammen die letzte Administration entfernen */
-const lock = (db: Db) => db.query('select pg_advisory_xact_lock(7463)');
+export const lock = (db: Db) => db.query('select pg_advisory_xact_lock(7463)');
 /** Ohne jemanden, der Rechte vergeben darf, käme niemand mehr in die Verwaltung */
-async function keepManager(db: Db): Promise<void> {
+export async function keepManager(db: Db): Promise<void> {
   const [row] = await db.query<{ n: number }>("select count(distinct u.id)::int as n from app_user u join role_assignment a on a.user_id = u.id and a.area_id is null join role r on r.key = a.role_key where u.active and 'user.manage' = any(r.permissions)");
   if (!row!.n) throw refuse({ de: 'Danach könnte niemand mehr Personen und Rechte verwalten. Bitte zuerst einer anderen Person dieses Recht in allen Bereichen geben.', en: 'Nobody could manage people and permissions afterwards. Please give another person this permission in all areas first.' });
 }
@@ -32,8 +33,9 @@ async function setRoles(ctx: Ctx, userId: number, roles: Input<'userSave'>['body
   const known = new Set((await ctx.db.query<{ key: string }>('select key from role')).map(r => r.key)), areas = new Set((await ctx.db.query<{ id: number }>('select id from area')).map(a => a.id));
   for (const r of roles) if (!known.has(r.roleKey) || (r.areaId !== null && !areas.has(r.areaId))) throw wrong('roles', 'unknown', 'Diese Rolle oder diesen Bereich gibt es nicht mehr.', 'This role or area no longer exists.');
   const unique = [...new Map(roles.map(r => [`${r.roleKey} ${r.areaId}`, { role_key: r.roleKey, area_id: r.areaId }])).values()];
-  await ctx.db.query('delete from role_assignment where user_id = $1', [userId]);
-  if (unique.length) await ctx.db.query('insert into role_assignment (user_id, role_key, area_id) select $1, x.role_key, x.area_id from jsonb_to_recordset($2::jsonb) as x(role_key text, area_id bigint)', [userId, JSON.stringify(unique)]);
+  // Was bleibt, behält seine Herkunft aus einer Gruppe
+  await ctx.db.query('delete from role_assignment a where user_id = $1 and not exists (select 1 from jsonb_to_recordset($2::jsonb) as x(role_key text, area_id bigint) where x.role_key = a.role_key and x.area_id is not distinct from a.area_id)', [userId, JSON.stringify(unique)]);
+  if (unique.length) await ctx.db.query('insert into role_assignment (user_id, role_key, area_id) select $1, x.role_key, x.area_id from jsonb_to_recordset($2::jsonb) as x(role_key text, area_id bigint) on conflict do nothing', [userId, JSON.stringify(unique)]);
 }
 
 export const handlers: Handlers = {
@@ -45,7 +47,7 @@ export const handlers: Handlers = {
     if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw wrong('email', 'pattern', 'Bitte eine gültige E-Mail-Adresse angeben.', 'Please enter a valid email address.');
     await lock(ctx.db);
     if ((await ctx.db.query('select 1 from app_user where lower(email) = $1', [email])).length) throw wrong('email', 'duplicate', 'Zu dieser E-Mail-Adresse gibt es schon eine Person.', 'There already is a person with this email address.');
-    // Bis zur ersten Anmeldung ist die E-Mail-Adresse die Kennung, AP14 verbindet sie mit dem Firmenkonto
+    // Bis zur ersten Anmeldung mit dem Firmenkonto ist die E-Mail-Adresse die Kennung, siehe `identity.ts`
     const [row] = await ctx.db.query<{ id: number }>('insert into app_user (subject, display_name, email, locale) values ($1, $2, $3, $4) returning id', [`email:${email}`, name, email, ctx.config.me.locale]);
     await setRoles(ctx, row!.id, body.roles);
     const [user] = await readUsers(ctx.db, row!.id);
@@ -61,9 +63,17 @@ export const handlers: Handlers = {
     await ctx.db.query('update app_user set active = $2 where id = $1', [id, body.active]);
     await setRoles(ctx, id, body.roles);
     await keepManager(ctx.db);
+    if (!body.active) await endSessions(ctx.db, id);
     const [after] = await readUsers(ctx.db, id);
     await record(ctx.db, { actorId: ctx.actor.id, objectType: 'user', objectId: id, action: 'changed', before: { active: before.active, roles: before.roles }, after: { active: after!.active, roles: after!.roles }, requestId: ctx.requestId });
     return after!;
+  },
+  async userInvite(ctx, { id }) {
+    demandAll(ctx);
+    const [user] = await ctx.db.query<{ active: boolean }>('select active from app_user where id = $1', [id]);
+    if (!user) throw new ProblemError('not_found');
+    if (!user.active) throw refuse({ de: 'Diese Person ist gesperrt. Bitte zuerst wieder freigeben.', en: 'This person is deactivated. Please activate them first.' });
+    return createInvite(ctx.db, { userId: id, by: ctx.actor.id, requestId: ctx.requestId, now: ctx.now });
   },
   async roleSave(ctx, { key, body }) {
     demandAll(ctx);

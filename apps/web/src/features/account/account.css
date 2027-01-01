@@ -1,0 +1,3 @@
+.account { display: grid; place-items: center; padding: 24px 16px; background: var(--soft); } .account .card { width: min(420px, 100%); display: grid; gap: 14px; padding: 32px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.account .card > .button { height: 42px; justify-content: center; } .account p { margin: 0; } .account .brand { font-weight: 800; font-size: 18px; } .account .small { font-size: 12.5px; }
+.either { display: flex; align-items: center; gap: 12px; } .either::before, .either::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
