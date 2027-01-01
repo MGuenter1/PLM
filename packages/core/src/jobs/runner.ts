@@ -1,7 +1,7 @@
 import type { Static } from '@sinclair/typebox';
 import type { Job } from '@plm/contracts';
 import { ProblemError, toProblemError } from '../problem.ts';
-import type { Db, FileStore, Handlers, JobHandlers, UploadStore } from '../runtime.ts';
+import type { Actor, Db, FileStore, Handlers, JobHandlers, UploadStore } from '../runtime.ts';
 
 type JobData = Static<typeof Job>;
 interface Row { id: number; kind: string; state: JobData['state']; progress: number | null; step: string | null; result: unknown; error: JobData['error'] | null; created_at: string; finished_at: string | null; created_by: number | null }
@@ -16,6 +16,14 @@ export async function readJob(db: Db, id: number): Promise<{ job: JobData; creat
   return row ? { job: toJob(row), createdBy: row.created_by } : null;
 }
 
+/** Der Auftrag, wie ihn diese Person sehen darf. Der Betrieb sieht fremde Aufträge ohne Ergebnis: darin stehen Dateien und Meldungen zu Teilen. */
+export function jobFor(actor: Actor, { job, createdBy }: { job: JobData; createdBy: number | null }): JobData | null {
+  if (createdBy === actor.id) return job;
+  if (!actor.can('system.operate')) return null;
+  const { result: _, error, ...rest } = job;
+  return { ...rest, ...(error && { error: actor.visibleAreas === 'all' ? error : { de: 'Der Auftrag ist fehlgeschlagen.', en: 'The job failed.' } }) };
+}
+
 /** Stellt einen Auftrag ein. Innerhalb einer Transaktion startet er erst, wenn sie abgeschlossen ist. */
 export async function enqueue(db: Db, kind: string, payload: unknown, o: { createdBy?: number; priority?: number; runAfter?: Date } = {}): Promise<JobData> {
   const [row] = await db.query<Row>(`insert into job (kind, payload, priority, created_by, run_after) values ($1, $2::jsonb, $3, $4, coalesce($5::timestamptz, now())) returning ${COLUMNS}`,
@@ -25,9 +33,9 @@ export async function enqueue(db: Db, kind: string, payload: unknown, o: { creat
 
 export const handlers: Handlers = {
   async jobGet(ctx, { id }) {
-    const hit = await readJob(ctx.db, id);
-    if (!hit || (hit.createdBy !== ctx.actor.id && !ctx.actor.can('system.operate'))) throw new ProblemError('not_found');
-    return hit.job;
+    const hit = await readJob(ctx.db, id), job = hit && jobFor(ctx.actor, hit);
+    if (!job) throw new ProblemError('not_found');
+    return job;
   },
 };
 

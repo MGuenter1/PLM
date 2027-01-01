@@ -52,6 +52,13 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `workbench()` aus `@plm/testdata/workbench` beschreibt kleine Produkte mit EBOM, Design-BOM und Zuordnung in wenigen Zeilen.
 - Tests: `startSystem()` aus `@plm/testdata/testing` liefert ein laufendes System mit dem Getriebe SG-200 auf beiden Datenbanken.
 
+## Anmeldung, Rechte, Protokoll
+
+- Anmeldung im Server: `accounts.ts` (Konten und Sitzungen), `oidc.ts` (Firmenkonto), `admin.ts` (erstes Konto). Ohne Einrichtung gibt es nur außerhalb des Betriebs die Auswahl einer Person. Freigaben verlangen einen frischen Nachweis (`access/signature.ts`).
+- `dispatch.ts` nimmt Attribute ohne Leserecht aus jeder Antwort (`access/redact.ts`). Einträge des Protokolls gehen nur durch `presentEvents`, Dateien nur nach `fileAccess` hinaus, Meldungen über ein anderes Teil nennen es mit `nameFor`.
+- `ctx.vault` versiegelt das Protokoll und verschlüsselt Geheimnisse in der Datenbank. Der Schlüssel ist `PLM_SECRET`, ohne ihn sind alte Siegel und Webhook-Schlüssel verloren.
+- Eine neue Route braucht einen Eintrag in `e2e/contract/rechte.test.ts` mit allen Rollen. Kann sie Teile nennen, gehört sie auch in `geheim.test.ts`.
+
 ## Einlesen und Ausgeben
 
 - `packages/core/src/io`: `table.ts` ist das gemeinsame Bild einer Tabelle, `csv.ts`, `xlsx.ts` und `pdf.ts` kennen nur Formate, `cells.ts` stellt Werte dar und liest sie. Was `render` schreibt, muss `parse` wieder als denselben Wert lesen: eine neue Sorte von Attribut bekommt dort beides und ein Beispiel in der Rundreise in `tabellen.test.ts`.

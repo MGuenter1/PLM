@@ -5,6 +5,7 @@ import { useCommands } from '../../commands.ts';
 import { Link, problemOf, useCall, usePlace, useSession } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
 import { AttributesPage } from './attributes.tsx';
+import { AuditPage } from './audit.tsx';
 import { ClassesPage } from './classes.tsx';
 import { DraftStore } from './draft.ts';
 import { HistoryPage } from './history.tsx';
@@ -17,7 +18,7 @@ import { DraftContext, mayEverywhere, useDraft, useWords } from './words.ts';
 import './admin.css';
 
 const InterfacePage = lazy(() => import('../io/interface.tsx'));
-const SECTIONS = [['klassen', 'nav.classes'], ['attribute', 'nav.attributes'], ['listen', 'nav.lists'], ['nummern', 'nav.numbers'], ['verlauf', 'nav.history', 'config.manage'], ['personen', 'nav.people', 'user.manage'], ['schnittstelle', 'nav.interface', 'system.operate'], ['system', 'nav.system', 'system.operate']] as const;
+const SECTIONS = [['klassen', 'nav.classes'], ['attribute', 'nav.attributes'], ['listen', 'nav.lists'], ['nummern', 'nav.numbers'], ['verlauf', 'nav.history', 'config.manage'], ['personen', 'nav.people', 'user.manage'], ['protokoll', 'nav.audit', 'system.operate'], ['schnittstelle', 'nav.interface', 'system.operate'], ['system', 'nav.system', 'system.operate']] as const;
 
 export default function AdminPage() {
   const { config } = useSession();
@@ -51,6 +52,7 @@ function Sections() {
       case 'nummern': return <NumbersPage />;
       case 'verlauf': return <HistoryPage />;
       case 'personen': return <PeoplePage tab={id} />;
+      case 'protokoll': return <AuditPage />;
       case 'schnittstelle': return <Suspense fallback={null}><InterfacePage base={['verwaltung', 'schnittstelle']} /></Suspense>;
       case 'system': return <SystemPage />;
       default: return <ClassesPage classKey={id} attributeKey={more} />;

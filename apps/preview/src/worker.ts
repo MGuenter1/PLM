@@ -70,6 +70,7 @@ async function start({ port, person, fresh, parts }: Start): Promise<void> {
   serve({ app, port: port as Port, userId, users, kept, files: files.urls, onFile: files.onNew });
   postMessage({ ready: true });
   await app.enqueue('system.reminders', {});
+  await app.enqueue('audit.seal', {});
 }
 
 addEventListener('message', ({ data }: MessageEvent<Start>) => { start(data).catch(error => { console.error(error); postMessage({ failed: error instanceof Error ? error.message : String(error) }); }); }, { once: true });

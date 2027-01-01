@@ -59,3 +59,24 @@ test('mit dem Firmenkonto anmelden und freigeben', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Freigeben', exact: true }).click();
   await expect(dialog).toBeHidden(); await expect(page.getByText('Freigegeben').first()).toBeVisible();
 });
+
+test('eine neue Person einladen, ihr Link führt zum Kennwort', async ({ page, browser }) => {
+  const { link } = await prepare('leitung@firma.example');
+  await page.goto(link);
+  await page.getByLabel('Neues Kennwort').fill(GOOD); await page.getByLabel('Kennwort wiederholen').fill(GOOD); await page.keyboard.press('Enter');
+  await expect(page.getByRole('navigation').first()).toBeVisible();
+  await page.goto('/verwaltung/personen');
+  await page.getByRole('button', { name: 'Person anlegen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Robin Neu'); await dialog.getByRole('textbox', { name: 'E-Mail' }).fill('robin@firma.example');
+  await dialog.getByRole('button', { name: 'Person anlegen' }).click();
+  await page.getByRole('gridcell', { name: 'Robin Neu' }).click();
+  await dialog.getByRole('button', { name: 'Link erstellen' }).click();
+  const field = dialog.getByRole('textbox', { name: 'Link zur Anmeldung' });
+  await expect(field).toHaveValue(/\/einladung#.+/);
+  await shot(page, 'konto-link');
+  const other = await browser.newPage();
+  await other.goto(await field.inputValue());
+  await expect(other.getByRole('heading', { name: 'Willkommen, Robin Neu' })).toBeVisible();
+  await other.close();
+});

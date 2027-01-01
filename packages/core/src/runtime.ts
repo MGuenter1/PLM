@@ -1,5 +1,6 @@
 // Innere Schnittstellen zwischen den Paketen (Fassung 2). Ziel im Repository: packages/core/src/runtime.ts und packages/viewer/src/types.ts
 import type { Alignment, AttrValue, Config, EbomTree, Features, Input, LiveEvent, Output, PartRow, PartsQuery, PartsResult, Permission, RouteName, Scene } from '@plm/contracts';
+import type { Vault } from './vault.ts';
 
 /** Eine Datenbank, zwei Umsetzungen: pg (Server) und PGlite (Vorschau, Tests). Fachlogik kennt nur diese Schnittstelle. */
 export interface Db { query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>; tx<T>(run: (db: Db) => Promise<T>): Promise<T>; listen(channel: string, onMessage: (payload: string) => void): Promise<() => Promise<void>> }
@@ -9,7 +10,7 @@ export interface Actor { id: number; can(permission: Permission, areaId?: number
 /** Teile einer Datei, die gerade hochgeladen wird. Nummern beginnen bei 0. */
 export interface UploadStore { write(upload: string, nr: number, data: Uint8Array): Promise<void>; list(upload: string): Promise<{ nr: number; size: number }[]>; read(upload: string, nr: number): Promise<Uint8Array>; remove(upload: string): Promise<void> }
 /** Läuft ein Aufruf schreibend, ist `db` schon die laufende Transaktion. `db.tx` darin nimmt bei einem Fehler nur den inneren Teil zurück. */
-export interface Ctx { db: Db; files: FileStore; uploads: UploadStore; actor: Actor; config: Config; parts: PartIndex; structure: StructureIndex; now: Date; requestId: string; /** Zustand dieses Prozesses */ process: ProcessInfo; /** Freigaben brauchen einen frischen Nachweis der Anmeldung. Ohne Kennwörter, etwa in der Vorschau, genügt die laufende. */ freshProof: boolean }
+export interface Ctx { db: Db; files: FileStore; uploads: UploadStore; actor: Actor; config: Config; parts: PartIndex; structure: StructureIndex; now: Date; requestId: string; /** Zustand dieses Prozesses */ process: ProcessInfo; /** Freigaben brauchen einen frischen Nachweis der Anmeldung. Ohne Kennwörter, etwa in der Vorschau, genügt die laufende. */ freshProof: boolean; /** Siegel und Verschlüsselung mit dem Schlüssel des Servers */ vault: Vault }
 export interface ProcessInfo { version: string; startedAt: string; /** Seit wann dieser Server eine Sicherung erwartet, leer = keine */ backupSince?: Date; /** Aufrufe seit dem Start, Dauer aus den letzten 500 je Route */ calls(): Output<'systemStatus'>['calls'] }
 export type Handler<N extends RouteName> = (ctx: Ctx, input: Input<N>) => Promise<Output<N>>;
 export type Handlers = { [N in RouteName]?: Handler<N> };

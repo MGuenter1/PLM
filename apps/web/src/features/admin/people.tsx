@@ -8,13 +8,15 @@ import { problemOf, useCall, useSession, useTitle } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
 import { slug } from './model.ts';
 import { LabelFields } from './parts.tsx';
+import { OnceDialog } from './secret.tsx';
+import { Tokens } from './tokens.tsx';
 import { useWords } from './words.ts';
 
 type User = Output<'userList'>[number];
 type Grant = User['roles'][number];
 type Role = Output<'roleSave'>;
 type Area = Output<'areaSave'>;
-const TABS = ['benutzer', 'rollen', 'bereiche'] as const;
+const TABS = ['benutzer', 'rollen', 'bereiche', 'zugaenge'] as const;
 const PERMISSIONS = ['read', 'comment', 'part.edit', 'design.edit', 'ebom.edit', 'revision.submit', 'revision.release', 'change.edit', 'change.approve', 'config.manage', 'user.manage', 'system.operate'] as const;
 
 /** Bereiche in Baumreihenfolge, mit Einrückung für Auswahllisten */
@@ -25,7 +27,7 @@ function useAreas(): { area: Area; level: number }[] {
 /** Speichern mit Rückmeldung: Fehler je Feld stehen am Feld, der Rest oben im Fenster */
 function useSave(done: () => void) {
   const queries = useQueryClient(), [problem, setProblem] = useState<Problem | 'unknown' | null>(null), [busy, setBusy] = useState(false), { label } = useSession(), w = useWords();
-  const run = async (work: () => Promise<unknown>) => { setBusy(true); setProblem(null); try { await work(); await queries.invalidateQueries({ queryKey: ['config'] }); done(); } catch (e) { setProblem(problemOf(e) ?? 'unknown'); } setBusy(false); };
+  const run = async (work: () => Promise<unknown>, stay = false) => { setBusy(true); setProblem(null); try { await work(); await queries.invalidateQueries({ queryKey: ['config'] }); if (!stay) done(); } catch (e) { setProblem(problemOf(e) ?? 'unknown'); } setBusy(false); };
   const fields = problem && problem !== 'unknown' ? problem.fields ?? [] : [];
   return { run, busy, at: (path: string) => { const f = fields.find(x => x.path === path); return f ? label(f.message) : undefined; }, notice: problem && <Notice kind="bad">{problem === 'unknown' ? w('failed') : fields[0] ? label(fields[0].message) : label(problem.message)}</Notice> };
 }
@@ -35,8 +37,8 @@ export function PeoplePage({ tab }: { tab: string | undefined }) {
   useTitle(w('nav.people'));
   if (!users.data) return <Waiting error={users.error} retry={users.refetch} />;
   return <div className="column"><div className="top"><div className="grow"><h1>{w('nav.people')}</h1><p className="dim">{w('people.hint')}</p></div></div>
-    <Tabs label={w('nav.people')} value={at} onChange={v => router.go({ path: ['verwaltung', 'personen', v], query: {} })} tabs={[{ value: 'benutzer', label: w('people.users'), count: users.data.length }, { value: 'rollen', label: w('people.roles'), count: config.roles.length }, { value: 'bereiche', label: w('people.areas'), count: config.areas.length }]}>
-      {at === 'benutzer' ? <Users users={users.data} /> : at === 'rollen' ? <Roles users={users.data} /> : <Areas users={users.data} />}</Tabs></div>;
+    <Tabs label={w('nav.people')} value={at} onChange={v => router.go({ path: ['verwaltung', 'personen', v], query: {} })} tabs={[{ value: 'benutzer', label: w('people.users'), count: users.data.length }, { value: 'rollen', label: w('people.roles'), count: config.roles.length }, { value: 'bereiche', label: w('people.areas'), count: config.areas.length }, { value: 'zugaenge', label: w('people.tokens') }]}>
+      {at === 'benutzer' ? <Users users={users.data} /> : at === 'rollen' ? <Roles users={users.data} /> : at === 'zugaenge' ? <Tokens users={users.data} /> : <Areas users={users.data} />}</Tabs></div>;
 }
 
 function Users({ users }: { users: User[] }) {
@@ -51,17 +53,20 @@ function Users({ users }: { users: User[] }) {
 }
 
 function UserDialog({ user, close }: { user: User | undefined; close: () => void }) {
-  const { client, config, label } = useSession(), w = useWords(), toasts = useToasts(), queries = useQueryClient(), areas = useAreas(), [name, setName] = useState(''), [email, setEmail] = useState(''), [active, setActive] = useState(user?.active ?? true), [roles, setRoles] = useState<Grant[]>(user?.roles ?? [{ roleKey: config.roles.find(r => r.key === 'reader')?.key ?? config.roles[0]?.key ?? '', areaId: null }]), { run, busy, at, notice } = useSave(close);
+  const { client, config, label, preview } = useSession(), w = useWords(), toasts = useToasts(), queries = useQueryClient(), areas = useAreas(), [link, setLink] = useState(''), [name, setName] = useState(''), [email, setEmail] = useState(''), [active, setActive] = useState(user?.active ?? true), [roles, setRoles] = useState<Grant[]>(user?.roles ?? [{ roleKey: config.roles.find(r => r.key === 'reader')?.key ?? config.roles[0]?.key ?? '', areaId: null }]), { run, busy, at, notice } = useSave(close);
   const change = (i: number, patch: Partial<Grant>) => setRoles(roles.map((r, n) => n === i ? { ...r, ...patch } : r)), many = (rs: Grant[]) => rs.some(r => r.areaId === null && config.roles.find(x => x.key === r.roleKey)?.permissions.includes('user.manage')), save = () => void run(async () => {
     if (!user) { await client.call('userCreate', { body: { displayName: name.trim(), email: email.trim(), roles } }); toasts.show({ text: w('user.created', { name: name.trim() }) }); return; }
     await client.call('userSave', { id: user.id, body: { active, roles } });
     toasts.show({ text: w('user.saved', { name: user.displayName }), undo: async () => { await client.call('userSave', { id: user.id, body: { active: user.active, roles: user.roles } }); await queries.invalidateQueries({ queryKey: ['config'] }); } });
   });
+  const invite = () => void run(async () => { const r = await client.call('userInvite', { id: user!.id, body: {} }); setLink(`${location.origin}/einladung#${r.secret ?? ''}`); }, true);
+  if (link) return <OnceDialog title={w('user.link')} hint={w('user.linkHint', { name: user!.displayName })} value={link} close={close} />;
   return <Dialog open keep={!!name || !!email} onClose={close} title={user ? user.displayName : w('user.add')} footer={<><Button onClick={close}>{w('cancel')}</Button><Button kind="main" busy={busy} disabled={!user && (!name.trim() || !email.trim())} onClick={save}>{w(user ? 'save' : 'user.add')}</Button></>}><div className="stack">{notice}
     {user ? <p className="dim">{user.email}</p> : <><div className="pair"><Field label={w('name')} required error={at('displayName')}><TextInput value={name} maxLength={120} onChange={setName} /></Field><Field label={w('user.email')} required error={at('email')}><TextInput type="email" value={email} maxLength={200} onChange={setEmail} /></Field></div><p className="fieldhint">{w('user.signInLater')}</p></>}
     <section className="stack"><h3>{w('people.roles')}</h3>{roles.map((r, i) => <div key={i} className="row"><Select label={w('user.role', { n: i + 1 })} clearable={false} options={config.roles.map(x => ({ value: x.key, label: label(x.label) }))} value={r.roleKey} onChange={v => { if (v) change(i, { roleKey: v }); }} /><Select label={w('user.area', { n: i + 1 })} clearable={false} options={[{ value: 0, label: w('user.everywhere') }, ...areas.filter(a => a.area.active || a.area.id === r.areaId).map(a => ({ value: a.area.id, label: `${'\u2002'.repeat(a.level)}${label(a.area.name)}` }))]} value={r.areaId ?? 0} onChange={v => change(i, { areaId: v || null })} /><IconButton icon="close" name={w('user.dropRole', { n: i + 1 })} onClick={() => setRoles(roles.filter((_, n) => n !== i))} /></div>)}<div><Button small icon="plus" onClick={() => setRoles([...roles, { roleKey: config.roles[0]?.key ?? '', areaId: null }])}>{w('user.addRole')}</Button></div></section>
     {many(roles) && !(user && many(user.roles)) && <Notice>{w('user.powerful')}</Notice>}
-    {user && <Switch checked={active} disabled={user.id === config.me.id} onChange={setActive}>{w('user.active')}</Switch>}</div></Dialog>;
+    {user && <Switch checked={active} disabled={user.id === config.me.id} onChange={setActive}>{w('user.active')}</Switch>}
+    {user?.active && !preview && <section className="stack"><h3>{w('user.signIn')}</h3><p className="dim">{w('user.signInHint')}</p><div><Button small disabled={busy} onClick={invite}>{w('user.makeLink')}</Button></div></section>}</div></Dialog>;
 }
 
 function Roles({ users }: { users: User[] }) {

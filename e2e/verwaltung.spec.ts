@@ -165,6 +165,38 @@ test('Personen, Rollen und Bereiche ändern', async ({ page }) => {
   await expect(page.getByText('pruefstand')).toBeVisible();
 });
 
+test('Zugang für ein Programm anlegen und sperren', async ({ page }) => {
+  await open(page, '#verwaltung/personen/zugaenge');
+  await page.getByRole('button', { name: 'Zugang anlegen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('ERP-Abgleich');
+  await shot(page, 'verwaltung-zugang-anlegen');
+  await dialog.getByRole('button', { name: 'Anlegen', exact: true }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Zugangsschlüssel' })).toHaveValue(/^plmt_/);
+  await dialog.getByRole('button', { name: 'Fertig' }).click();
+  await expect(page.getByText('ERP-Abgleich')).toBeVisible();
+  await shot(page, 'verwaltung-zugaenge');
+  await page.getByRole('button', { name: 'Sperren: ERP-Abgleich' }).click();
+  await dialog.getByRole('button', { name: 'Sperren', exact: true }).click();
+  await expect(page.getByText('Noch kein Zugang für Programme')).toBeVisible();
+});
+
+test('Protokoll filtern, ansehen und Siegel prüfen', async ({ page }) => {
+  await open(page, '#verwaltung/protokoll');
+  await expect(page.getByRole('gridcell').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Siegel prüfen' }).click();
+  await expect(page.getByText(/Alles unverändert/)).toBeVisible();
+  await shot(page, 'verwaltung-protokoll');
+  await page.getByRole('button', { name: /^Art/ }).click();
+  await page.getByRole('option', { name: 'Zugangsschlüssel' }).click();
+  await expect(page.getByText('Keine Einträge')).toBeVisible();
+  await page.getByRole('button', { name: 'Art Zugangsschlüssel' }).click();
+  await page.getByRole('option', { name: 'Revision', exact: true }).click();
+  await page.getByRole('gridcell').first().click();
+  await expect(page.getByRole('dialog', { name: /^Eintrag / })).toBeVisible();
+  await shot(page, 'verwaltung-protokoll-eintrag');
+});
+
 test('Ohne das Recht lässt sich die Verwaltung nur ansehen', async ({ page }) => {
   await open(page, '#verwaltung/klassen/zahnrad');
   await page.getByRole('button', { name: /Person und Sprache/ }).click();

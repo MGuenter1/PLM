@@ -1,4 +1,5 @@
 // Lesen, Sperren und Schreiben von Bauteilen und Revisionen. Alles arbeitet mit Listen, damit ein Teil und zehntausend Teile denselben Weg gehen.
+import { redrawAssemblies } from '../design/thumbnail.ts';
 import type { Attrs, Part, PartRow, Permission } from '@plm/contracts';
 import { canSee, demand } from '../access/actor.ts';
 import { ProblemError } from '../problem.ts';
@@ -91,6 +92,8 @@ export async function writeParts(ctx: Ctx, edits: readonly PartEdit[], { action 
      from jsonb_to_recordset($1::jsonb) as x(id bigint, attrs jsonb, usage_state text, area_id bigint, replaced_by bigint, class_key text, base_unit text) where p.id = x.id`,
     [JSON.stringify(part.map(({ row, next }) => { const v = { ...row, ...next }; return { id: row.id, attrs: v.attrs, usage_state: v.usage, area_id: v.areaId, replaced_by: v.replacedBy, class_key: v.classKey, base_unit: v.baseUnit }; }))]));
   await recordAll(ctx.db, changed.map(({ row, diff }) => ({ actorId: ctx.actor.id, requestId: ctx.requestId, objectType: 'part', objectId: row.id, partId: row.id, action, ...diff, ...(changeId && { changeId }), ...(note && { note }) })));
+  const moved = changed.filter(c => 'areaId' in c.diff.after).map(c => c.row.id);
+  if (moved.length) await redrawAssemblies(ctx.db, ctx.actor.id, moved);
   await syncUnique(ctx, changed.map(c => c.row.id), changed.flatMap(c => Object.keys(c.diff.after['attrs'] ?? {})));
   return new Set(changed.map(c => c.row.id));
 }

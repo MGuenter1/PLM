@@ -1,15 +1,15 @@
 // Was auf eine Person wartet: eigene offene Revisionen, Entscheidungen, zuletzt Bearbeitetes. Dazu das Abonnieren von Teilen.
 import type { Input, Output, PartRow } from '@plm/contracts';
-import { canSee } from '../access/actor.ts';
+import { areasOf, canSee } from '../access/actor.ts';
 import { rowsOf } from '../bom/sheet.ts';
 import { contributed, singlePerson } from '../parts/transition.ts';
 import { ProblemError } from '../problem.ts';
 import type { Ctx } from '../runtime.ts';
-import { areasOf, changeRows } from './read.ts';
+import { changeRows } from './read.ts';
 
 const SHOWN = 50, LOOK = 500;
 export async function workList(ctx: Ctx): Promise<Output<'workList'>> {
-  const { db, actor } = ctx, areas = areasOf(ctx), ids = (sql: string, params: unknown[]) => db.query<{ id: number }>(sql, params).then(rows => rows.map(r => r.id));
+  const { db, actor } = ctx, areas = areasOf(ctx.actor), ids = (sql: string, params: unknown[]) => db.query<{ id: number }>(sql, params).then(rows => rows.map(r => r.id));
   const open = await ids("select r.id from part_revision r join part p on p.latest_revision_id = r.id where r.created_by = $1 and r.state = 'in_work' and ($2::bigint[] is null or p.area_id = any($2::bigint[])) order by r.updated_at desc limit $3", [actor.id, areas, SHOWN]);
   const recent = await ids('select p.latest_revision_id as id from (select part_id, max(id) as last from (select id, part_id from event where actor_id = $1 and part_id is not null order by id desc limit $3) e group by part_id) x join part p on p.id = x.part_id where $2::bigint[] is null or p.area_id = any($2::bigint[]) order by x.last desc limit $4', [actor.id, areas, LOOK, SHOWN]);
   const waiting = await db.query<{ id: number; step: number; assignee: number | null; revision: number | null; change: number | null; area: number }>(

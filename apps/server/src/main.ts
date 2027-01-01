@@ -42,7 +42,7 @@ if (!production && !(await db.query('select 1 as ok from app_user limit 1')).len
 // 3D-Dateien wandelt der Server selbst um, solange kein eigener Dienst das übernimmt (apps/converter)
 const python = findPython(), converting = env.PLM_CONVERTER !== 'extern';
 if (converting && !python) log('Kein Python mit cadquery-ocp gefunden: STEP und IGES lassen sich nicht einlesen, GLB, STL und 3MF schon. Siehe README.');
-const app = await createApp({ db, files, freshProof: !choose, sendWebhook: sendWebhook(), ...(converting && { jobs: designJobs(createConverter({ files, python, log })) }), uploads: diskUploads(dataDir), checkOutput: !production, version: env.PLM_VERSION || '0.1.0', expectBackup: env.PLM_BACKUP === '1', parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
+const app = await createApp({ db, files, freshProof: !choose, secret, sendWebhook: sendWebhook(), ...(converting && { jobs: designJobs(createConverter({ files, python, log })) }), uploads: diskUploads(dataDir), checkOutput: !production, version: env.PLM_VERSION || '0.1.0', expectBackup: env.PLM_BACKUP === '1', parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
 const auth = choose ? devAuth(db, secret) : await accountAuth({ db, secret, log, ...signIn });
 if (!choose && signIn.local && !(await db.query('select 1 from app_user limit 1')).length) log('Noch kein Konto. Das erste anlegen mit: node apps/server/src/admin.ts <E-Mail> <Name>');
 const server = await buildServer({ app, db, files, auth, proxies: signIn.proxies, publicUrl: signIn.publicUrl, web: env.PLM_WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url)) });
@@ -54,6 +54,10 @@ watch();
 const daily = setInterval(() => { for (const kind of ['system.cleanup', 'system.reminders']) app.enqueue(kind, {}).catch(e => log(`FEHLER ${kind}`, e)); }, 86_400_000);
 app.enqueue('system.reminders', {}).catch(e => log('FEHLER Erinnern', e));
 daily.unref();
+// Das Protokoll bekommt jede Stunde ein Siegel und eines gleich nach dem Start
+const seal = () => { app.enqueue('audit.seal', {}).catch(e => log('FEHLER Siegel', e)); };
+setInterval(seal, 3_600_000).unref();
+seal();
 // Nachts vergleicht jeder Prozess seine Indizes mit der Datenbank. Der Versatz sorgt dafür, dass nicht alle zugleich lesen.
 const compareAtNight = () => {
   const next = new Date();

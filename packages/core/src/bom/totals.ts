@@ -1,4 +1,5 @@
 // Mengenübersicht und Masse über alle Ebenen. Jede Baugruppe wird nur einmal aufgelöst, auch wenn sie hundertmal verbaut ist.
+import { unreadableKeys } from '../access/redact.ts';
 import type { Output, TotalsRow } from '@plm/contracts';
 import { lookup } from '../config/attributes.ts';
 import type { Ctx } from '../runtime.ts';
@@ -38,7 +39,7 @@ export async function readTotals(ctx: Ctx, rootId: number, rootPartId: number, r
   }
 
   // Werte in SI-Einheiten: Masse in kg, Dichte in kg/m³
-  const look = lookup(config), given = (key: string) => { const f = factor(look.defs.get(key)?.unit ?? ''), values = ctx.parts.values(order, key, actor); return new Map(order.map((id, i) => [id, typeof values[i] === 'number' ? values[i] * f : null])); };
+  const look = lookup(config), closed = unreadableKeys(config, actor), given = (key: string) => { if (closed.has(key)) return new Map<number, number | null>(); const f = factor(look.defs.get(key)?.unit ?? ''), values = ctx.parts.values(order, key, actor); return new Map(order.map((id, i) => [id, typeof values[i] === 'number' ? values[i] * f : null])); };
   const stated = given('masse'), computed = given('masse_berechnet'), density = given('dichte'), mass = new Map<number, Mass>();
   for (const id of order) {
     const { partId, classKey, children } = nodes.get(id)!, base = units.get(infos.get(partId)!.baseUnit), own = stated.get(id) ?? null;

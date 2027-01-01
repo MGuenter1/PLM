@@ -1,6 +1,6 @@
 // Änderungen lesen: Liste, eine Änderung mit allem, was noch fehlt, und ihre Auswirkung
 import type { Attrs, Change, ChangeRow, ImpactRow, Input, Output } from '@plm/contracts';
-import { allowedIn, canSee } from '../access/actor.ts';
+import { allowedIn, areasOf, canSee } from '../access/actor.ts';
 import { rowsOf } from '../bom/sheet.ts';
 import { findMissing, type Missing } from '../parts/checks.ts';
 import { contributed, singlePerson } from '../parts/transition.ts';
@@ -67,14 +67,13 @@ export async function readChange(ctx: Ctx, id: number): Promise<Change> {
 }
 
 const LIKE = (text: string) => `%${text.trim().replace(/[\\%_]/g, x => `\\${x}`)}%`;
-export const areasOf = (ctx: Pick<Ctx, 'actor'>): number[] | null => ctx.actor.visibleAreas === 'all' ? null : [...ctx.actor.visibleAreas];
 /** Zeilen zu bestimmten Änderungen oder zu einer Suche, neueste zuerst */
 export async function changeRows(ctx: Ctx, where: { ids?: readonly number[]; state?: State | undefined; open?: boolean | undefined; mine?: boolean | undefined; text?: string | undefined; before?: number | undefined; limit: number }): Promise<ChangeRow[]> {
   const { db, actor } = ctx, rows = await db.query<ChangeData & { parts: number }>(
     `select ${COLUMNS}, (select count(*) from change_item i where i.change_id = c.id)::int as parts from change_order c
      where ($1::bigint[] is null or c.area_id = any($1::bigint[])) and ($2::bigint[] is null or c.id = any($2::bigint[])) and ($3::text is null or c.state = $3) and ($4::boolean is null or (c.state in ('draft', 'in_review', 'approved')) = $4) and (not $5::boolean or $6 in (c.owner_id, c.created_by))
        and ($7::text is null or c.number ilike $7 or c.title ilike $7 or exists (select 1 from change_item i join part p on p.id = i.part_id where i.change_id = c.id and p.number ilike $7 and ($1::bigint[] is null or p.area_id = any($1::bigint[])))) and ($8::bigint is null or c.id < $8) order by c.id desc limit $9`,
-    [areasOf(ctx), where.ids ?? null, where.state ?? null, where.open ?? null, where.mine ?? false, actor.id, where.text?.trim() ? LIKE(where.text) : null, where.before ?? null, where.limit]);
+    [areasOf(ctx.actor), where.ids ?? null, where.state ?? null, where.open ?? null, where.mine ?? false, actor.id, where.text?.trim() ? LIKE(where.text) : null, where.before ?? null, where.limit]);
   const mine = await decidable(ctx, rows);
   return rows.map(c => ({ id: c.id, number: c.number, title: c.title, state: c.state, areaId: c.areaId, ownerId: c.ownerId, parts: c.parts, toDecide: mine.has(c.id), version: c.version, createdAt: c.createdAt, ...given(c) }));
 }
