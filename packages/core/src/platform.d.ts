@@ -4,7 +4,15 @@ interface ReadableStream<R = unknown> { getReader(): { read(): Promise<{ done: b
 interface AbortSignal { readonly aborted: boolean; readonly reason: unknown }
 interface Blob { readonly size: number; readonly type: string; arrayBuffer(): Promise<ArrayBuffer>; slice(start?: number, end?: number): Blob }
 interface HTMLCanvasElement { width: number; height: number }
-declare const crypto: { randomUUID(): string };
+type KeyUse = 'encrypt' | 'decrypt' | 'sign' | 'verify' | 'deriveBits';
+interface CryptoKey { readonly type: string }
+declare const crypto: {
+  randomUUID(): string; getRandomValues(into: Uint8Array): Uint8Array;
+  readonly subtle: {
+    digest(how: 'SHA-256', data: Uint8Array): Promise<ArrayBuffer>; importKey(form: 'raw', key: Uint8Array, how: object | string, extractable: boolean, uses: KeyUse[]): Promise<CryptoKey>;
+    sign(how: string, key: CryptoKey, data: Uint8Array): Promise<ArrayBuffer>; encrypt(how: object, key: CryptoKey, data: Uint8Array): Promise<ArrayBuffer>; decrypt(how: object, key: CryptoKey, data: Uint8Array): Promise<ArrayBuffer>;
+  };
+};
 declare const performance: { now(): number };
 declare const console: { log(...a: unknown[]): void; warn(...a: unknown[]): void; error(...a: unknown[]): void };
 declare function setTimeout(run: () => void, ms?: number): unknown;

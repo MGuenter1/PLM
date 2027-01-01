@@ -7,13 +7,18 @@ import { createApp, designJobs } from '@plm/core';
 import { migrate, type DbHandle } from '@plm/db';
 import { installCatalog } from '@plm/db/catalog';
 import { readMigrations } from '@plm/db/migrations';
+import { accountAuth } from './accounts.ts';
 import { devAuth } from './auth.ts';
 import { buildServer } from './server.ts';
+import { readSecret, readSignIn } from './settings.ts';
 import { diskFiles, diskUploads } from './stores.ts';
 import { sendWebhook } from './webhook.ts';
 
 const env = process.env, production = env.NODE_ENV === 'production', dataDir = env.PLM_DATA_DIR ?? '.data', log = (text: string, detail?: unknown) => console.log(new Date().toISOString(), text, detail ?? '');
-if (production && env.PLM_DEV_LOGIN !== '1') throw new Error('Die Anmeldung für den Betrieb kommt mit Arbeitspaket 14. Zum Ausprobieren in einem geschützten Netz PLM_DEV_LOGIN=1 setzen.');
+// Ohne Kennwort nur beim Entwickeln oder wenn es ausdrücklich so gewünscht ist. PLM_DEV_LOGIN=0 zeigt die echte Anmeldung auch dort.
+const choose = env.PLM_DEV_LOGIN ? env.PLM_DEV_LOGIN === '1' : !production;
+if (production && choose) log('ACHTUNG: PLM_DEV_LOGIN=1, jeder im Netz kann sich ohne Kennwort als beliebige Person anmelden.');
+const signIn = readSignIn(env, log), secret = readSecret(env, dataDir, log);
 if (production && !env.PLM_DATABASE_URL) throw new Error('PLM_DATABASE_URL fehlt.');
 
 async function openDatabase(): Promise<DbHandle> {
@@ -37,8 +42,10 @@ if (!production && !(await db.query('select 1 as ok from app_user limit 1')).len
 // 3D-Dateien wandelt der Server selbst um, solange kein eigener Dienst das übernimmt (apps/converter)
 const python = findPython(), converting = env.PLM_CONVERTER !== 'extern';
 if (converting && !python) log('Kein Python mit cadquery-ocp gefunden: STEP und IGES lassen sich nicht einlesen, GLB, STL und 3MF schon. Siehe README.');
-const app = await createApp({ db, files, sendWebhook: sendWebhook(), ...(converting && { jobs: designJobs(createConverter({ files, python, log })) }), uploads: diskUploads(dataDir), checkOutput: !production, version: env.PLM_VERSION || '0.1.0', expectBackup: env.PLM_BACKUP === '1', parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
-const server = await buildServer({ app, db, files, auth: devAuth(db, env.PLM_SESSION_SECRET), web: env.PLM_WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url)) });
+const app = await createApp({ db, files, freshProof: !choose, sendWebhook: sendWebhook(), ...(converting && { jobs: designJobs(createConverter({ files, python, log })) }), uploads: diskUploads(dataDir), checkOutput: !production, version: env.PLM_VERSION || '0.1.0', expectBackup: env.PLM_BACKUP === '1', parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
+const auth = choose ? devAuth(db, secret) : await accountAuth({ db, secret, log, ...signIn });
+if (!choose && signIn.local && !(await db.query('select 1 from app_user limit 1')).length) log('Noch kein Konto. Das erste anlegen mit: node apps/server/src/admin.ts <E-Mail> <Name>');
+const server = await buildServer({ app, db, files, auth, proxies: signIn.proxies, publicUrl: signIn.publicUrl, web: env.PLM_WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url)) });
 log(`Bereit unter ${await server.listen({ port: Number(env.PORT ?? 3000), host: env.HOST ?? '127.0.0.1' })}`);
 // Lebenszeichen und neue Störungen, einmal in der Minute
 const watch = () => { app.watch(hostname(), process.memoryUsage().rss).catch(e => log('FEHLER Überwachung', e)); }, watching = setInterval(watch, 60_000);

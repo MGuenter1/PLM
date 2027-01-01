@@ -2,9 +2,10 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Attrs, AttrValue, Input, PartRow } from '@plm/contracts';
-import { AttributeField, Button, Checkbox, DateInput, Dialog, Field, Loading, LongText, Notice, Segments, Select, TextInput, useToasts } from '@plm/ui';
+import { AttributeField, Button, DateInput, Dialog, Field, Loading, LongText, Notice, Segments, Select, TextInput, useToasts } from '@plm/ui';
 import { showCount, showDay } from '../../format.ts';
 import { problemOf, useCall, useSession } from '../../session.tsx';
+import { useSigning } from '../../signature.tsx';
 import { Trouble, useAction } from '../parts/actions.tsx';
 import { useReferences } from '../parts/references.ts';
 import { changeAreas, changePlace, type Change } from './common.tsx';
@@ -74,17 +75,17 @@ export default function AddToChange({ load, close, done }: { load: () => Promise
 export type Step = 'submit' | 'approve' | 'return' | 'reject' | 'cancel';
 const TO = { submit: 'in_review', approve: 'approved', return: 'draft', reject: 'rejected', cancel: 'cancelled' } as const;
 export function StepDialog({ change, step, close, take }: { change: Change; step: Step; close: () => void; take: (next: Change) => void }) {
-  const { client, config, locale, t } = useSession(), toasts = useToasts(), queries = useQueryClient(), references = useReferences(), { busy, error, run } = useAction(), [comment, setComment] = useState(''), [who, setWho] = useState<{ id: number; name: string } | null>(null), [sure, setSure] = useState(false);
+  const { client, locale, t } = useSession(), toasts = useToasts(), queries = useQueryClient(), references = useReferences(), { busy, error, run } = useAction(), [comment, setComment] = useState(''), [who, setWho] = useState<{ id: number; name: string } | null>(null), signing = useSigning(step === 'approve', true);
   const needed = step === 'return' || step === 'reject', fresh = change.items.filter(i => i.toRevisionId !== undefined).length, gone = change.items.filter(i => i.action === 'withdraw').length, ending = change.items.filter(i => i.action === 'replace').length, n = (v: number) => showCount(v, locale);
   const go = () => run(async () => {
-    const next = await client.call('changeTransition', { id: change.id, body: { version: change.version, to: TO[step], ...(comment.trim() && { comment: comment.trim() }), ...(who && { assigneeId: who.id }) } }).catch(e => { if (problemOf(e)?.code === 'conflict') void queries.invalidateQueries({ queryKey: ['part'] }); throw e; });
+    const next = await client.call('changeTransition', { id: change.id, body: { version: change.version, to: TO[step], ...await signing.proof(), ...(comment.trim() && { comment: comment.trim() }), ...(who && { assigneeId: who.id }) } }).catch(e => { if (problemOf(e)?.code === 'conflict') void queries.invalidateQueries({ queryKey: ['part'] }); throw e; });
     take(next); toasts.show({ text: t(`changes.done.${step}`, { number: change.number }) }); close();
   });
-  return <Dialog open onClose={close} keep={!!comment} title={`${t(`changes.step.${step}`)}: ${change.number}`} footer={<><Button onClick={close}>{t('cancel')}</Button><Button kind={step === 'reject' || step === 'cancel' ? 'danger' : 'main'} busy={busy} disabled={(needed && !comment.trim()) || (step === 'approve' && !sure)} onClick={() => { void go(); }}>{t(`changes.step.${step}`)}</Button></>}><div className="form">
+  return <Dialog open onClose={close} keep={!!comment} title={`${t(`changes.step.${step}`)}: ${change.number}`} footer={<><Button onClick={close}>{t('cancel')}</Button><Button kind={step === 'reject' || step === 'cancel' ? 'danger' : 'main'} busy={busy} disabled={(needed && !comment.trim()) || !signing.ready} onClick={() => { void go(); }}>{t(`changes.step.${step}`)}</Button></>}><div className="form">
     <p>{t(`changes.hint.${step}`)}</p>
     {step === 'approve' && <ul className="plan">{fresh > 0 && <li>{t('changes.planRelease', { n: n(fresh) })}</li>}{gone > 0 && <li>{t('changes.planWithdraw', { n: n(gone) })}</li>}{ending > 0 && <li>{t('changes.planEnd', { n: n(ending) })}</li>}{change.effectiveOn && <li>{t('changes.planFrom', { day: showDay(change.effectiveOn, locale) })}</li>}</ul>}
     {step === 'submit' && <Field label={t('changes.assignee')} hint={t('changes.assigneeHint')}><Select<number> load={(text, signal) => references.find('user', text, signal)} value={who?.id ?? null} shown={who?.name} onChange={(v, o) => setWho(v === null ? null : { id: v, name: o?.label ?? '' })} /></Field>}
     <Field label={t('action.comment')} required={needed}><LongText value={comment} maxLength={2000} onChange={setComment} /></Field>
-    {step === 'approve' && <div className="sign"><Checkbox checked={sure} onChange={setSure}>{t('changes.sign', { name: config.me.displayName })}</Checkbox><p className="dim">{t('changes.signHint')}</p></div>}
+    {signing.box}
     <Trouble error={error} /></div></Dialog>;
 }

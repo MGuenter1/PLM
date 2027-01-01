@@ -36,6 +36,8 @@ export interface AppOptions {
   jobs?: JobHandlers;
   /** Verschickt Webhooks. Fehlt es, kommen sie nirgends an, so in der Vorschau. */
   sendWebhook?: WebhookSender;
+  /** Freigaben verlangen einen frischen Nachweis der Anmeldung, so im Betrieb. Nur wo sich alle ohne Kennwort anmelden, genügt die laufende. */
+  freshProof?: boolean;
   /** 0 = dieser Prozess holt keine Aufträge ab */
   parallelJobs?: number;
   checkOutput?: boolean;
@@ -71,7 +73,7 @@ function baselineRules(value: unknown, depth = 0): string[] {
 }
 
 /** Setzt das System zusammen. Server, Vorschau und Tests starten genau hier und unterscheiden sich nur in Datenbank und Dateispeicher. */
-export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = noSender, parallelJobs = 1, checkOutput = false, version = '0.1.0', expectBackup = false, log = () => {}, onCall }: AppOptions): Promise<App> {
+export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = noSender, freshProof = false, parallelJobs = 1, checkOutput = false, version = '0.1.0', expectBackup = false, log = () => {}, onCall }: AppOptions): Promise<App> {
   let snapshot: Snapshot, release: number, access: Access, bare: Config;
   // Alles aus einem Guss: während des Lesens kann ein neuer Stand veröffentlicht werden
   const loadConfig = async () => {
@@ -116,7 +118,7 @@ export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = n
   } });
   const context = (userId: number): Omit<Ctx, 'requestId'> => {
     const { actor, me } = access.actor(userId);
-    return { db, files, uploads, actor, config: { ...bare, me }, parts, structure, now: new Date(), process };
+    return { db, files, uploads, actor, config: { ...bare, me }, parts, structure, now: new Date(), process, freshProof };
   };
   // Eine eigene Änderung an Einstellungen gilt sofort, die Meldung der Datenbank käme eine Spur zu spät
   const own = new Set<RouteName>(['mePatch', 'userCreate', 'userSave', 'roleSave', 'areaSave']);
