@@ -4,7 +4,7 @@ import { Badge, Icon, Meter, Notice, State } from '@plm/ui';
 import { showCount, showSize } from '../../format.ts';
 import { editAreas, Link, problemOf, useCall, useSession, useTitle } from '../../session.tsx';
 import type { TextKey } from '../../texts/de.ts';
-import { filterText } from '../parts/list.tsx';
+import { filterText } from '../parts/filters.tsx';
 import { ImportCard, READABLE } from './import.tsx';
 import { Waiting } from '../problem.tsx';
 

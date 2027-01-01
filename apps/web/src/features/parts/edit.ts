@@ -88,3 +88,5 @@ export function editable(config: Config, { part, revision }: Detail): Editable {
 }
 /** Leere Auswahl, leerer Text und fehlender Wert sind dasselbe. */
 export const clean = (value: Value): Value => { const v = typeof value === 'string' ? value.trim() : value; return isEmpty(v) ? null : v; };
+/** Adresse eines Vergleichs: `links` und `rechts` sind Revisionen, `von` und `nach` ihre Bauteile */
+export const comparePlace = (left: { part: number; revision: number }, right: { part: number; revision: number }) => ({ path: ['bauteile', 'vergleich'], query: { links: String(left.revision), rechts: String(right.revision), von: String(left.part), nach: String(right.part) } });
