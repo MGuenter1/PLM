@@ -19,10 +19,11 @@ import { createHub, watchDatabase } from './live.ts';
 import { handlers as parts } from './parts/index.ts';
 import { ProblemError, StaleConfig, toProblemError } from './problem.ts';
 import type { Ctx, Db, FileStore, Handlers, JobHandlers, UploadStore } from './runtime.ts';
+import { callStats, handlers as system } from './system/index.ts';
 import { handlers as views } from './views/index.ts';
 
 /** Alle Umsetzungen der Routen. Jedes Paket trägt nur in seinem eigenen Ordner ein. */
-export const allHandlers: Handlers = { ...config, ...files, ...jobs, ...parts, ...indexParts, ...indexStructure, ...bom, ...design, ...changes, ...views, ...io, ...access };
+export const allHandlers: Handlers = { ...config, ...files, ...jobs, ...parts, ...indexParts, ...indexStructure, ...bom, ...design, ...changes, ...views, ...io, ...access, ...system };
 /** Hintergrundaufträge, die überall laufen. STEP und IGES holt `apps/converter` ab, die Vorschau bringt ihren eigenen Ersatz mit. */
 export const coreJobs: JobHandlers = { 'system.cleanup': cleanup, 'config.recompute': recompute, 'system.reminders': reminders };
 
@@ -32,6 +33,8 @@ export interface AppOptions {
   /** 0 = dieser Prozess holt keine Aufträge ab */
   parallelJobs?: number;
   checkOutput?: boolean;
+  /** Fassung, die der Zustand des Systems nennt */
+  version?: string;
   log?: (level: 'info' | 'error', text: string, detail?: unknown) => void;
   onCall?: (call: CallRecord) => void;
 }
@@ -58,7 +61,7 @@ function baselineRules(value: unknown, depth = 0): string[] {
 }
 
 /** Setzt das System zusammen. Server, Vorschau und Tests starten genau hier und unterscheiden sich nur in Datenbank und Dateispeicher. */
-export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 1, checkOutput = false, log = () => {}, onCall }: AppOptions): Promise<App> {
+export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 1, checkOutput = false, version = '0.1.0', log = () => {}, onCall }: AppOptions): Promise<App> {
   let snapshot: Snapshot, release: number, access: Access, bare: Config;
   // Alles aus einem Guss: während des Lesens kann ein neuer Stand veröffentlicht werden
   const loadConfig = async () => {
@@ -94,13 +97,15 @@ export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 
   await indexes.rebuild();
   if (parallelJobs > 0) runner.wake();
 
+  const stats = callStats(), process = { version, startedAt: new Date().toISOString(), calls: stats.list };
   const dispatch = createDispatch({ handlers: allHandlers, checkOutput, onCommitted: refresh, onCall: call => {
     onCall?.(call);
+    stats.add(call);
     if (call.error && toProblemError(call.error).code === 'internal') log('error', `Aufruf ${call.route}`, call.error);
   } });
   const context = (userId: number): Omit<Ctx, 'requestId'> => {
     const { actor, me } = access.actor(userId);
-    return { db, files, uploads, actor, config: { ...bare, me }, parts, structure, now: new Date() };
+    return { db, files, uploads, actor, config: { ...bare, me }, parts, structure, now: new Date(), process };
   };
   // Eine eigene Änderung an Einstellungen gilt sofort, die Meldung der Datenbank käme eine Spur zu spät
   const own = new Set<RouteName>(['mePatch', 'userCreate', 'userSave', 'roleSave', 'areaSave']);

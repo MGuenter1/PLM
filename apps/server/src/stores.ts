@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { access, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import { access, mkdir, open, readdir, readFile, rename, rm, stat, statfs } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { ProblemError } from '@plm/core';
@@ -39,6 +39,7 @@ export function diskFiles(root: string): FileStore {
       return Readable.toWeb(createReadStream(path, { highWaterMark: 256 * 1024 })) as ReadableStream<Uint8Array>;
     },
     has: sha256 => access(pathOf(sha256)).then(() => true, () => false),
+    async free() { const s = await statfs(root); return s.bavail * s.bsize; },
   };
 }
 
