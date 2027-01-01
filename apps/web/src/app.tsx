@@ -22,6 +22,7 @@ const ChangeList = lazy(() => import('./features/changes/list.tsx').then(m => ({
 const ChangePage = lazy(() => import('./features/changes/change.tsx').then(m => ({ default: m.ChangePage })));
 const ComparePage = lazy(() => import('./features/parts/compare.tsx').then(m => ({ default: m.ComparePage })));
 const AdminPage = lazy(() => import('./features/admin/page.tsx'));
+const AccountPage = lazy(() => import('./features/account/page.tsx'));
 const StructurePage = lazy(() => import('./features/structure/page.tsx')), ImportPage = lazy(() => import('./features/structure/import.tsx'));
 
 export interface AppParts { client: Client; auth: Auth; router: Router; preview?: Preview }
@@ -77,6 +78,11 @@ function Pages() {
 /** Vor der Anmeldung ist die Konfiguration mit den Namen eigener Rollen noch nicht da. */
 const roleName = (key: string) => ({ admin: browser('role.admin'), approver: browser('role.approver'), bom: browser('role.bom'), designer: browser('role.designer'), reader: browser('role.reader') })[key] ?? key;
 function SignIn({ auth, done }: { auth: Auth; done: () => void }) {
+  const ways = useQuery({ queryKey: ['anmeldung'], queryFn: () => auth.accounts?.ways() ?? { mode: 'choose' as const }, staleTime: 0 });
+  if (!ways.data) return ways.error ? <Empty icon="warn" title={browser('error.title')}><Button onClick={() => void ways.refetch()}>{browser('retry')}</Button></Empty> : <Loading>{browser('loading')}</Loading>;
+  return ways.data.mode === 'account' ? <Suspense fallback={<Loading>{browser('loading')}</Loading>}><AccountPage accounts={auth.accounts!} ways={ways.data} done={done} /></Suspense> : <ChoosePerson auth={auth} done={done} />;
+}
+function ChoosePerson({ auth, done }: { auth: Auth; done: () => void }) {
   const [people, setPeople] = useState<Person[]>([]);
   useEffect(() => { void auth.users().then(setPeople, () => {}); }, [auth]);
   return (
@@ -91,13 +97,17 @@ function Root({ client, auth, router, preview }: AppParts) {
   const [queries] = useState(() => refreshOn(root!));
   useEffect(() => signedIn ? client.live(queries) : undefined, [client, queries, signedIn, config.data?.me.id]);
   useEffect(() => { if (config.data) { document.documentElement.lang = config.data.me.locale; applyTheme(config.data.me.settings['theme']); } }, [config.data]);
-  if (problemOf(config.error)?.code === 'unauthenticated') return <SignIn auth={auth} done={() => { root!.clear(); void config.refetch(); }} />;
+  const enter = () => { root!.clear(); void config.refetch(); };
+  if (place.path[0] === 'einladung' && auth.accounts) return <Suspense fallback={<Loading>{browser('loading')}</Loading>}><AccountPage accounts={auth.accounts} invited done={() => { router.go({ path: [], query: {} }); enter(); }} /></Suspense>;
+  if (problemOf(config.error)?.code === 'unauthenticated') return <SignIn auth={auth} done={enter} />;
   if (config.data) return <SessionProvider {...{ client, auth, router, preview }} config={config.data}><UiLocale value={config.data.me.locale}><ToastProvider><Frame><Guard reset={place.path.join('/')}><Pages /></Guard></Frame></ToastProvider></UiLocale></SessionProvider>;
   if (config.error) return <Empty icon="warn" title={browser('error.title')}><p>{config.error.problem.message.de}</p><Button onClick={() => void config.refetch()}>{browser('retry')}</Button></Empty>;
   return <Loading>{browser('loading')}</Loading>;
 }
 
 let root: QueryClient | null = null;
+/** Die Sitzung ist zu Ende: die Konfiguration neu holen, das führt zur Anmeldung. Danach geht es auf derselben Seite weiter. */
+export function signedOut(): void { const state = root?.getQueryState(['config']); if (state?.status === 'success' && state.fetchStatus !== 'fetching') void root!.invalidateQueries({ queryKey: ['config'] }); }
 /** Startet die Oberfläche. Server und Vorschau unterscheiden sich nur in den vier Teilen, die sie hier übergeben. */
 export function startApp(parts: AppParts, element: HTMLElement): void {
   applyTheme(rememberedTheme());

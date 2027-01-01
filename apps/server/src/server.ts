@@ -9,12 +9,13 @@ import { openApi } from '@plm/contracts/openapi';
 import { CHUNK_SIZE, isWrite, ProblemError, toProblem, type App } from '@plm/core';
 import type { Db, FileStore } from '@plm/core/runtime';
 import type { Auth } from './auth.ts';
+import { createLimit } from './limits.ts';
 import { serveWeb } from './web.ts';
 
 const { routes } = contract;
 type RouteName = contract.RouteName;
 
-export interface ServerOptions { app: App; db: Db; files: FileStore; auth: Auth; /** Ordner der gebauten Oberfläche */ web?: string | undefined; logger?: boolean }
+export interface ServerOptions { /** Zahl der Proxys davor. Nur dann gilt die Adresse, die sie melden. */ proxies?: number; /** Adresse im Browser. Mit https verlangt der Server sie auch künftig. */ publicUrl?: string | undefined; app: App; db: Db; files: FileStore; auth: Auth; /** Ordner der gebauten Oberfläche */ web?: string | undefined; logger?: boolean }
 
 /** Medientypen, die der Browser anzeigen darf. Alles andere wird nur heruntergeladen, sonst könnte eine hochgeladene Seite im Namen des Systems laufen. */
 const INLINE = new Set(['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'model/gltf-binary', 'text/plain']);
@@ -29,21 +30,25 @@ const translate = (error: unknown): unknown => {
 };
 
 /** HTTP-Adapter: jede Route des Vertrags unter ihrer Adresse, dazu Dateien, Teile beim Hochladen und Live-Meldungen. */
-export async function buildServer({ app, db, files, auth, web, logger = false }: ServerOptions): Promise<FastifyInstance> {
-  const server = Fastify({ logger: logger ? { redact: ['req.headers.cookie', 'req.headers.authorization'] } : false, bodyLimit: 20 * 1024 * 1024, genReqId: () => randomUUID(), requestIdHeader: false, routerOptions: { maxParamLength: 200 }, forceCloseConnections: true });
-  const userOf = (request: FastifyRequest): number => { const id = auth.userId(request); if (id === null) throw new ProblemError('unauthenticated'); return id; };
+export async function buildServer({ app, db, files, auth, web, logger = false, proxies = 0, publicUrl }: ServerOptions): Promise<FastifyInstance> {
+  const server = Fastify({ logger: logger ? { redact: ['req.headers.cookie', 'req.headers.authorization'] } : false, bodyLimit: 20 * 1024 * 1024, genReqId: () => randomUUID(), requestIdHeader: false, trustProxy: proxies > 0 && ((_address: string, hop: number) => hop < proxies), routerOptions: { maxParamLength: 200 }, forceCloseConnections: true });
+  // Großzügig genug für jede Arbeit am Bildschirm, auch für große 3D-Modelle aus vielen Dateien. Es bremst nur Skripte, die den Server sonst allein beschäftigen.
+  const perUser = createLimit(6000, 20);
+  const userOf = async (request: FastifyRequest): Promise<number> => { const id = await auth.userId(request); if (id === null) throw new ProblemError('unauthenticated'); if (!perUser.take(String(id))) throw new ProblemError('too_many'); return id; };
+  const fixed = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': 'same-origin', 'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()', ...(publicUrl?.startsWith('https:') && { 'strict-transport-security': 'max-age=31536000' }) };
 
   server.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: CHUNK_SIZE + 1024 }, (_, body, done) => done(null, body));
   server.setErrorHandler((error, request, reply) => {
     const problem = toProblem(translate(error), request.id);
+    if (problem.status === 429) reply.header('retry-after', 30);
     if (problem.status >= 500) request.log.error(error);
     reply.status(problem.status).send(problem);
   });
   server.addHook('onRequest', async (request, reply) => {
-    reply.headers({ 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-request-id': request.id });
+    reply.headers({ ...fixed, 'x-request-id': request.id });
     // Fremde Seiten dürfen im Namen einer angemeldeten Person nichts ändern
     const { origin, host } = request.headers;
-    if (request.method !== 'GET' && request.method !== 'HEAD' && origin && URL.parse(origin)?.host !== host) throw new ProblemError('forbidden');
+    if (request.method !== 'GET' && request.method !== 'HEAD' && ((origin && URL.parse(origin)?.host !== host) || request.headers['sec-fetch-site'] === 'cross-site')) throw new ProblemError('forbidden');
   });
 
   for (const [name, route] of Object.entries(routes) as [RouteName, (typeof routes)[RouteName]][]) {
@@ -51,21 +56,21 @@ export async function buildServer({ app, db, files, auth, web, logger = false }:
       method: route.method, url: route.path,
       handler: async (request, reply) => {
         const given = request.headers['x-request-id'], requestId = isWrite(name) && typeof given === 'string' ? given : undefined;
-        const out = await app.callRaw(name, { ...request.query as object, ...request.params as object, body: request.body ?? {} }, { userId: userOf(request), requestId });
+        const out = await app.callRaw(name, { ...request.query as object, ...request.params as object, body: request.body ?? {} }, { userId: await userOf(request), requestId });
         return reply.header('cache-control', 'no-store').send(out);
       },
     });
   }
 
   server.put<{ Params: { upload: string; nr: string } }>('/api/uploads/:upload/:nr', { bodyLimit: CHUNK_SIZE + 1024 }, async (request, reply) => {
-    const userId = userOf(request);
+    const userId = await userOf(request);
     if (!Buffer.isBuffer(request.body) || !/^\d{1,6}$/.test(request.params.nr)) throw new ProblemError('validation');
     await app.writeChunk(request.params.upload, Number(request.params.nr), request.body, { userId });
     return reply.status(204).send();
   });
 
   server.get<{ Params: { sha256: string }; Querystring: { name?: string } }>('/api/files/:sha256', async (request, reply) => {
-    userOf(request);
+    await userOf(request);
     const { sha256 } = request.params;
     const [blob] = /^[0-9a-f]{64}$/.test(sha256) ? await db.query<{ media: string; size: number }>('select media_type as media, size from blob where sha256 = $1', [sha256]) : [];
     if (!blob) throw new ProblemError('not_found');
@@ -76,22 +81,23 @@ export async function buildServer({ app, db, files, auth, web, logger = false }:
     return reply.send(Readable.fromWeb(await files.get(sha256) as NodeStream));
   });
 
-  server.get('/api/events', (request, reply) => {
-    const userId = userOf(request), out = reply.raw;
+  server.get('/api/events', async (request, reply) => {
+    const userId = await userOf(request), out = reply.raw;
     reply.hijack();
     out.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     out.write('retry: 2000\n\n: verbunden\n\n');
     // Wer nicht nachkommt, wird getrennt und liest beim Wiederverbinden neu ein
     const send = (text: string) => { if (out.writableLength > SLOW_BYTES) out.destroy(); else out.write(text); };
-    const off = app.subscribe(userId, event => send(`data: ${JSON.stringify(event)}\n\n`)), beat = setInterval(() => send(': da\n\n'), HEARTBEAT_MS);
+    const off = app.subscribe(userId, event => send(`data: ${JSON.stringify(event)}\n\n`)), beat = setInterval(() => { send(': da\n\n'); auth.userId(request, true).then(id => { if (id !== userId) out.destroy(); }, () => out.destroy()); }, HEARTBEAT_MS);
     out.on('close', () => { clearInterval(beat); off(); });
     out.on('error', () => out.destroy());
   });
 
   const described = { de: JSON.stringify(openApi(contract, 'de')), en: JSON.stringify(openApi(contract, 'en')) };
-  server.get<{ Querystring: { lang?: string } }>('/api/openapi.json', async (request, reply) => { userOf(request); return reply.type('application/json; charset=utf-8').send(described[request.query.lang === 'en' ? 'en' : 'de']); });
+  server.get<{ Querystring: { lang?: string } }>('/api/openapi.json', async (request, reply) => { await userOf(request); return reply.type('application/json; charset=utf-8').send(described[request.query.lang === 'en' ? 'en' : 'de']); });
   server.get('/health', async () => { await db.query('select 1 as ok'); return { ok: true }; });
   auth.register(server);
+  server.addHook('onClose', async () => { await auth.close?.(); });
 
   const page = web && existsSync(join(web, 'index.html')) ? serveWeb(server, web) : () => false;
   server.setNotFoundHandler((request, reply) => { if (!page(request, reply)) reply.status(404).send(toProblem(new ProblemError('not_found'), request.id)); });

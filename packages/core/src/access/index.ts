@@ -1,8 +1,9 @@
-// AP14 Benutzer, Rollen, Bereiche, Zugangsschlüssel, Protokoll. Neue Routen hier eintragen, der Verteiler findet sie von selbst.
+// Benutzer, Rollen, Bereiche, Zugangsschlüssel, Protokoll. Neue Routen hier eintragen, der Verteiler findet sie von selbst.
 import type { Handlers } from '../runtime.ts';
 import { handlers as manage } from './manage.ts';
+import { handlers as tokens } from './tokens.ts';
 
 export const handlers: Handlers = {
-  ...manage,
+  ...manage, ...tokens,
   people: ({ db }) => db.query('select id, display_name as name, active from app_user order by display_name, id'),
 };

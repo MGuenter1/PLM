@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Config } from '@plm/contracts';
 import { Button, Popover, Segments, type IconName } from '@plm/ui';
@@ -10,6 +10,7 @@ import { editAreas, Link, usePlace, useSession, type Person } from './session.ts
 import type { TextKey } from './texts/de.ts';
 import { applyTheme, type Theme } from './theme.ts';
 
+const PasswordDialog = lazy(() => import('./features/account/password.tsx'));
 const AREAS: [string | undefined, TextKey, IconName][] = [[undefined, 'nav.start', 'open'], ['bauteile', 'nav.parts', 'cube'], ['struktur', 'nav.structure', 'section'], ['aenderungen', 'nav.changes', 'compare'], ['verwaltung', 'nav.admin', 'filter']];
 const target = (key: string | undefined) => key ? key === 'verwaltung' ? [key, 'klassen'] : [key] : [], initials = (name: string) => name.split(' ').map(w => w[0]).slice(0, 2).join('');
 
@@ -23,21 +24,21 @@ function usePreferences() {
   }), [client, config.me.settings, queries]);
 }
 
-function UserPanel({ close }: { close: () => void }) {
-  const { auth, config, label, locale, preview, t } = useSession(), queries = useQueryClient(), [people, setPeople] = useState<Person[]>([]), [sure, setSure] = useState(false), { theme, setTheme, setLocale } = usePreferences();
-  useEffect(() => { void auth.users().then(setPeople, () => {}); }, [auth]);
+function UserPanel({ close, password }: { close: () => void; password: () => void }) {
+  const { auth, config, label, locale, preview, t } = useSession(), queries = useQueryClient(), [people, setPeople] = useState<Person[]>([]), [sure, setSure] = useState(false), [secret, setSecret] = useState(false), { theme, setTheme, setLocale } = usePreferences();
+  useEffect(() => { void auth.users().then(setPeople, () => {}); void auth.accounts?.own().then(own => setSecret(own.password), () => {}); }, [auth]);
   const roles = new Map(config.roles.map(r => [r.key, label(r.label)])), change = async (run: Promise<unknown>) => { await run; close(); await queries.resetQueries(); };
   return <div className="usermenu"><h2>{config.me.displayName}</h2>
     {people.length > 0 && <><h3>{t('user.switch')}</h3><div className="people">{people.map(p => <button key={p.id} type="button" className="entry" aria-pressed={p.id === config.me.id} onClick={() => void change(auth.signIn(p.id))}><span className="grow">{p.name}</span><span className="dim cut">{p.roles.map(r => roles.get(r) ?? r).join(', ')}</span></button>)}</div></>}
     <h3>{t('user.language')}</h3><Segments label={t('user.language')} value={locale} onChange={l => void setLocale(l)} options={[{ value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]} />
     <h3>{t('user.theme')}</h3><Segments label={t('user.theme')} value={theme} onChange={v => void setTheme(v)} options={[{ value: 'auto', label: t('theme.auto') }, { value: 'light', label: t('theme.light'), icon: 'sun' }, { value: 'dark', label: t('theme.dark'), icon: 'moon' }]} />
     {preview && <div className="previewbox"><p>{t(preview.kept ? 'preview.kept' : 'preview.lost')}</p>{sure ? <><p>{t('preview.resetHint')}</p><Button small kind="danger" onClick={() => void preview.reset()}>{t('preview.resetYes')}</Button></> : <Button small onClick={() => setSure(true)}>{t('preview.reset')}</Button>}</div>}
-    {auth.signOut && <Button small onClick={() => void change(auth.signOut!())}>{t('user.signout')}</Button>}
+    {auth.signOut && <div className="row"><Button small onClick={() => void change(auth.signOut!())}>{t('user.signout')}</Button>{people.length === 0 && <Button small kind="plain" onClick={() => void change(auth.signOut!(true))}>{t('user.signoutAll')}</Button>}{secret && <Button small kind="plain" onClick={password}>{t('user.password')}</Button>}</div>}
   </div>;
 }
 
 export function Frame({ children }: { children: ReactNode }) {
-  const { config, router, t } = useSession(), { path } = usePlace(router), [area] = path, address = path.join('/'), before = useRef(address), { setTheme, setLocale } = usePreferences();
+  const { config, router, t } = useSession(), { path } = usePlace(router), [area] = path, address = path.join('/'), before = useRef(address), [password, setPassword] = useState(false), { setTheme, setLocale } = usePreferences();
   // Auf einer neuen Seite beginnt der Fokus beim Inhalt, damit Tastatur und Vorlesen nicht oben in der Navigation bleiben.
   // Hat die Seite selbst schon ein Feld gewählt, etwa die fehlende Angabe aus einer Änderung, bleibt es dabei.
   useEffect(() => { if (before.current !== address) { before.current = address; const main = document.getElementById('inhalt'), at = document.activeElement; if (at !== main && main?.contains(at)) return; main?.focus({ preventScroll: true }); main?.scrollTo(0, 0); } }, [address]);
@@ -56,8 +57,9 @@ export function Frame({ children }: { children: ReactNode }) {
       <span className="logo">PLM</span>
       <nav aria-label={t('nav.label')}>{AREAS.map(([key, text]) => <Link key={text} to={target(key)} aria-current={area === key ? 'page' : undefined}>{t(text)}</Link>)}</nav>
       <Search /><Bell />
-      <Popover end label={t('user.menu')} button={f => <button type="button" className="face" data-initials={initials(config.me.displayName)} aria-label={`${t('user.menu')}: ${config.me.displayName}`} {...f.trigger} />}>{close => <UserPanel close={close} />}</Popover>
+      <Popover end label={t('user.menu')} button={f => <button type="button" className="face" data-initials={initials(config.me.displayName)} aria-label={`${t('user.menu')}: ${config.me.displayName}`} {...f.trigger} />}>{close => <UserPanel close={close} password={() => { close(); setPassword(true); }} />}</Popover>
     </header>
+    {password && <Suspense><PasswordDialog close={() => setPassword(false)} /></Suspense>}
     <main id="inhalt" tabIndex={-1}>{children}</main>
   </>;
 }

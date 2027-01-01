@@ -13,7 +13,14 @@ export const translator = (locale: Locale): Translate => { const texts = locale 
 
 export interface Person { id: number; name: string; roles: string[] }
 /** Wie sich jemand anmeldet, ist je Umfeld verschieden: Sitzung auf dem Server, Auswahl in der Vorschau. */
-export interface Auth { users(): Promise<Person[]>; signIn(userId: number): Promise<void>; signOut?(): Promise<void> }
+export interface Auth { /** Auswahl ohne Kennwort, im Betrieb leer */ users(): Promise<Person[]>; signIn(userId: number): Promise<void>; signOut?(everywhere?: boolean): Promise<void>; /** Konten mit Kennwort oder Firmenkonto, fehlt in der Vorschau */ accounts?: Accounts }
+/** `company` ist der Name am Knopf für das Firmenkonto, `note` ein Grund, warum es dort eben nicht geklappt hat. */
+export interface SignInWays { mode: 'choose' | 'account'; local?: boolean; company?: string; note?: { de: string; en?: string } }
+export interface Accounts {
+  ways(): Promise<SignInWays>; /** was die angemeldete Person benutzen kann */ own(): Promise<{ password: boolean; company: boolean; email?: string }>;
+  login(email: string, password: string): Promise<void>; invite(secret: string): Promise<{ name: string; email: string | null }>; setPassword(by: { secret: string } | { current: string }, password: string): Promise<void>;
+  /** Nachweis für eine Freigabe */ confirm(password: string): Promise<string>; companyUrl(o: { to?: string; confirm?: boolean }): string;
+}
 export interface Preview { kept: boolean; reset(): Promise<void> }
 export interface Session { client: Client; auth: Auth; router: Router; preview?: Preview | undefined; config: Config; look: ReturnType<typeof lookup>; locale: Locale; t: Translate; /** Beschriftung in der gewählten Sprache */ label(text: { de: string; en?: string | undefined } | undefined): string }
 

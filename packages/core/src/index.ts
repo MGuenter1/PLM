@@ -30,3 +30,7 @@ export { parseRule, validOn } from './rules.ts';
 export { fold } from './index-store/fold.ts';
 export { createIndexes, type IndexCheck, type Indexes } from './index-store/indexes.ts';
 export { alignmentService, compareEbom, copyEbom, editEbom, freezeEbom, openChildren, type OpenChild } from './bom/service.ts';
+export { createProof, PROOF_MINUTES } from './access/signature.ts';
+export { createInvite, endSessions, ensureAdmin, personFor, readInvite, setPassword, type CompanyIdentity, type GroupRoles } from './access/identity.ts';
+export { TOKEN_PREFIX } from './access/tokens.ts';
+export { hashSecret, randomSecret } from './secret.ts';

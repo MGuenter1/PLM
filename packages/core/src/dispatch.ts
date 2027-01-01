@@ -10,6 +10,8 @@ const READ_ONLY = new Set<RouteName>(['partsQuery', 'partsRows', 'partsMatch', '
 const OWN_TRANSACTION = new Set<RouteName>(['uploadFinish']);
 /** Hält den veröffentlichten Stand nicht fest, sondern ersetzt ihn, und prüft ihn selbst. */
 const CHANGES_CONFIG = new Set<RouteName>(['draftPublish']);
+/** Ihre Antwort enthält einmalig ein Geheimnis. Gespeichert wird sie ohne, eine Wiederholung bekommt es also nicht noch einmal. */
+const SECRET_ANSWER = new Set<RouteName>(['userInvite', 'tokenCreate', 'webhookSave']);
 export const isWrite = (name: RouteName): boolean => routes[name].method !== 'GET' && !READ_ONLY.has(name);
 
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -103,7 +105,7 @@ export function createDispatch({ handlers, checkOutput = false, onCommitted, onC
       // Bis zum Ende dieser Transaktion wird keine andere Konfiguration gültig. Geprüft und gespeichert wird also nach denselben Regeln.
       if (!CHANGES_CONFIG.has(name)) { const [held] = await db.query<{ release: number }>('select hold_config() as release'); if (held!.release !== base.config.release) throw new StaleConfig(); }
       const out = finish(await handler({ ...base, db, requestId }, input));
-      await db.query('update request_log set response = $3::jsonb where user_id = $1 and request_id = $2::uuid', [base.actor.id, requestId, JSON.stringify(out)]);
+      await db.query('update request_log set response = $3::jsonb where user_id = $1 and request_id = $2::uuid', [base.actor.id, requestId, JSON.stringify(SECRET_ANSWER.has(name) ? { ...out as object, secret: undefined } : out)]);
       const parts = onCommitted ? await db.query<{ part_id: number }>('select distinct part_id from event where request_id = $1::uuid and part_id is not null', [requestId]) : [];
       return { out, parts: parts.map(p => p.part_id) };
     });

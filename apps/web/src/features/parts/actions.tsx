@@ -7,6 +7,7 @@ import { Button, Checkbox, Dialog, Field, LongText, Menu, Notice, Select, useToa
 import { useCommands, type Command } from '../../commands.ts';
 import { showCount } from '../../format.ts';
 import { Link, problemOf, useSession, type Session } from '../../session.tsx';
+import { useSigning } from '../../signature.tsx';
 import { attrsOf, editable, type Detail } from './edit.ts';
 import { useReferences } from './references.ts';
 import { useValueTexts, type Saver } from './saver.tsx';
@@ -64,18 +65,18 @@ export function useAction() {
 }
 
 function StepDialog({ detail, step, saver, close }: DialogProps & { step: Transition }) {
-  const { client, config, label, look, t } = useSession(), toasts = useToasts(), queries = useQueryClient(), [comment, setComment] = useState(''), [below, setBelow] = useState(false), { busy, error, run } = useAction(), { part, revision } = detail;
+  const { client, config, label, look, t } = useSession(), toasts = useToasts(), queries = useQueryClient(), [comment, setComment] = useState(''), [below, setBelow] = useState(false), signing = useSigning(step.signature, false), { busy, error, run } = useAction(), { part, revision } = detail;
   const assembly = look.classes.get(part.classKey)?.kind === 'assembly' && (step.to === 'in_review' || step.to === 'released'), strong = step.to === 'withdrawn';
   const go = () => run(async () => {
     // Die Version, die hier zu sehen ist: hat sich inzwischen etwas geändert, soll man es vor dem Freigeben sehen
-    saver.take(await client.call('revisionTransition', { id: revision.id, body: { version: revision.version, to: step.to, ...(comment.trim() && { comment: comment.trim() }), ...(below && { withChildren: true }) } }).catch(e => { if (problemOf(e)?.code === 'conflict') void queries.invalidateQueries({ queryKey: ['part', 'partGet'] }); throw e; }));
+    saver.take(await client.call('revisionTransition', { id: revision.id, body: { version: revision.version, to: step.to, ...await signing.proof(), ...(comment.trim() && { comment: comment.trim() }), ...(below && { withChildren: true }) } }).catch(e => { if (problemOf(e)?.code === 'conflict') void queries.invalidateQueries({ queryKey: ['part', 'partGet'] }); throw e; }));
     void queries.invalidateQueries({ queryKey: ['part'] });
     toasts.show({ text: t('action.stepDone', { name: `${part.number} ${revision.code}`, state: label(config.states.find(s => s.key === step.to)?.label) }) }); close();
   });
-  return <Dialog open onClose={close} title={`${label(step.label)}: ${part.number} ${revision.code}`} size="small" keep={!!comment} footer={<><Button onClick={close}>{t('cancel')}</Button><Button kind={strong ? 'danger' : 'main'} busy={busy} disabled={step.commentRequired && !comment.trim()} onClick={() => { void go(); }}>{label(step.label)}</Button></>}>
+  return <Dialog open onClose={close} title={`${label(step.label)}: ${part.number} ${revision.code}`} size="small" keep={!!comment} footer={<><Button onClick={close}>{t('cancel')}</Button><Button kind={strong ? 'danger' : 'main'} busy={busy} disabled={(step.commentRequired && !comment.trim()) || !signing.ready} onClick={() => { void go(); }}>{label(step.label)}</Button></>}>
     <div className="form">{strong && <p>{t(revision.state === 'in_work' ? 'action.discardHint' : 'action.withdrawHint')}</p>}{step.secondPerson && <p className="dim">{t('action.secondPerson')}</p>}
       <Field label={t('action.comment')} required={step.commentRequired}><LongText value={comment} maxLength={2000} onChange={setComment} /></Field>
-      {assembly && <Checkbox checked={below} onChange={setBelow}>{t('action.withChildren')}</Checkbox>}<Trouble error={error} /></div>
+      {assembly && <Checkbox checked={below} onChange={setBelow}>{t('action.withChildren')}</Checkbox>}{signing.box}<Trouble error={error} /></div>
   </Dialog>;
 }
 

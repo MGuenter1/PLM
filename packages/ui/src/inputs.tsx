@@ -8,9 +8,9 @@ import { useLocale, useTexts } from './texts.ts';
 interface Base { label?: string | undefined; placeholder?: string | undefined; disabled?: boolean | undefined; small?: boolean | undefined }
 const missingText = (missing: boolean | undefined, own: string | undefined, t: ReturnType<typeof useTexts>) => missing ? t('missing') : own;
 
-export function TextInput({ label, placeholder, disabled, small, value, onChange, type = 'text', maxLength, ref, onKeyDown }: Base & { value: string; onChange: (value: string) => void; type?: 'text' | 'search' | 'email'; maxLength?: number | undefined; ref?: Ref<HTMLInputElement>; onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void }) {
+export function TextInput({ label, placeholder, disabled, small, value, onChange, type = 'text', maxLength, ref, onKeyDown, autoComplete = 'off' }: Base & { value: string; onChange: (value: string) => void; type?: 'text' | 'search' | 'email' | 'password'; /** damit ein Kennwortspeicher das Feld erkennt */ autoComplete?: 'off' | 'username' | 'current-password' | 'new-password'; maxLength?: number | undefined; ref?: Ref<HTMLInputElement>; onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void }) {
   const t = useTexts(), { info, aria } = useField(label);
-  return <input ref={ref} type={type} className={`field ${small ? 'small' : ''}`} autoComplete="off" {...aria} readOnly={info.readOnly} disabled={disabled} maxLength={maxLength} placeholder={missingText(info.missing, placeholder, t)} value={value} onChange={e => onChange(e.target.value)} onKeyDown={onKeyDown} />;
+  return <input ref={ref} type={type} className={`field ${small ? 'small' : ''}`} autoComplete={autoComplete} {...aria} readOnly={info.readOnly} disabled={disabled} maxLength={maxLength} placeholder={missingText(info.missing, placeholder, t)} value={value} onChange={e => onChange(e.target.value)} onKeyDown={onKeyDown} />;
 }
 /** Wächst mit dem Text */
 export function LongText({ label, placeholder, disabled, value, onChange, maxLength }: Base & { value: string; onChange: (value: string) => void; maxLength?: number | undefined }) {
