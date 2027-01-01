@@ -210,7 +210,7 @@ Belegt mit `scripts/abnahme-betrieb.ts` am echten System in Docker. Die CI wiede
 
 | Abnahme | Beleg |
 | --- | --- |
-| Frischer Server bis zur Anmeldung nach Anleitung | `./plm start` richtet mit einem Befehl alles ein, auf einem leeren Rechner der CI in 113 s samt Herunterladen und Bauen. Das erste Konto folgt mit AP14, hier noch mit der Anmeldung ohne Kennwort geprüft |
+| Frischer Server bis zur Anmeldung nach Anleitung | `./plm start` richtet mit einem Befehl alles ein, auf einem leeren Rechner der CI in 113 s samt Herunterladen und Bauen. Dann `./plm konto`, Kennwort über den Link festlegen, anmelden: 1 s später am leeren System angemeldet |
 | Wiederherstellung auf einen Zeitpunkt vorgeführt | Ein Teil vor und eines nach dem gewählten Zeitpunkt angelegt: danach ist das erste da und das zweite weg. 15 s nicht erreichbar |
 | Datenverlust höchstens 5 Minuten | Datenbank während laufender Eingaben hart beendet, alle Daten und Dateien gelöscht: 0 von 98 Änderungen der letzten 12 s verloren, die jüngste war 0,2 s alt. Hochgeladene Dateien gehen alle 30 s mit |
 | Dauer gemessen | Nach dem Totalausfall antwortet das System 15 s nach dem Befehl wieder. Das Ziel aus dem Konzept ist eine Stunde. Mit einer größeren Datenbank und langsamerem Datenträger dauert es entsprechend länger |

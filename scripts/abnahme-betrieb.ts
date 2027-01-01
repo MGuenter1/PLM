@@ -59,7 +59,10 @@ try {
   check(!!secret, 'Link für das erste Konto');
   await api('POST', '/auth/password', { secret, password }); await login();
   check((await api<{ me: { displayName: string } }>('GET', '/api/config')).me.displayName === 'Erste Person', 'angemeldet am leeren System');
-  note('Frischer Server bis zur ersten Anmeldung', `${((Date.now() - begun) / 1000).toFixed(0)} s, drei Befehle`);
+  note('Frischer Server bis zur ersten Anmeldung', `${((Date.now() - begun) / 1000).toFixed(0)} s`);
+  // Das erste Konto verwaltet nur. Die übrigen Rollen gibt es sich selbst, wie in der Verwaltung
+  const own = (await api<{ id: number; email: string }[]>('GET', '/api/admin/users')).find(u => u.email === email)!;
+  await api('PUT', `/api/admin/users/${own.id}`, { active: true, roles: ['admin', 'designer', 'bom', 'approver'].map(roleKey => ({ roleKey, areaId: null })) });
   compose('run', '--rm', '-T', '-v', `${repo}/scripts:/plm/scripts:ro`, 'server', 'sh', '-c', `umask 007; node scripts/seed.ts ${parts} 2>/dev/null`);
   compose('restart', 'server'); must(plm('start'));
   await login();

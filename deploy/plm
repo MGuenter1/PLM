@@ -57,7 +57,7 @@ einrichten() {
   [ "$frei" -ge 15 ] || ende "Es sind nur $frei GB frei. Nötig sind mindestens 15 GB."
   [ "$mem" -ge 3500 ] || rot "Dieser Rechner hat nur $mem MB Arbeitsspeicher. Empfohlen sind 8 GB."
   [ -n "$adresse" ] || read -r -p "Unter welchem Namen soll PLM erreichbar sein (z. B. plm.firma.de)? " adresse
-  [[ "$adresse" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || ende "„$adresse“ ist kein gültiger Name. Ohne https:// und ohne Schrägstrich angeben."
+  [[ "$adresse" =~ ^[A-Za-z0-9.-]+$ ]] || ende "„$adresse“ ist kein gültiger Name. Ohne https://, Port und Schrägstrich angeben."
   if [ -z "$tls" ]; then
     echo "Zertifikat: auto = Let's Encrypt, nur wenn der Name aus dem Internet erreichbar ist."
     echo "            intern = selbst ausgestellt, der Browser warnt, bis das Zertifikat verteilt ist. eigen = Dateien in deploy/tls."
@@ -106,10 +106,11 @@ warte() { # bis der Server antwortet, höchstens $1 Sekunden
 hoch() { dc up -d --remove-orphans || true; warte 300 && dc up -d; }   # der zweite Aufruf startet, was auf den Server gewartet hat
 
 start() {
+  local neu=""
   pruefe_rechner
   if [ ! -f .env ]; then
     ! hat_datenbank || ende "Es gibt schon eine Datenbank, aber deploy/.env fehlt. Bitte die aufbewahrte .env zurücklegen."
-    einrichten "$@"
+    einrichten "$@"; neu=1
   elif [ $# -gt 0 ]; then ende "Das System ist schon eingerichtet. Änderungen bitte in deploy/.env eintragen, dann ./plm start."
   fi
   if ! hat_datenbank && docker run --rm -v "$(wert PLM_SICHERUNG_ORDNER):/s:ro" --entrypoint sh postgres:19 -c 'ls /s/linien/* >/dev/null 2>&1'; then
@@ -118,6 +119,7 @@ start() {
   abbilder
   hoch || { dc logs --tail 30 server; ende "Der Server ist nicht gestartet. Die letzten Meldungen stehen oben."; }
   satz "PLM läuft: https://$(wert PLM_ADRESSE)$( [ "$(wert PLM_HTTPS_PORT)" ] && echo ":$(wert PLM_HTTPS_PORT)" || true)"
+  [ -z "$neu" ] || satz "Jetzt das erste Konto anlegen: ./plm konto vorname.name@firma.de \"Vorname Name\""
 }
 abbilder() { # sorgt dafür, dass die eingetragene Version gebaut ist
   local f; f=$(wert PLM_FASSUNG)

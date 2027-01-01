@@ -38,13 +38,16 @@ Das Skript fragt nach drei Dingen, erzeugt alle Kennwörter, baut das System und
 
 **Danach sofort:** `deploy/.env` an einen sicheren Ort kopieren, getrennt von der Sicherung. Die Datei enthält alle Kennwörter und `PLM_SECRET`. Ohne sie lässt sich eine Sicherung auf einem neuen Rechner nicht in Betrieb nehmen.
 
-**Erstes Konto:** `./plm konto vorname.name@firma.de "Vorname Name"` legt ein Konto mit allen Rechten an und gibt einen Link aus, der 24 Stunden gilt. Derselbe Befehl hilft, wenn sich niemand mehr anmelden kann.
+**Erstes Konto:** `./plm konto vorname.name@firma.de "Vorname Name"` legt ein Konto mit der Rolle Administration an und gibt einen Link aus. Dort legt die Person ihr Kennwort fest. Der Link gilt einmal und nur bis zur genannten Zeit. Danach in der Verwaltung Bereiche anlegen, Personen einladen und Rollen vergeben. Wer verwaltet, darf noch keine Bauteile ändern, diese Rolle gibt man sich bei Bedarf dazu. Derselbe Befehl hilft, wenn sich niemand mehr anmelden kann.
 
 Weitere Einstellungen stehen in `deploy/.env`, danach `./plm start` aufrufen:
 
 | Einstellung | Bedeutung |
 | --- | --- |
 | `PLM_OIDC_ISSUER`, `PLM_OIDC_CLIENT_ID`, `PLM_OIDC_CLIENT_SECRET` | Anmeldung mit dem Firmenkonto. Rückadresse beim Anbieter: `https://<Adresse>/auth/oidc/callback` |
+| `PLM_OIDC_LABEL` | Text auf dem Knopf für das Firmenkonto |
+| `PLM_OIDC_GROUPS`, `PLM_OIDC_GROUPS_CLAIM`, `PLM_OIDC_SCOPE` | Rollen aus den Gruppen des Firmenkontos, etwa `{"PLM-Konstruktion": "designer"}`. Name der Angabe mit den Gruppen und der angeforderte Umfang, falls der Anbieter andere verlangt |
+| `PLM_LOCAL_LOGIN` | `0` schaltet Kennwörter ab, dann geht nur noch das Firmenkonto |
 | `PLM_SICHERUNG_TAGE` | So viele Tage zurück lässt sich jeder Zeitpunkt zurückholen, Vorgabe 30 |
 | `PLM_SICHERUNG_STUNDE` | Stunde der nächtlichen Vollsicherung, Vorgabe 1 |
 | `PLM_UMWANDLER_SPEICHER` | Grenze für das Umwandeln von 3D-Dateien, Vorgabe `6g` |
