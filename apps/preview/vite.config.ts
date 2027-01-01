@@ -23,10 +23,16 @@ function databaseFiles(): Plugin {
   };
 }
 
+/** occt-import-js und OpenCASCADE stehen unter LGPL-2.1, ihre Lizenztexte gehören dazu. */
+function licenseTexts(): Plugin {
+  const folder = dirname(fileURLToPath(import.meta.resolve('occt-import-js')));
+  return { name: 'plm-lizenzen', generateBundle() { for (const name of ['license.occt-import-js.txt', 'license.occt.txt']) this.emitFile({ type: 'asset', fileName: `lizenzen/${name}`, source: readFileSync(join(folder, name), 'utf8') }); } };
+}
+
 export default defineConfig({
   root: import.meta.dirname,
   base: './',   // läuft in jedem Ordner und ohne fremde Adressen
-  plugins: [databaseFiles()],
+  plugins: [databaseFiles(), licenseTexts()],
   worker: { format: 'es', plugins: () => [databaseFiles()] },
   build: { target: 'es2024', assetsInlineLimit: 0, modulePreload: { polyfill: false }, chunkSizeWarningLimit: 4000, rolldownOptions: { onwarn: (warning, show) => { if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') show(warning); } } },
 });
