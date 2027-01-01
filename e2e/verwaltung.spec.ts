@@ -164,3 +164,15 @@ test('Personen, Rollen und Bereiche ändern', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('pruefstand')).toBeVisible();
 });
+
+test('Ohne das Recht lässt sich die Verwaltung nur ansehen', async ({ page }) => {
+  await open(page, '#verwaltung/klassen/zahnrad');
+  await page.getByRole('button', { name: /Person und Sprache/ }).click();
+  await page.getByRole('button', { name: /Jo Winter/ }).click();
+  await expect(page.getByText(/Nur ansehen/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Personen und Rechte' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Attribut hinzufügen' })).toHaveCount(0);
+  await page.getByRole('gridcell', { name: 'Modul', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Modul' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Art/ })).toBeDisabled();
+});
