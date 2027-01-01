@@ -46,6 +46,9 @@ function unitOf(config: Config, header: string, def: AttributeDef | undefined): 
 }
 const bare = (header: string) => tidy(header.replace(/[[(][^\])]*[\])]\s*$/, '').replace(/\s+in\s+\S+\s*$/, ''));
 
+/** So heißen Angaben des Startkatalogs oft in gewachsenen Tabellen. Gilt nur, wenn kein Ziel selbst so heißt. */
+const ALSO: Record<string, string[]> = { masse: ['Gewicht', 'Masse/Stück', 'Stückgewicht', 'Weight'], durchmesser: ['Ø', '⌀', 'Durchm.', 'Dm', 'Diameter'], laenge: ['L', 'Lg.', 'Länge L'], breite: ['B'], hoehe: ['H'], werkstoff: ['Material', 'Mat.', 'Werkst.'], lieferant: ['Hersteller', 'Supplier', 'Vendor'], bestellnummer: ['Bestell-Nr.', 'Best.-Nr.', 'Bestellnr.', 'Order no.'], sap_nummer: ['SAP-Nr.', 'SAP Nr.'] };
+
 /** Überschrift → Ziel. Tragen zwei Attribute denselben Namen, zählt nur die Form mit Schlüssel. Nummer, Benennung und so weiter gehen Attributen gleichen Namens vor. */
 function matcher(targets: readonly Target[], shown: readonly string[]): (header: string) => Target | undefined {
   const index = new Map<string, Target | null>();
@@ -56,6 +59,7 @@ function matcher(targets: readonly Target[], shown: readonly string[]): (header:
   for (const t of system) for (const name of [t.label.de, t.label.en!, ...t.also ?? []]) add(name, t);
   for (const locale of ['de', 'en'] as const) headersOf(defs.map(t => t.def!), locale, [...system.map(t => t.label[locale] ?? t.label.de), ...shown]).forEach((h, i) => { add(h, defs[i]!); });
   for (const t of defs) { add(t.label.de, t); if (t.label.en) add(t.label.en, t); }
+  for (const t of defs) for (const name of ALSO[t.key] ?? []) if (!index.has(tidy(name))) index.set(tidy(name), t);
   return header => index.get(tidy(header)) ?? index.get(bare(header)) ?? undefined;
 }
 

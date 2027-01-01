@@ -18,6 +18,10 @@ describe.each(adapters)('Tabellen %s', (_, setup) => {
     const bytes = await s.read(s.client.fileUrl(file.sha256)); expect(bytes.byteLength).toBe(file.size); expect([...bytes.slice(0, 2)]).toEqual([0x50, 0x4b]);
     expect(await s.client.call('tableImport', { body: { fileId: file.fileId, target: 'parts', dryRun: true } })).toMatchObject({ rows: file.rows, unchanged: file.rows, created: 0, updated: 0, errors: [], done: false });
   });
+  it('exportStart gibt den Gesamtbedarf einer Baugruppe aus, jedes Teil einmal', async () => {
+    const revisionId = s.system.revision['100100A']!, file = await exported({ kind: 'ebom', format: 'csv', revisionId, totals: true }), { rows } = await s.client.call('ebomTotals', { id: revisionId, body: {} });
+    expect(file.rows).toBe(rows.length); expect(new TextDecoder().decode(await s.read(s.client.fileUrl(file.sha256)))).toContain('Masse gesamt [kg]');
+  });
   it('tableImport meldet Fehler als Problem und liest erst mit dem Abdruck ein', async () => {
     const id = await s.client.upload(new Blob(['Nummer;Benennung;Klasse;Bereich;Länge\nCT-1;Hülse Ö;Drehteil;Getriebe;12,5\n']), 'neu.csv').then(f => f.id), body = { fileId: id, target: 'parts' as const };
     expect((await problem(s.client.call('tableImport', { body: { ...body, dryRun: false } }))).fields![0]!.path).toBe('token');

@@ -112,6 +112,17 @@ describe('Bauteile einlesen', () => {
     expect(r.failed).toBe(6);
     expect((await problem(run(csv, { target: 'parts' }))).code).toBe('validation');
   });
+  it('warnt vor doppelten Zeilen und vor Teilen, die es schon gibt, und nennt danach die vergebenen Nummern', async () => {
+    const csv = 'Benennung;Klasse;Bereich;Länge;Ø;Gewicht (kg)\nDistanzhülse 45;Drehteil;Getriebe;45;30;0,21\nDistanzhülse 60;Drehteil;Getriebe;60;30;0,28\nDistanzhülse  45;Drehteil;Getriebe;45;30;0,21\n', warned = (r: TableImportReport) => r.warnings.map(x => `${x.row}: ${x.message.de}`);
+    const first = await check(csv, { target: 'parts' });
+    expect(first.columns.map(c => c.used)).toEqual(['$name', '$class', '$area', 'laenge', 'durchmesser', 'masse']);
+    expect(warned(first)).toEqual([expect.stringMatching(/^4: .*schon in Zeile 2/)]);
+    const done = await run(csv.split('\n').slice(0, 3).join('\n'), { target: 'parts' }), numbers = done.samples.map(x => x.number);
+    expect(new Set(numbers.filter(Boolean)).size).toBe(2);
+    expect((await call('partsQuery', { body: { ...query, text: numbers[1]!, limit: 5 } })).rows.map(r => r.name)).toEqual(['Distanzhülse 60']);
+    // Dieselbe Datei ein zweites Mal
+    expect(warned(await check(csv, { target: 'parts' }))).toEqual([expect.stringContaining(numbers[0]!), expect.stringContaining(numbers[1]!), expect.stringMatching(/^4: /), expect.stringMatching(/^4: /)]);
+  });
   it('überspringt fehlerhafte Zeilen nur auf Wunsch, leere Zellen löschen nur auf Wunsch', async () => {
     const csv = 'Nummer;Länge;Werkstoff\nALT-77;;C45\nFEHLT-1;3;\n';
     expect(await check(csv, { target: 'parts' })).toMatchObject({ unchanged: 1, failed: 1 });
@@ -177,6 +188,13 @@ describe('Ausgeben', () => {
     expect(rows[0]).toEqual(['Nummer', 'Rev.', 'Status', 'Benennung', 'Klasse', 'Bereich', 'Verwendung', 'Einheit', 'Länge [mm]', 'Werkstoff']);
     const found = rows.slice(1).map(r => r[8]).filter(v => typeof v === 'number'); expect(found.length).toBeGreaterThan(2); expect(found).toEqual([...found].sort((a, b) => b - a)); expect(new Set(rows.slice(1).map(r => r[4]))).toEqual(new Set(['Drehteil']));
     const two = await exported({ kind: 'parts', format: 'csv', revisionIds: [s.revision['100411C']!, s.revision['100100A']!] }); expect(readCsv(two.bytes).rows.map(r => r[0])).toEqual(['Nummer', '100411', '100100']);
+  });
+  it('gibt den Gesamtbedarf aus: jedes Teil einmal, mit Masse und dem, was der Einkauf braucht', async () => {
+    const revisionId = s.revision['100100A']!, file = await exported({ kind: 'ebom', format: 'xlsx', revisionId, totals: true }), { rows } = readXlsx(file.bytes), totals = await call('ebomTotals', { id: revisionId, body: {} });
+    const at = rows.findIndex(r => r[0] === 'Nummer'), head = rows[at]!, col = (name: string) => head.indexOf(name);
+    expect(head).toEqual(expect.arrayContaining(['Menge', 'Einheit', 'Masse gesamt [kg]', 'Beschaffung', 'Lieferant', 'Bestellnummer']));
+    expect(file.name).toMatch(/^Gesamtbedarf_100100_A/); expect(file.rows).toBe(totals.rows.length);
+    for (const t of totals.rows.filter(x => !x.part.hidden && !x.asRequired)) { const row = rows.find(r => r[0] === t.part.number)!; expect([row[col('Menge')], row[col('Masse gesamt [kg]')] ?? undefined]).toEqual([t.quantity, t.mass]); }
   });
   it('schreibt Vergleich und PDF, und sagt, was fehlt', async () => {
     const side = (revisionId: number) => ({ kind: 'ebom' as const, revisionId, rule: 'latest' }), [a, b] = (await s.db.query<{ id: number }>("select r.id from part_revision r join part p on p.id = r.part_id where p.number = '100100' order by r.seq")).map(r => r.id);

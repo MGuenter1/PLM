@@ -89,11 +89,19 @@ describe('Ersetzen', () => {
     expect((await replace('alt', 'neu', { parentPartIds: [b.part['offen']] })).affected).toHaveLength(1);
     expect((await get('fertig')).revision.code).toBe('A');
     expect(await problem(replace('alt', 'neu', { parentPartIds: [b.part['oben']] }))).toMatchObject({ code: 'validation', fields: [{ path: 'parentPartIds.0', code: 'not_used' }] });
-    expect(await problem(replace('dritt', 'neu'))).toMatchObject({ code: 'locked', message: { de: expect.stringContaining('T-pruefung') } });
+    expect(await problem(replace('dritt', 'neu', { parentPartIds: [b.part['offen'], b.part['pruefung']] }))).toMatchObject({ code: 'locked', message: { de: expect.stringContaining('T-pruefung') } });
     expect((await replace('dritt', 'neu', { parentPartIds: [b.part['offen']] })).affected).toHaveLength(1);
     expect(await lines(b.revision['offen']!)).toEqual([['neu', 4, ''], ['neu', 1, 'alt']]);
     await call('partPatch', { id: b.part['dritt']!, body: { version: 1, usage: 'blocked' } });
     expect(await problem(replace('neu', 'dritt'))).toMatchObject({ code: 'validation', fields: [{ path: 'withPartId', code: 'blocked' }] });
     expect((await problem(replace('neu', 'alt', {}, 'dev:konstruktion'))).code).toBe('forbidden');
+  });
+  it('lässt aus, was gerade geprüft wird, und sagt es dazu, statt alles abzulehnen', async () => {
+    const dry = await replace('dritt', 'neu', { dryRun: true });
+    expect(dry.affected.map(a => names().get(a.id))).toEqual(['offen']);
+    expect(dry.skipped?.map(x => [names().get(x.part.id), x.reason])).toEqual([['pruefung', 'in_review']]);
+    expect(await replace('dritt', 'neu')).toEqual(dry);
+    expect(await lines(b.revision['offen']!)).toEqual([['alt', 4, ''], ['neu', 1, 'alt']]);
+    expect(await lines(b.revision['pruefung']!)).toEqual([['dritt', 2, '']]);
   });
 });

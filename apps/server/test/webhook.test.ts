@@ -68,7 +68,8 @@ describe('Webhooks', () => {
       answer = 200; await due();
       await until(async () => (await only()).waiting === 0);
       const ids = JSON.parse(got.at(-1)!.body).events.map((e: { id: number }) => e.id); expect(ids).toHaveLength(2); expect(ids[0]).toBeLessThan(ids[1]);
-      expect((await only()).lastError).toBeUndefined();
+      // Die Meldungen sind schon fort, kurz bevor der Erfolg am Webhook steht
+      await until(async () => (await only()).lastError === undefined);
     }
   });
   it('schaltet nach vielen vergeblichen Versuchen ab und behält, was wartet', async () => {

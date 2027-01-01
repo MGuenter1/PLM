@@ -2,6 +2,7 @@
 import type { AttributeDef, Attrs, CompareItem, ExportResult, Input, Output, PartRow, StartExport } from '@plm/contracts';
 import { canSee } from '../access/actor.ts';
 import { compareBoms } from '../bom/compare.ts';
+import { readTotals } from '../bom/totals.ts';
 import { lookup } from '../config/attributes.ts';
 import type { Locale } from '../config/naming.ts';
 import { addFile } from '../files/uploads.ts';
@@ -48,7 +49,7 @@ export const exportJob = (context: (userId: number) => Omit<Ctx, 'requestId'>) =
 };
 
 export async function buildTable(ctx: Ctx, body: StartExport): Promise<{ table: OutTable; name: string }> {
-  const out = body.kind === 'parts' ? await partsTable(ctx, body) : body.kind === 'ebom' ? await ebomTable(ctx, body) : await compareTable(ctx, body);
+  const out = body.kind === 'parts' ? await partsTable(ctx, body) : body.kind === 'ebom' ? body.totals ? await totalsTable(ctx, body) : await ebomTable(ctx, body) : await compareTable(ctx, body);
   if (out.table.rows.length >= MAX_ROWS) throw tooLarge();
   if (body.format === 'pdf' && out.table.rows.length > PDF_ROWS) throw new ProblemError('too_large', { text: { de: `Als PDF sind höchstens ${PDF_ROWS.toLocaleString('de')} Zeilen möglich. Bitte Excel oder CSV wählen.`, en: `A PDF can hold at most ${PDF_ROWS.toLocaleString('en')} rows. Please choose Excel or CSV.` } });
   return out;
@@ -59,8 +60,8 @@ const heads = (kind: 'parts' | 'ebom', locale: Locale) => new Map(systemTargets(
 const ends = (d: AttributeDef) => d.dataType === 'number' || d.dataType === 'integer' || d.dataType === 'computed';
 const attributeColumns = (defs: readonly AttributeDef[], titles: readonly string[]): Column[] => defs.map((d, i) => ({ title: titles[i]!, ...(ends(d) && { end: true }) }));
 const stateLabel = (ctx: Ctx, key: string, locale: Locale) => { const l = ctx.config.states.find(s => s.key === key)?.label; return l ? l[locale] ?? l.de : key; };
-const WORDS = { de: { state: 'Status', parts: 'Bauteile', ebom: 'Stückliste', rule: 'Ansicht', compare: 'Vergleich' }, en: { state: 'Status', parts: 'Parts', ebom: 'Parts list', rule: 'View', compare: 'Comparison' } };
-const FILE = { de: { parts: 'Bauteile', ebom: 'Stueckliste', compare: 'Vergleich' }, en: { parts: 'Parts', ebom: 'Parts_list', compare: 'Comparison' } };
+const WORDS = { de: { state: 'Status', parts: 'Bauteile', ebom: 'Stückliste', totals: 'Gesamtbedarf', mass: 'Masse gesamt [kg]', estimated: 'geschätzt', sum: 'Masse gesamt', noMass: 'Teile ohne Masse', rule: 'Ansicht', compare: 'Vergleich' }, en: { state: 'Status', parts: 'Parts', ebom: 'Parts list', totals: 'Total quantities', mass: 'Total mass [kg]', estimated: 'estimated', sum: 'Total mass', noMass: 'parts without mass', rule: 'View', compare: 'Comparison' } };
+const FILE = { de: { parts: 'Bauteile', ebom: 'Stueckliste', totals: 'Gesamtbedarf', compare: 'Vergleich' }, en: { parts: 'Parts', ebom: 'Parts_list', totals: 'Total_quantities', compare: 'Comparison' } };
 function ruleText(rule: string, locale: Locale): string {
   const [kind, value] = rule.split(':') as [string, string | undefined];
   return ({ de: { latest: 'neueste Revisionen', released: 'freigegebene Revisionen', as_released: 'wie freigegeben', date: `gültig am ${value?.split('-').reverse().join('.')}`, baseline: `Baseline ${value}` }, en: { latest: 'latest revisions', released: 'released revisions', as_released: 'as released', date: `valid on ${value}`, baseline: `baseline ${value}` } } as const)[locale][kind as 'latest'] ?? rule;
@@ -107,6 +108,25 @@ async function ebomTable(ctx: Ctx, body: StartExport): Promise<{ table: OutTable
       ...own.map(d => secret ? null : render(config, d, line?.attrs[d.key], locale, names)), ...extra.map(d => secret ? null : render(config, d, values.get(P.revisionId[p]!)?.[d.key], locale, names))]);
   }
   return { name: `${FILE[locale].ebom}_${root.number}_${root.code}`, table: { title: `${WORDS[locale].ebom} ${root.number} ${root.code}`, note: `${root.name}. ${WORDS[locale].rule}: ${ruleText(rule, locale)}`, columns, rows, ...(multi && { levels }) } };
+}
+
+/** Angaben aus dem Startkatalog, die der Einkauf zum Bestellen braucht. Fehlt eine in der Konfiguration, fehlt ihre Spalte. */
+const PURCHASE = ['norm', 'beschaffung', 'lieferant', 'bestellnummer', 'lieferzeit'];
+/** Gesamtbedarf: jedes Teil einmal, Mengen über alle Ebenen summiert */
+async function totalsTable(ctx: Ctx, body: StartExport): Promise<{ table: OutTable; name: string }> {
+  const { config, actor } = ctx, locale = config.me.locale, rule = body.rule ?? 'latest', root = await demandRevision(ctx, body.revisionId!), words = WORDS[locale], part = heads('parts', locale);
+  await ctx.structure.prepare(rule);
+  const [{ id }] = await ctx.db.query<{ id: number }>('select part_id as id from part_revision where id = $1', [body.revisionId]) as [{ id: number }];
+  const defs = pick(ctx, body.columns ?? PURCHASE).filter(d => d.state === 'active' && (d.scope.includes('part') || d.scope.includes('revision'))), keys = defs.map(d => d.key);
+  await ctx.parts.prepare([...keys, 'masse', 'masse_berechnet', 'dichte']);
+  const { rows, massKg, massEstimated, massMissing } = await readTotals(ctx, body.revisionId!, id, rule), values = new Map(ctx.parts.rows(rows.map(r => r.part.revisionId), keys, actor).map(r => [r.revisionId, r.attrs])), names = await loadNames(ctx, defs, [...values.values()]);
+  const fixed: Column[] = [{ title: part.get('$number')! }, { title: part.get('$revision')! }, { title: words.state }, { title: part.get('$name')! }, { title: part.get('$class')! }, { title: heads('ebom', locale).get('$quantity')!, end: true }, { title: part.get('$unit')! }, { title: words.mass, end: true }], number = (v: number) => v.toLocaleString(locale, { maximumFractionDigits: 3 });
+  const mass = massKg === null ? '' : ` ${words.sum}: ${number(massKg)} kg${massEstimated ? ` (${words.estimated})` : ''}${massMissing ? `, ${massMissing} ${words.noMass}` : ''}.`;
+  return { name: `${FILE[locale].totals}_${root.number}_${root.code}`, table: {
+    title: `${words.totals} ${root.number} ${root.code}`, note: `${root.name}. ${words.rule}: ${ruleText(rule, locale)}.${mass}`, columns: [...fixed, ...attributeColumns(defs, headersOf(defs, locale, fixed.map(c => c.title)))],
+    rows: rows.map(({ part: p, quantity, unit, asRequired, mass: kg }) => p.hidden ? [HIDDEN[locale], null, null, null, null, quantity, unit, kg ?? null, ...defs.map(() => null)]
+      : [p.number, p.revision, stateLabel(ctx, p.state, locale), p.name, classLabel(config, p.classKey, locale), asRequired && !quantity ? AS_REQUIRED[locale] : quantity, unit, kg ?? null, ...defs.map(d => render(config, d, values.get(p.revisionId)?.[d.key], locale, names))]),
+  } };
 }
 
 const CHANGE = { added: { de: 'Neu', en: 'Added' }, removed: { de: 'Entfallen', en: 'Removed' }, changed: { de: 'Geändert', en: 'Changed' }, moved: { de: 'Verschoben', en: 'Moved' }, same: { de: 'Gleich', en: 'Same' } } as const;

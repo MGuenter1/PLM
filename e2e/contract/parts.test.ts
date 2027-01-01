@@ -56,7 +56,7 @@ describe.each(adapters)('Bauteile %s', (_, open) => {
     const child = async () => (await s.client.call('ebomLines', { id: top.revision.id, body: {} })).lines.map(l => [l.part.id, l.quantity]);
     expect((await s.client.call('partReplace', { id: a.part.id, body: { withPartId: b.part.id, dryRun: true } })).affected.map(p => p.id)).toEqual([top.part.id]);
     expect(await child()).toEqual([[a.part.id, 3]]);
-    await s.client.call('partReplace', { id: a.part.id, body: { withPartId: b.part.id } });
+    expect((await s.client.call('partReplace', { id: a.part.id, body: { withPartId: b.part.id } })).skipped).toBeUndefined();
     expect(await child()).toEqual([[b.part.id, 3]]);
     expect((await s.client.call('partMerge', { id: b.part.id, body: { intoPartId: a.part.id } })).affected.map(p => p.id)).toEqual([top.part.id]);
     expect(await child()).toEqual([[a.part.id, 3]]);
