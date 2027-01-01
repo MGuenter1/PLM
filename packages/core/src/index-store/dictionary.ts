@@ -54,14 +54,19 @@ export class Dictionary {
     tail.forEach((text, i) => { if (text.includes(word)) { out[packed + 1 + i] = 1; any = true; } });
     return any;
   }
-  /** Wie `search`, aber nur am Anfang eines Textes */
-  startsWith(word: string, out: Uint8Array): void {
-    // Vor jedem Text der langen Zeichenkette außer dem ersten steht ein Zeilenende
-    if (this.size > 1 && this.kind.text(this.values[1]!).startsWith(word)) out[1] = 1;
-    const found = new Uint8Array(this.size);
-    this.search(`\n${word}`, found);
-    for (let c = 1; c < this.packed; c++) if (found[c]) out[c + 1] = 1;
-    this.tail.forEach((text, i) => { if (text.startsWith(word)) out[this.packed + 1 + i] = 1; });
+  /** Wo steht `word` im Text? 4 = der Text ist genau `whole`, 3 = er beginnt damit, 2 = er beginnt mit `word`, 1 = ein Wort darin beginnt so, 0 = sonst. Ein Durchgang für alles, das läuft bei jedem Tastendruck. */
+  grades(word: string, whole: string): Uint8Array {
+    this.pack();
+    const { blob, starts, packed, tail } = this, out = new Uint8Array(this.size);
+    for (let at = blob.indexOf(word), code = 1; at >= 0;) {
+      let step = 1;
+      while (code + step <= packed && starts[code + step]! <= at) { code += step; step *= 2; }
+      for (; step; step >>= 1) if (code + step <= packed && starts[code + step]! <= at) code += step;
+      const grade = at === starts[code] ? blob.startsWith(whole, at) ? blob.charCodeAt(at + whole.length) === 10 ? 4 : 3 : 2 : blob.charCodeAt(at - 1) === 32 ? 1 : 0;
+      if (grade) { out[code] = grade; if (++code > packed) break; at = blob.indexOf(word, starts[code]); } else at = blob.indexOf(word, at + 1);
+    }
+    tail.forEach((text, i) => { out[packed + 1 + i] = text === whole ? 4 : text.startsWith(whole) ? 3 : text.startsWith(word) ? 2 : text.includes(` ${word}`) ? 1 : 0; });
+    return out;
   }
   private pack(): void {
     for (let c = this.packed + this.tail.length + 1; c < this.size; c++) this.tail.push(this.kind.text(this.values[c]!));

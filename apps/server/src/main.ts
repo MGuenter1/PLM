@@ -47,30 +47,29 @@ const auth = choose ? devAuth(db, secret) : await accountAuth({ db, secret, log,
 if (!choose && signIn.local && !(await db.query('select 1 from app_user limit 1')).length) log('Noch kein Konto. Das erste anlegen mit: node apps/server/src/admin.ts <E-Mail> <Name>');
 const server = await buildServer({ app, db, files, auth, proxies: signIn.proxies, publicUrl: signIn.publicUrl, web: env.PLM_WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url)) });
 log(`Bereit unter ${await server.listen({ port: Number(env.PORT ?? 3000), host: env.HOST ?? '127.0.0.1' })}`);
+let stopping = false;
 // Lebenszeichen und neue Störungen, einmal in der Minute
 const watch = () => { app.watch(hostname(), process.memoryUsage().rss).catch(e => log('FEHLER Überwachung', e)); }, watching = setInterval(watch, 60_000);
 watch();
-// Aufräumen und Erinnern einmal am Tag. Laufen mehrere Server, erledigt es der erste, der den Auftrag holt. Erinnert wird auch gleich nach dem Start.
-const daily = setInterval(() => { for (const kind of ['system.cleanup', 'system.reminders']) app.enqueue(kind, {}).catch(e => log(`FEHLER ${kind}`, e)); }, 86_400_000);
-app.enqueue('system.reminders', {}).catch(e => log('FEHLER Erinnern', e));
-daily.unref();
+/** Läuft jeden Tag zu dieser Stunde, nach der Uhr des Servers (TZ). Die Minute ist zufällig, damit mehrere Server nicht im selben Augenblick anfangen. */
+const every = (hour: number, run: () => Promise<void>) => {
+  const next = new Date();
+  next.setHours(hour, Math.floor(Math.random() * 60), 0, 0);
+  if (next.getTime() <= Date.now() + 60_000) next.setDate(next.getDate() + 1);
+  setTimeout(async () => { await run(); if (!stopping) every(hour, run); }, next.getTime() - Date.now()).unref();
+};
+// Erinnert wird morgens vor der Arbeit und gleich nach dem Start. Beide Aufträge sind wiederholbar, mehrere Server dürfen sie also einstellen.
+const order = async (kind: string) => { await app.enqueue(kind, {}).catch(e => log(`FEHLER ${kind}`, e)); };
+every(3, () => order('system.cleanup'));
+every(5, () => order('system.reminders'));
+void order('system.reminders');
 // Das Protokoll bekommt jede Stunde ein Siegel und eines gleich nach dem Start
 const seal = () => { app.enqueue('audit.seal', {}).catch(e => log('FEHLER Siegel', e)); };
 setInterval(seal, 3_600_000).unref();
 seal();
-// Nachts vergleicht jeder Prozess seine Indizes mit der Datenbank. Der Versatz sorgt dafür, dass nicht alle zugleich lesen.
-const compareAtNight = () => {
-  const next = new Date();
-  next.setHours(2, Math.floor(Math.random() * 60), 0, 0);
-  if (next.getTime() <= Date.now() + 60_000) next.setDate(next.getDate() + 1);
-  setTimeout(async () => {
-    try { const r = await app.checkIndexes(); log(r.ok ? `Indizes geprüft: ${r.parts} Teile in ${r.ms} ms, keine Abweichung` : `FEHLER Index wich ab und wurde berichtigt, Teile: ${r.wrong.slice(0, 20).join(', ') || 'nur Summen'}`); } catch (e) { log('FEHLER Vergleich der Indizes', e); }
-    if (!stopping) compareAtNight();
-  }, next.getTime() - Date.now()).unref();
-};
-compareAtNight();
+// Nachts vergleicht jeder Prozess seine Indizes mit der Datenbank
+every(2, async () => { try { const r = await app.checkIndexes(); log(r.ok ? `Indizes geprüft: ${r.parts} Teile in ${r.ms} ms, keine Abweichung` : `FEHLER Index wich ab und wurde berichtigt, Teile: ${r.wrong.slice(0, 20).join(', ') || 'nur Summen'}`); } catch (e) { log('FEHLER Vergleich der Indizes', e); } });
 
-let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, async () => {
   if (stopping) return;
   stopping = true;

@@ -80,6 +80,7 @@ PLM_TLS=$tls
 PLM_SICHERUNG_ORDNER=$ordner
 TZ=$(cat /etc/timezone 2>/dev/null | grep -v '^Etc/UTC$' || echo Europe/Berlin)
 PLM_DB_PUFFER=$((mem / 8))MB
+PLM_SERVER_ZAHL=$( [ "$(nproc)" -ge 4 ] && [ "$mem" -ge 7500 ] && echo 2 || echo 1)
 PLM_DB_ADMIN_KENNWORT=$(zufall)
 PLM_DB_KENNWORT=$(zufall)
 PLM_SICHERUNG_KENNWORT=$(zufall)
@@ -94,11 +95,16 @@ baue() { # Fassung
   satz "Version $1 wird gebaut. Beim ersten Mal dauert das einige Minuten."
   PLM_FASSUNG="$1" dc build --pull || PLM_FASSUNG="$1" dc build
 }
-warte() { # bis der Server antwortet, höchstens $1 Sekunden
-  local bis=$((SECONDS + $1))
+warte() { # bis jeder Serverprozess antwortet, höchstens $1 Sekunden
+  local bis=$((SECONDS + $1)) ids id fertig
   while [ $SECONDS -lt $bis ]; do
-    [ "$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -aq server | head -1)" 2>/dev/null)" = healthy ] && return 0
-    [ "$(docker inspect -f '{{.RestartCount}}' "$(dc ps -aq server | head -1)" 2>/dev/null || echo 0)" -lt 4 ] || return 1   # stürzt immer wieder ab
+    ids=$(dc ps -aq server); fertig=1
+    [ -n "$ids" ] || fertig=""
+    for id in $ids; do
+      [ "$(docker inspect -f '{{.State.Health.Status}}' "$id" 2>/dev/null)" = healthy ] || fertig=""
+      [ "$(docker inspect -f '{{.RestartCount}}' "$id" 2>/dev/null || echo 0)" -lt 4 ] || return 1   # stürzt immer wieder ab
+    done
+    [ -z "$fertig" ] || return 0
     sleep 1
   done
   return 1

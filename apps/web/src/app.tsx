@@ -1,11 +1,12 @@
 import { Component, lazy, StrictMode, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import type { Client, Config, LiveEvent } from '@plm/contracts';
+import type { Client, Config } from '@plm/contracts';
 import { Button, Empty, Loading, ToastProvider, UiLocale } from '@plm/ui';
 import '@plm/ui/style.css';
 import './app.css';
 import { ClientError } from './client/error.ts';
+import { createRefresher, withSaved, type Refresher } from './client/refresh.ts';
 import { PartList } from './features/parts/list.tsx';
 import { PartSheet } from './features/parts/sheet.tsx';
 import { StartPage } from './features/start/start.tsx';
@@ -27,16 +28,6 @@ const StructurePage = lazy(() => import('./features/structure/page.tsx')), Impor
 
 export interface AppParts { client: Client; auth: Auth; router: Router; preview?: Preview }
 const browser = translator(typeof navigator !== 'undefined' && !navigator.language.startsWith('de') ? 'en' : 'de');
-
-function refreshOn(queries: QueryClient): (event: LiveEvent) => void {
-  return event => {
-    if (event.type === 'resync') void queries.invalidateQueries();
-    if (event.type === 'parts') void queries.invalidateQueries({ queryKey: ['part'] });
-    if (event.type === 'config') { void queries.invalidateQueries({ queryKey: ['config'] }); void queries.invalidateQueries({ queryKey: ['part'] }); }
-    if (event.type === 'notification') void queries.invalidateQueries({ queryKey: ['notification'] });
-    if (event.type === 'job') void queries.invalidateQueries({ queryKey: ['job'] });
-  };
-}
 
 class Guard extends Component<{ children: ReactNode; reset: string }, { failed: boolean; reset: string }> {
   override state = { failed: false, reset: this.props.reset };
@@ -94,8 +85,7 @@ function ChoosePerson({ auth, done }: { auth: Auth; done: () => void }) {
 
 function Root({ client, auth, router, preview }: AppParts) {
   const config = useQuery<Config, ClientError>({ queryKey: ['config'], queryFn: () => client.call('configGet', { body: {} }) }), place = usePlace(router), signedIn = config.data !== undefined;
-  const [queries] = useState(() => refreshOn(root!));
-  useEffect(() => signedIn ? client.live(queries) : undefined, [client, queries, signedIn, config.data?.me.id]);
+  useEffect(() => signedIn ? client.live(e => refresher?.onEvent(e)) : undefined, [client, signedIn, config.data?.me.id]);
   useEffect(() => { if (config.data) { document.documentElement.lang = config.data.me.locale; applyTheme(config.data.me.settings['theme']); } }, [config.data]);
   const enter = () => { root!.clear(); void config.refetch(); };
   if (place.path[0] === 'einladung' && auth.accounts) return <Suspense fallback={<Loading>{browser('loading')}</Loading>}><AccountPage accounts={auth.accounts} invited done={() => { router.go({ path: [], query: {} }); enter(); }} /></Suspense>;
@@ -105,12 +95,14 @@ function Root({ client, auth, router, preview }: AppParts) {
   return <Loading>{browser('loading')}</Loading>;
 }
 
-let root: QueryClient | null = null;
+let root: QueryClient | null = null, refresher: Refresher | null = null;
 /** Die Sitzung ist zu Ende: die Konfiguration neu holen, das führt zur Anmeldung. Danach geht es auf derselben Seite weiter. */
 export function signedOut(): void { const state = root?.getQueryState(['config']); if (state?.status === 'success' && state.fetchStatus !== 'fetching') void root!.invalidateQueries({ queryKey: ['config'] }); }
 /** Startet die Oberfläche. Server und Vorschau unterscheiden sich nur in den vier Teilen, die sie hier übergeben. */
 export function startApp(parts: AppParts, element: HTMLElement): void {
   applyTheme(rememberedTheme());
   root = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: (n, error) => n < 2 && problemOf(error)?.code === 'unavailable', refetchOnWindowFocus: false } } });
+  refresher = createRefresher(root);
+  parts = { ...parts, client: withSaved(parts.client, refresher.saved) };
   createRoot(element).render(<StrictMode><QueryClientProvider client={root}><Root {...parts} /></QueryClientProvider></StrictMode>);
 }

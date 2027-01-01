@@ -203,11 +203,10 @@ export function suggest(s: Store, text: string, limit: number, actor: Actor, bas
   const wanted = fold(text).trim().replace(/\s+/g, ' ');
   if (!wanted) return [];
   const found = select(s, { text, filters: [] }, actor, baselines), name = s.column('$name'), number = s.column('$number'), usage = s.column('$usage'), first = wanted.split(' ')[0]!, active = usage.dictionary.find('active');
-  const names = (fill: (out: Uint8Array) => void) => { const out = new Uint8Array(name.dictionary.size); fill(out); return out; };
-  const start = names(out => name.dictionary.startsWith(wanted, out)), word = names(out => name.dictionary.startsWith(first, out)), inside = names(out => name.dictionary.search(` ${first}`, out)), nameScore = (code: number) => start[code] ? 4 : word[code] ? 6 : inside[code] ? 8 : 10;
+  const names = name.dictionary.grades(first, wanted), numbers = number.dictionary.grades(first, wanted), SCORE = [10, 8, 6, 4, 4];
   const buckets: number[][] = Array.from({ length: 12 }, () => []);
   for (const r of found) {
-    const nr = String(number.get(r)).toLowerCase(), score = (nr === wanted ? 0 : nr.startsWith(wanted) ? 2 : nameScore(name.codes[r]!)) + (usage.codes[r] === active || nr === wanted ? 0 : 1), bucket = buckets[score]!;
+    const nr = numbers[number.codes[r]!]!, same = nr === 4, score = (same ? 0 : nr === 3 ? 2 : SCORE[names[name.codes[r]!]!]!) + (usage.codes[r] === active || same ? 0 : 1), bucket = buckets[score]!;
     if (bucket.length < limit) bucket.push(r);
     // Besser als „Nummer beginnt so“ ist nur die genaue Nummer, und die steht in der Reihenfolge der Nummern davor
     else if (score === 2) break;

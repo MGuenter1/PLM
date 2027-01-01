@@ -11,6 +11,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `npm run bench:index` misst Filter- und Strukturindex an der Datenbank aus `PLM_DATABASE_URL` gegen die Zielwerte
 - `npm run bausteine` schreibt `docs/bausteine.md` neu, nötig nach jeder neuen oder geänderten Abhängigkeit, mit `-- --pruefen` sucht es Schwachstellen
 - `node scripts/abnahme-betrieb.ts 1000` prüft die Auslieferung in Docker: einrichten, Totalausfall, Zeitpunkt zurückholen, aktualisieren und zurück. Braucht rund drei Minuten
+- `node scripts/lasttest.ts` lässt viele Personen gleichzeitig arbeiten, Anleitung in `docs/lasttest.md`. Die CI prüft bei jeder Änderung die Zielwerte mit 100.000 Bauteilen und 100 Personen
 - Einzelner Test: `npx vitest run packages/db/test/regeln.test.ts`
 
 ## Grundsätze
@@ -87,6 +88,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `deploy/plm` bedient das System, `docs/betrieb.md` ist die Anleitung dazu. Beides zusammen ändern.
 - `apps/backup` schreibt den Ordner der Sicherung. Was zurückgeholt wird und was weg darf, entscheidet reine Rechnung in `repository.ts`, neue Regeln dort zuerst mit Beispiel in `sicherung.test.ts`.
 - Störungen erkennt `packages/core/src/system/trouble.ts`. Dieselbe Liste steht auf der Seite „System“ und geht einmal als Benachrichtigung hinaus.
+- Es laufen meist zwei Serverprozesse (`PLM_SERVER_ZAHL`), jeder mit eigenen Indizes. Ein Browser bleibt über das Cookie `plm_server` bei einem. Nichts nur im Arbeitsspeicher eines Prozesses merken, was ein anderer wissen muss.
 - Eine neue Einstellung des Servers gehört in `deploy/compose.yaml`, sonst kommt sie im Betrieb nie an.
 - Im Betrieb ist das Dateisystem schreibgeschützt: schreiben nur nach `PLM_DATA_DIR` und `/tmp`. Der Umwandler und die Sicherung haben kein Internet.
 
@@ -97,7 +99,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Texte, die ein Baustein selbst mitbringt, stehen in `packages/ui/src/texts.ts`.
 - Farben nur über die Variablen aus `style.css`, dort gibt es hell und dunkel zugleich.
 - Seiten liegen in `apps/web/src/features/<Bereich>`, eingetragen in `app.tsx`. Große Pakete wie den 3D-Viewer erst beim Öffnen der Seite nachladen (`lazy`).
-- Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`, `notification`) sagt, welche Live-Meldung die Daten auffrischt.
+- Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`, `notification`) sagt, welche Live-Meldung die Daten auffrischt. Wann, entscheidet `client/refresh.ts`: Eigenes sofort, sichtbare Teile nach rund 2 s, alles andere nach etwa 30 s. Nie auf jede Meldung hin alles neu laden, bei 500 Personen legt das den Server lahm. Eine schreibende Route ohne Wirkung auf Bauteile gehört dort in `NO_PARTS`.
 - Der Arbeitsplatz Struktur (`features/structure`) hat eine Auswahl für Baum, 3D-Modell und Angaben (`useWorkspace`). Jede Änderung läuft über `edits`, dort stehen Rückmeldung, Rückgängig und Fehler. Rechnen mit großen Bäumen gehört ohne React nach `forest.ts`. Zeilen zieht man mit `move` an `Table`, daneben braucht es immer einen Weg mit der Tastatur.
 - Jeder Text steht in `src/texts/de.ts` und `en.ts`, die des Arbeitsplatzes in `structure.ts`, damit sie erst mit ihm laden. Attribute, Klassen und Listen bringen ihre Namen aus der Konfiguration mit.
 - Verweise nur mit `Link` und `router.go`. In einem Artifact kommen in der Adresse nur Buchstaben, Ziffern und Bindestriche durch, das regelt `hashRouter`.

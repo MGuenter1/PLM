@@ -42,15 +42,16 @@ export const rootOf = (s: Store, part: number, rule: string, baselines: Baseline
 
 export function explode(s: Store, rootRevisionId: number, rule: string, actor: Actor, baselines: Baselines, depth = DEPTH_LIMIT): EbomTree {
   const out: EbomTree = { rule, rootRevisionId, truncated: false, parts: { id: [], revisionId: [], number: [], revision: [], name: [], classKey: [], state: [], hidden: [] }, nodes: { part: [], parent: [], lineId: [], findNo: [], quantity: [], unit: [] } };
-  const { parts: P, nodes: N } = out, choose = chooser(s, rule, baselines), slots = new Map<number, number>(), path = new Uint8Array(s.parts), seen: boolean[] = [], text = (r: number, key: string) => String(s.value(r, key) ?? '');
+  const { parts: P, nodes: N } = out, choose = chooser(s, rule, baselines), slots = new Int32Array(s.revisions), path = new Uint8Array(s.parts), seen: boolean[] = [];
+  // Ein Produkt hat zehntausende verschiedene Teile: Spalten einmal holen, statt sie je Teil und Angabe nachzuschlagen
+  const textOf = (key: string) => { const column = s.column(key); return (r: number) => String(column.get(r) ?? ''); }, number = textOf('$number'), code = textOf('$revision'), name = textOf('$name'), cls = textOf('$class'), state = textOf('$state'), area = s.column('$area'), open = area.dictionary.where(v => canSee(actor, Number(v)));
   const limit = Math.min(depth, DEPTH_LIMIT);
   const slotOf = (r: number): number => {
-    let slot = slots.get(r);
-    if (slot !== undefined) return slot;
-    slot = P.id.length; slots.set(r, slot);
-    const visible = canSee(actor, Number(s.value(r, '$area')));
-    P.id.push(s.partId[s.partOf[r]!]!); P.revisionId.push(s.revisionId[r]!); P.classKey.push(text(r, '$class')); P.state.push(text(r, '$state') as EbomTree['parts']['state'][number]);
-    P.number.push(visible ? text(r, '$number') : ''); P.revision.push(visible ? text(r, '$revision') : ''); P.name.push(visible ? text(r, '$name') : '');
+    if (slots[r]) return slots[r]! - 1;
+    const slot = P.id.length; slots[r] = slot + 1;
+    const visible = open[area.codes[r]!] === 1;
+    P.id.push(s.partId[s.partOf[r]!]!); P.revisionId.push(s.revisionId[r]!); P.classKey.push(cls(r)); P.state.push(state(r) as EbomTree['parts']['state'][number]);
+    P.number.push(visible ? number(r) : ''); P.revision.push(visible ? code(r) : ''); P.name.push(visible ? name(r) : '');
     if (!visible) P.hidden.push(slot);
     seen.push(visible);
     return slot;
