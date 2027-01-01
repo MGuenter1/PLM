@@ -13,6 +13,7 @@ import { cleanup, handlers as files, writeChunk } from './files/uploads.ts';
 import { handlers as indexParts } from './index-parts/index.ts';
 import { createIndexes, type IndexCheck } from './index-store/indexes.ts';
 import { handlers as indexStructure } from './index-structure/index.ts';
+import { exportJob } from './io/export.ts';
 import { handlers as io } from './io/index.ts';
 import { createRunner, enqueue, handlers as jobs } from './jobs/runner.ts';
 import { createHub, watchDatabase } from './live.ts';
@@ -81,7 +82,7 @@ export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 
 
   const hub = createHub(), fail = (what: string) => (error: unknown) => log('error', what, error);
   const indexes = createIndexes({ db, config: () => bare, onError: fail('Index') }), { parts, structure, refresh } = indexes;
-  const runner = createRunner({ db, files, uploads, jobs: { ...coreJobs, ...jobs }, parallel: parallelJobs, onError: (error, job) => {
+  const runner = createRunner({ db, files, uploads, jobs: { ...coreJobs, 'io.export': exportJob(userId => context(userId)), ...jobs }, parallel: parallelJobs, onError: (error, job) => {
     // Eine unlesbare Datei ist kein Fehler des Systems, die Meldung steht am Auftrag
     if (error instanceof ProblemError && error.code !== 'internal' && error.code !== 'unavailable') log('info', `Auftrag ${job.kind} ${job.id}: ${error.message}`); else log('error', `Auftrag ${job.kind} ${job.id}`, error);
   } });

@@ -10,4 +10,5 @@ declare const console: { log(...a: unknown[]): void; warn(...a: unknown[]): void
 declare function setTimeout(run: () => void, ms?: number): unknown;
 declare function clearTimeout(id: unknown): void;
 declare class TextEncoder { encode(text: string): Uint8Array }
-declare class TextDecoder { decode(bytes: Uint8Array): string }
+declare class TextDecoder { constructor(label?: string, options?: { fatal?: boolean }); decode(bytes: Uint8Array): string }
+declare class URL { constructor(text: string); readonly protocol: string; readonly hostname: string; readonly username: string; readonly password: string; readonly href: string }

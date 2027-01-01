@@ -13,7 +13,8 @@ import { lockParts, notMerged, readRevisions, type PartData, type RevisionData }
 import { syncUnique } from './unique.ts';
 import { applyName, checkReferences, splitAttrs } from './values.ts';
 
-export type NewPart = Input<'partCreate'>['body'];
+/** `number`: schon vergebene Nummer, nur beim Einlesen. Sonst kommt sie aus dem Nummernkreis der Klasse. */
+export type NewPart = Input<'partCreate'>['body'] & { number?: string | undefined };
 export interface Plan { input: NewPart; attrs: Attrs; name: string; names: Record<string, string>; baseUnit: string; source?: { part: PartData; revision: RevisionData }; errors: Field[] }
 export interface Created { partId: number; revisionId: number; number: string }
 const field = (path: string, code: string, de: string, en: string): Field => ({ path, code, message: { de, en } as Problem['message'] });
@@ -85,7 +86,7 @@ export async function createParts(ctx: Ctx, inputs: readonly NewPart[]): Promise
   if (errors.length) throw new ProblemError('validation', { fields: errors.slice(0, 200) });
   for (const plan of plans) await askForReason(ctx, plan);
 
-  const numbers = new Array<string>(plans.length), byScheme = Map.groupBy(plans.map((p, i) => ({ i, scheme: classes.get(p.input.classKey)!.numberScheme })), x => x.scheme);
+  const numbers = plans.map(p => p.input.number ?? ''), byScheme = Map.groupBy(plans.flatMap((p, i) => p.input.number ? [] : [{ i, scheme: classes.get(p.input.classKey)!.numberScheme }]), x => x.scheme);
   for (const scheme of [...byScheme.keys()].sort()) { const list = byScheme.get(scheme)!, got = await nextNumbers(db, scheme, list.length, ctx.now); list.forEach(({ i }, k) => { numbers[i] = got[k]!; }); }
   const codeOf = (classKey: string) => revisionCode(config.revisionSchemes.find(s => s.key === classes.get(classKey)!.revisionScheme)?.alphabet ?? 'ABCDEFGHJKLMNPRTUVWY', 1);
   const rows = plans.map((p, i) => { const { part, revision } = splitAttrs(config, p.attrs); return { number: numbers[i], class_key: p.input.classKey, base_unit: p.baseUnit, area_id: p.input.areaId, predecessor_id: p.source?.part.id ?? null, part_attrs: part, code: codeOf(p.input.classKey), name: p.name, names: p.names, attrs: revision }; });

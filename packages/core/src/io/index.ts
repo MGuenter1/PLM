@@ -1,4 +1,6 @@
-// AP13 Einlesen, Ausgeben, Webhooks. Neue Routen hier eintragen, der Verteiler findet sie von selbst.
+// AP13 Einlesen, Ausgeben, Webhooks
 import type { Handlers } from '../runtime.ts';
+import { exportStart } from './export.ts';
+import { tableImport } from './import.ts';
 
-export const handlers: Handlers = {};
+export const handlers: Handlers = { tableImport, exportStart };

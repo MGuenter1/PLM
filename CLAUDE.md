@@ -52,6 +52,12 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `workbench()` aus `@plm/testdata/workbench` beschreibt kleine Produkte mit EBOM, Design-BOM und Zuordnung in wenigen Zeilen.
 - Tests: `startSystem()` aus `@plm/testdata/testing` liefert ein laufendes System mit dem Getriebe SG-200 auf beiden Datenbanken.
 
+## Einlesen und Ausgeben
+
+- `packages/core/src/io`: `table.ts` ist das gemeinsame Bild einer Tabelle, `csv.ts`, `xlsx.ts` und `pdf.ts` kennen nur Formate, `cells.ts` stellt Werte dar und liest sie. Was `render` schreibt, muss `parse` wieder als denselben Wert lesen: eine neue Sorte von Attribut bekommt dort beides und ein Beispiel in der Rundreise in `tabellen.test.ts`.
+- `tableImport` schreibt erst mit dem `token` eines Prüflaufs. Geschrieben wird nur über `createParts`, `writeParts`, `writeRevisions` und `editSheets`. Fehler nennen Zeile und Spalte der Datei, mehrdeutige Zahlen wie „1.234“ werden gemeldet und nie geraten.
+- `PLM_TEST_PG=… node scripts/measure-import.ts 20000` misst Einlesen und Ausgeben.
+
 ## 3D-Dateien
 
 - `packages/convert` liest Netzformate und bereitet auf, im Server und im Browser gleich. STEP und IGES lesen `apps/converter/python/occt.py` (Server) und `read/simple-cad.ts` (Vorschau).
