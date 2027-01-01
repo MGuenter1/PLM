@@ -38,7 +38,7 @@ export function Documents({ detail, saver }: { detail: Detail; saver: Saver }) {
     } });
   });
   const pick = (file: File | undefined) => { if (file) setPicked({ file, kind: file.type.startsWith('image/') ? 'image' : /\.(pdf|dxf|dwg)$/i.test(file.name) ? 'drawing' : 'other' }); };
-  return <section><h2>{t('sheet.documents')}</h2>{revision.attachments.length ? <ul>{revision.attachments.map(a => <li key={a.id} className="row"><Icon name="file" /><a className="grow cut" href={client.fileUrl(a.sha256)}>{a.title}</a><span className="dim">{showSize(a.size, locale)}</span>{can && <IconButton small icon="trash" name={t('side.remove', { name: a.title })} onClick={() => { void remove(a); }} />}</li>)}</ul> : <p className="dim">{t('sheet.documentsNone')}</p>}
+  return <section><h2>{t('sheet.documents')}</h2>{revision.attachments.length ? <ul>{revision.attachments.map(a => <li key={a.id} className="row"><Icon name="file" /><a className="grow cut" href={client.fileUrl(a.sha256)}>{a.title}</a>{a.inherited !== undefined && <Badge {...(revision.state === 'in_work' && a.kind === 'drawing' && { tone: 'warn' as const })}>{t('side.inherited', { code: a.inherited })}</Badge>}<span className="dim">{showSize(a.size, locale)}</span>{can && <IconButton small icon="trash" name={t('side.remove', { name: a.title })} onClick={() => { void remove(a); }} />}</li>)}</ul> : <p className="dim">{t('sheet.documentsNone')}</p>}
     {can && <label className="button small filepick"><Icon name="plus" />{t('side.addFile')}<input type="file" className="hide" onChange={e => { pick(e.target.files?.[0]); e.target.value = ''; }} /></label>}
     {!picked && <Trouble error={error} />}
     {picked && <Dialog open onClose={() => setPicked(null)} size="small" keep title={t('side.addFile')} footer={<><Button onClick={() => setPicked(null)}>{t('cancel')}</Button><Button kind="main" busy={busy} onClick={() => { void add(); }}>{t('side.add')}</Button></>}><div className="form"><p className="strong">{picked.file.name} <span className="dim">{showSize(picked.file.size, locale)}</span></p><Field label={t('side.kind')}><Select options={KINDS.map(k => ({ value: k, label: t(`file.${k}`) }))} value={picked.kind} clearable={false} onChange={k => { if (k) setPicked({ ...picked, kind: k }); }} /></Field>{share !== null && <Meter share={share} label={t('upload.running', { name: picked.file.name })} />}<Trouble error={error} /></div></Dialog>}
@@ -73,13 +73,13 @@ export function History({ id }: { id: number }) {
     const after = record(e.after), before = record(e.before), out: string[] = [], code = after['code'] ?? before['code'];
     if (e.objectType === 'revision' && typeof code === 'string') out.push(t('sheet.revision', { code }));
     if (e.objectType === 'part' || e.objectType === 'revision') {
-      if (e.action !== 'created' && e.action !== 'deleted') {
+      if (!['created', 'deleted', 'attached', 'detached'].includes(e.action)) {
         const attrs = record(after['attrs']), old = record(before['attrs']);
         for (const k of Object.keys(attrs)) out.push(`${texts.title(k)}: ${texts.value(k, old[k] as Value ?? null)} → ${texts.value(k, attrs[k] as Value ?? null)}`);
         for (const [k, key] of Object.entries(FIELDS)) if (k in after) out.push(key === '$replaced_by' ? texts.title(key) : `${texts.title(key)}: ${texts.value(key, before[k] as Value ?? null)} → ${texts.value(key, after[k] as Value ?? null)}`);
       }
     }
-    for (const k of ['title', 'number'] as const) if (typeof after[k] === 'string') out.push(after[k]);
+    for (const k of ['title', 'number'] as const) { const said = after[k] ?? (e.action === 'detached' ? before[k] : undefined); if (typeof said === 'string') out.push(said); }
     if (e.objectType === 'ebom') { const line = { ...before, ...after }; if (typeof line['findNo'] === 'number') out.push(`${t('history.position', { n: line['findNo'] })}${'quantity' in before && 'quantity' in after && before['quantity'] !== after['quantity'] ? `: ${String(before['quantity'] ?? '–')} → ${String(after['quantity'] ?? '–')}` : ''}`); }
     if (e.note) out.push(`„${e.note}“`);
     return out;

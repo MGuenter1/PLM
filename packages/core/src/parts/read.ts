@@ -40,7 +40,9 @@ export async function readPartDetail(ctx: Ctx, partId: number, choice: { revisio
      from revision_design rd join design_revision dr on dr.id = rd.design_revision_id join design d on d.id = dr.design_id
      left join part_design pd on pd.design_id = d.id and pd.part_id = $2 left join geometry g on g.id = dr.geometry_id
      where rd.revision_id = $1 order by array_position(array['primary','alternative','simplified'], coalesce(pd.role, 'primary')), d.id`, [r.id, p.id]);
-  const attachments = await db.query<Revision['attachments'][number]>('select a.id, a.kind, a.title, f.sha256, f.name, b.size from attachment a join file f on f.id = a.file_id join blob b using (sha256) where a.revision_id = $1 order by a.sort, a.id', [r.id]);
+  const attachments = await db.query<Omit<Revision['attachments'][number], 'inherited'> & { inherited: string | null }>(`select a.id, a.kind, a.title, f.sha256, f.name, b.size,
+      (select o.code from attachment x join part_revision o on o.id = x.revision_id where x.file_id = a.file_id and o.part_id = $2 and o.seq < $3 order by o.seq limit 1) as inherited
+    from attachment a join file f on f.id = a.file_id join blob b using (sha256) where a.revision_id = $1 order by a.sort, a.id`, [r.id, p.id, r.seq]);
   const missing = await findMissing(ctx, [{ revisionId: r.id, partId: p.id, classKey: p.class_key, state: r.state, attrs: { ...p.attrs, ...r.attrs } }]), thumbnail = designs.find(d => d.thumbnail)?.thumbnail;
   return {
     part: {
@@ -50,7 +52,7 @@ export async function readPartDetail(ctx: Ctx, partId: number, choice: { revisio
     revision: {
       ...toHead(r), partId: p.id, names: r.names, attrs: r.attrs, updatedAt: r.updated_at, version: r.version,
       missing: missing.get(r.id) ?? [],
-      designs: designs.map(({ thumbnail: _, ...d }) => d), attachments, ...(thumbnail && { thumbnail }),
+      designs: designs.map(({ thumbnail: _, ...d }) => d), attachments: attachments.map(({ inherited, ...a }) => inherited === null ? a : { ...a, inherited }), ...(thumbnail && { thumbnail }),
     },
   };
 }
