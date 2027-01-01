@@ -18,6 +18,7 @@ import { Link, problemOf, SessionProvider, translator, usePlace, useSession, use
 import { applyTheme, rememberedTheme } from './theme.ts';
 
 const Gallery = lazy(() => import('@plm/ui/gallery'));
+const ComparePage = lazy(() => import('./features/parts/compare.tsx').then(m => ({ default: m.ComparePage })));
 
 export interface AppParts { client: Client; auth: Auth; router: Router; preview?: Preview }
 const browser = translator(typeof navigator !== 'undefined' && !navigator.language.startsWith('de') ? 'en' : 'de');
@@ -46,15 +47,20 @@ function Unknown() {
   return <Empty page icon="find" title={t('unknown.title')}><p>{t('unknown.hint')}</p><Link className="button" to={[]}>{t('unknown.start')}</Link></Empty>;
 }
 
+/** Seiten, die erst beim Öffnen geladen werden */
+function Later({ children }: { children: ReactNode }) { const { t } = useSession(); return <Suspense fallback={<Loading>{t('loading')}</Loading>}>{children}</Suspense>; }
+
 function Pages() {
   const { router, t, look } = useSession(), { path: [area, id, more], query } = usePlace(router), number = Number(id);
   switch (area) {
     case undefined: return <StartPage />;
-    case 'bauteile': return id === undefined ? <PartList /> : <PartSheet key={id} id={number} revision={query['rev'] ? Number(query['rev']) : undefined} />;
+    case 'bauteile':
+      if (id === 'vergleich') { const [left, right, leftPart, rightPart] = ['links', 'rechts', 'von', 'nach'].map(k => Number(query[k])) as [number, number, number, number]; return left && right && leftPart && rightPart ? <Later><ComparePage {...{ left, right, leftPart, rightPart }} /></Later> : <Unknown />; }
+      return id === undefined ? <PartList /> : <PartSheet key={id} id={number} revision={query['rev'] ? Number(query['rev']) : undefined} />;
     case 'struktur': return <TreePage key={id} id={id === undefined ? undefined : number} rule={query['ansicht'] ?? 'latest'} />;
     case 'verwaltung': return <ClassPage classKey={more && look.classes.has(more) ? more : 'bauteil'} />;
     case 'aenderungen': return <Empty page icon="compare" title={t('soon.title')}><p>{t('soon.changes')}</p></Empty>;
-    case 'bausteine': return <Suspense fallback={<Loading>{t('loading')}</Loading>}><Gallery /></Suspense>;
+    case 'bausteine': return <Later><Gallery /></Later>;
     default: return <Unknown />;
   }
 }

@@ -1,7 +1,7 @@
 // Massenänderung: erst Vorschau, dann ausführen, danach rückgängig. Die Vorschau gilt nur, solange sich an den Teilen nichts geändert hat.
 import type { Attrs, AttrValue, Input, Output } from '@plm/contracts';
 import { canSee, demand } from '../access/actor.ts';
-import { checkPatch, computeAttrs, isEmpty, lookup, normalizeAttrs, type AttrPatch } from '../config/attributes.ts';
+import { checkPatch, computeAttrs, isEmpty, isPartValue, lookup, normalizeAttrs, type AttrPatch } from '../config/attributes.ts';
 import { dropModelStates } from '../design/states.ts';
 import { nextNumbers } from '../numbers.ts';
 import { ProblemError, type Field } from '../problem.ts';
@@ -9,7 +9,7 @@ import { record, recordAll } from '../record.ts';
 import type { Ctx } from '../runtime.ts';
 import { createRevisions, refreshPointers } from './revisions.ts';
 import { difference, lockParts, readParts, readRevisions, writeParts, writeRevisions, type PartData, type PartEdit, type RevisionData, type RevisionEdit } from './store.ts';
-import { checkReferences, isPartValue, planValues, splitAttrs } from './values.ts';
+import { checkReferences, planValues, splitAttrs } from './values.ts';
 
 type Change = Input<'bulkPreview'>['body'];
 type Skip = keyof Output<'bulkPreview'>['skippedBy'];

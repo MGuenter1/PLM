@@ -39,7 +39,7 @@ test('Datenblatt zeigt Revisionen, Änderungen und fehlende Angaben', async ({ p
   await expect(page.getByRole('heading', { name: 'Zahnrad z54' })).toBeVisible();
   await expect(page.getByText('2 Punkte sind bis zur Freigabe offen')).toBeVisible();
   await expect(page.getByText('B: 28 mm')).toBeVisible();
-  await expect(page.getByText('· Kim Lang')).toBeVisible();   // wer die Revision angelegt hat
+  await expect(page.locator('.facts').getByText('· Kim Lang')).toBeVisible();   // wer die Revision angelegt hat
   await expect.poll(() => page.locator('.picture img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320);
   await shot(page, 'datenblatt');
   await page.getByRole('link', { name: /Rev\. B Freigegeben/ }).click();
@@ -47,6 +47,72 @@ test('Datenblatt zeigt Revisionen, Änderungen und fehlende Angaben', async ({ p
   await expect(page.getByText(/bis zur Freigabe offen/)).toHaveCount(0);
   await page.goBack();
   await expect(page.getByText('2 Punkte sind bis zur Freigabe offen')).toBeVisible();
+});
+
+test('Datenblatt: ändern, zurücknehmen, kommentieren, Dokument anhängen, vergleichen, Revision weitergeben', async ({ page }) => {
+  await open(page);
+  await find(page, '100411');
+  const main = page.getByRole('main'), width = main.getByRole('textbox', { name: 'Breite' });
+  await width.fill('31');
+  await width.press('Enter');
+  await expect(page.getByText('Breite gespeichert: 31 mm')).toBeVisible();
+  await expect(main.getByText('Breite: 30 mm → 31 mm')).toBeVisible();   // steht sofort im Verlauf
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(width).toHaveValue('30');
+  await width.fill('44');
+  await width.press('Escape');
+  await expect(width).toHaveValue('30');
+  await width.fill('-5');   // außerhalb der Grenzen: Meldung am Feld, nichts gespeichert
+  await width.press('Enter');
+  await expect(main.locator('.fielderror')).toBeVisible();
+  await width.press('Escape');
+  await page.getByRole('button', { name: 'Härtetiefe', exact: true }).click();   // Sprung zur offenen Angabe
+  await expect(main.getByRole('textbox', { name: 'Härtetiefe' })).toBeFocused();
+  await page.keyboard.type('0,7');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Ein Punkt ist bis zur Freigabe offen')).toBeVisible();
+  await main.getByRole('textbox', { name: 'Kommentar schreiben' }).fill('Bitte die Härte ergänzen');
+  await page.getByRole('button', { name: 'Senden' }).click();
+  await expect(main.getByText('Bitte die Härte ergänzen')).toBeVisible();
+  await main.locator('input[type=file]').setInputFiles({ name: 'Zahnrad.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 Beispiel') });
+  await shot(page, 'dokument');
+  await page.getByRole('button', { name: 'Anhängen', exact: true }).click();
+  await page.getByRole('button', { name: 'Zahnrad.pdf entfernen' }).click();
+  await expect(main.getByText('Keine Dokumente.')).toBeVisible();
+  await page.getByRole('button', { name: 'Rückgängig' }).last().click();
+  await expect(main.getByRole('link', { name: 'Zahnrad.pdf' })).toBeVisible();
+  await page.getByRole('button', { name: 'Zur Prüfung geben' }).click();   // es fehlt noch die Härte
+  await page.getByRole('dialog').getByRole('button', { name: 'Zur Prüfung geben' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Härte');
+  await shot(page, 'pruefung');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Vergleichen' }).click();
+  await expect(page.getByRole('row', { name: /Masse 1,62 kg 1,75 kg/ })).toBeVisible();
+  await shot(page, 'vergleich');
+  await page.getByRole('radiogroup', { name: /Revisionen 100411/ }).first().getByRole('radio', { name: 'A' }).click();
+  await expect(page.getByRole('row', { name: /Attribut 100411 A 100411 C/ })).toBeVisible();
+});
+
+test('Datenblatt: ersetzen mit Vorschau, neue Revision, Baugruppe mit Stückliste', async ({ page }) => {
+  await open(page);
+  await find(page, '100400');
+  await expect(page.getByRole('main').getByText('Rillenkugellager 6306-2RS')).toBeVisible();
+  await shot(page, 'baugruppe');
+  await page.getByRole('link', { name: /Rillenkugellager 6306-2RS/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /6306-2RS/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await page.getByRole('menuitem', { name: 'In Baugruppen ersetzen' }).click();
+  const dialog = page.getByRole('dialog', { name: /in Baugruppen ersetzen/ });
+  await dialog.getByRole('button', { name: /Ersetzen durch/ }).click();
+  await page.keyboard.type('6308');
+  await page.getByRole('option', { name: /6308/ }).first().click();
+  await expect(dialog.getByText(/Betroffene Baugruppen: \d+/)).toBeVisible();
+  await shot(page, 'ersetzen');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Neue Revision' }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('Andere Dichtung');
+  await page.getByRole('dialog').getByRole('button', { name: 'Anlegen' }).click();
+  await expect(page.getByRole('link', { name: /Rev\. B In Arbeit/ })).toBeVisible();
 });
 
 test('Stückliste lässt sich aufklappen, Klassen lassen sich ansehen', async ({ page }) => {

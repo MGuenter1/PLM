@@ -1,5 +1,6 @@
-// AP9 über beide Zugänge: gespeicherte Ansichten und Kommentare
+// AP9 über beide Zugänge: gespeicherte Ansichten, Kommentare und gleichzeitiges Ändern
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { restore, saveValues, valueOf } from '../../apps/web/src/features/parts/edit.ts';
 import { adapters, problem, type Setup } from './setup.ts';
 
 describe.each(adapters)('Ansichten und Kommentare %s', (_, open) => {
@@ -50,5 +51,34 @@ describe.each(adapters)('Ansichten und Kommentare %s', (_, open) => {
     expect(await problem(s.client.call('commentCreate', { id: s.system.part['100100']!, body: { body: 'x', parentId: first.id } }))).toMatchObject({ code: 'validation', fields: [{ path: 'parentId' }] });
     expect(await problem(s.client.call('commentList', { id: 999_999, body: {} }))).toMatchObject({ code: 'not_found' });
     expect((await s.client.call('partHistory', { id, limit: 1, body: {} }))[0]).toMatchObject({ objectType: 'comment', action: 'created' });
+  });
+
+  it('gleichzeitiges Ändern: Verschiedenes läuft zusammen, Gleiches entscheidet ein Mensch', async () => {
+    const id = s.system.part['100411']!, config = await s.client.call('configGet', { body: {} }), other = await s.as(s.system.user['dev:konstruktion'] ?? Object.values(s.system.user)[1]!), load = () => s.client.call('partGet', { id, body: {} }), mine = await load(), breite = mine.revision.attrs['breite'] as number;
+    // Jemand anders ändert eine andere Angabe: beides gilt
+    const theirs = await saveValues(other, config, await other.call('partGet', { id, body: {} }), { masse: 1.8 }, { masse: mine.revision.attrs['masse']! });
+    expect(theirs.clash).toBeUndefined();
+    const merged = await saveValues(s.client, config, mine, { breite: 31 }, { breite });
+    expect(merged.clash).toBeUndefined();
+    expect(merged.detail.revision.attrs).toMatchObject({ breite: 31, masse: 1.8 });
+    // Jemand anders ändert dieselbe Angabe: nichts wird überschrieben, bis die Person es ausdrücklich will
+    await saveValues(other, config, merged.detail, { breite: 32 }, { breite: 31 });
+    const clash = await saveValues(s.client, config, merged.detail, { breite: 33 }, { breite: 31 });
+    expect(clash).toMatchObject({ clash: ['breite'], detail: { revision: { attrs: { breite: 32 } } } });
+    expect((await load()).revision.attrs['breite']).toBe(32);
+    const kept = await saveValues(s.client, config, clash.detail, { breite: 33 }, { breite: 32 });
+    expect(kept.detail.revision.attrs['breite']).toBe(33);
+    // Derselbe Wert von beiden ist kein Konflikt
+    expect((await saveValues(s.client, config, mine, { breite: 33 }, { breite })).clash).toBeUndefined();
+    // Rückgängig holt auch zurück, was mit der Wärmebehandlung von selbst weggefallen ist
+    const hard = (await saveValues(s.client, config, await load(), { haertetiefe: 0.7 }, { haertetiefe: null })).detail, process = valueOf(hard, 'waermebehandlung');
+    const soft = (await saveValues(s.client, config, hard, { waermebehandlung: null }, { waermebehandlung: process })).detail;
+    expect(valueOf(soft, 'haertetiefe')).toBeNull();
+    const back = restore(config, hard, soft, ['waermebehandlung']);
+    const again = (await saveValues(s.client, config, soft, back.changes, back.seen)).detail;
+    expect(again.revision.attrs).toMatchObject({ waermebehandlung: process, haertetiefe: 0.7 });
+    // Angaben an Revision und Bauteil in einem Zug
+    const both = await saveValues(s.client, config, again, { $name: 'Zahnrad z54 breit', $usage: 'phase_out' }, { $name: 'Zahnrad z54', $usage: 'active' });
+    expect(both.detail).toMatchObject({ part: { usage: 'phase_out' }, revision: { name: 'Zahnrad z54 breit' } });
   });
 });
