@@ -3,3 +3,6 @@ export { compareSnapshots, completeSnapshot, type ConfigChange } from './compare
 export { exportConfig, importConfig, mergeConfig, type ConfigFile } from './file.ts';
 export { lintSnapshot, type Finding } from './lint.ts';
 export { resolveClasses, type Snapshot } from './snapshot.ts';
+export { mergeSnapshots } from './merge.ts';
+export { compile, ExpressionError, references, type Expr } from './expression.ts';
+export { checkPattern, formatNumber, revisionCode } from '../numbers.ts';

@@ -11,7 +11,7 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Nach dem Veröffentlichen baut jeder Server den Filterindex neu auf, bei 100.000 Teilen rund 3 s. So lange wartet, wer gerade speichert. | AP3 | AP5 |
 | Der Server schickt JSON ungepackt. Eine EBOM mit 51.000 Positionen sind 3,4 MB, gepackt wäre es ein Bruchteil. | AP5 | AP16 |
 | Auflösen von rund 50.000 Positionen schwankt im p95 zwischen 27 und 109 ms (Ziel 100 ms), einer von vier Läufen lag darüber. Vermutlich räumt JavaScript dann Speicher auf. | AP5 | AP16 |
-| Ändert sich die Benennungsregel einer Klasse, behalten vorhandene Teile ihren Namen. Neu bilden lässt er sich je Revision mit leerer Benennung, für viele Teile auf einmal fehlt das noch in der Massenänderung. Die Verwaltung sollte darauf hinweisen. | AP3 | AP4, AP11 |
+| Ändert sich die Benennungsregel einer Klasse, behalten vorhandene Teile ihren Namen. Neu bilden lässt er sich je Revision mit leerer Benennung, für viele Teile auf einmal fehlt das noch in der Massenänderung. Die Verwaltung weist beim Ändern und beim Veröffentlichen darauf hin. | AP3 | AP17 |
 | Meterware leitet der Abgleich mit „nach Bedarf“ ab. Die Länge steht nicht verlässlich im 3D-Modell und wird von Hand eingetragen. | AP6 | AP17 |
 | Eine Baseline der Art „Freigabe“ legt noch nichts von selbst an, `createBaseline(ctx, …, 'release')` in `bom/baseline.ts` ist dafür vorbereitet. | AP6 | AP12 |
 | Eine Freigabe zählt die laufende Anmeldung als Unterschrift. `access/signature.ts` ist die Stelle für den frischen Nachweis. | AP4 | AP14 |
@@ -31,3 +31,6 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | `systemStatus` nennt Indizes, Aufträge, Speicher und Aufrufe des Prozesses, der antwortet. Sicherung, Wiederherstellungsprobe und die Sicht über mehrere Server fehlen noch. | AP11 | AP15 |
 | Wer den Prüfauftrag bekommt, wird gesucht, aber die Auswahl zeigt alle Personen. Wer nicht freigeben darf oder selbst mitgearbeitet hat, wird erst beim Absenden mit Begründung abgelehnt. | AP12 | AP17 |
 | Erinnerungen laufen beim Start und danach alle 24 Stunden, nicht zu einer festen Uhrzeit. In der Vorschau nur beim Öffnen. E-Mail gibt es nicht. | AP12 | AP16 |
+| Status und Übergänge lassen sich in der Verwaltung nicht ändern, nur über das Einlesen einer Konfiguration. Ein Fehler dort hielte jede Freigabe auf, deshalb braucht es erst eigene Prüfungen in `lint.ts`. | AP11 | AP17 |
+| Der Verlauf nennt je Stand Datum, Person und Notiz. Was sich zwischen zwei Ständen geändert hat, zeigt erst der Entwurf nach dem Zurückholen. | AP11 | AP17 |
+| Ob jemand ohne Vorkenntnisse ein Attribut mit Liste, Pflicht und Bedingung in unter 2 Minuten anlegt, ist noch nicht mit einer echten Person gemessen. | AP11 | AP17 |

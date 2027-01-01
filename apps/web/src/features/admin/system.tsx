@@ -1,0 +1,22 @@
+// Zustand des Systems auf einen Blick, mit klaren Worten, was gut ist und was nicht
+import { useSession, useCall, useTitle } from '../../session.tsx';
+import { Button, Icon, Meter, Notice } from '@plm/ui';
+import { showCount, showDay, showSince, showSize } from '../../format.ts';
+import { Waiting } from '../problem.tsx';
+import { useWords } from './words.ts';
+
+export function SystemPage() {
+  const { config, locale, preview } = useSession(), w = useWords(), status = useCall('job', 'systemStatus', { body: {} }, { refetchInterval: 15_000 }), s = status.data;
+  useTitle(w('nav.system'));
+  if (!s) return <Waiting error={status.error} retry={status.refetch} />;
+  const errors = s.calls.reduce((n, c) => n + c.errors, 0), total = s.calls.reduce((n, c) => n + c.count, 0), all = s.storage.freeBytes === null ? null : s.storage.usedBytes + s.storage.freeBytes, full = all ? 1 - s.storage.freeBytes! / all : 0, n = (x: number) => showCount(x, locale), index = (name: string) => name === 'parts' ? w('system.parts') : name === 'structure' ? w('system.structure') : name;
+  const trouble = [...(s.jobs.failed ? [w('system.failedJobs', { n: n(s.jobs.failed) })] : []), ...(errors ? [w('system.errors', { n: n(errors) })] : []), ...(s.indexes.some(i => i.checkOk === false) ? [w('system.indexWrong')] : []), ...(all && s.storage.freeBytes! < 5e9 ? [w('system.lowSpace')] : [])];
+  return <div className="page scroll" role="region" tabIndex={0} aria-label={w('nav.system')}><div className="top"><div className="grow"><h1>{w('nav.system')}</h1><p className="dim">{w('system.version', { version: s.version, since: showSince(s.startedAt, locale), n: config.release })}</p></div><Button busy={status.isFetching} onClick={() => void status.refetch()}>{w('system.refresh')}</Button></div>
+    <div className="sheets">{trouble.length ? trouble.map(x => <Notice key={x} kind="bad">{x}</Notice>) : <Notice kind="good">{w('system.fine')}</Notice>}
+      <div className="statustiles"><section><h2>{w('system.jobs')}</h2><dl><div><dt>{w('system.waiting')}</dt><dd>{n(s.jobs.waiting)}</dd></div><div><dt>{w('system.running')}</dt><dd>{n(s.jobs.running)}</dd></div><div><dt>{w('system.failed')}</dt><dd>{n(s.jobs.failed)}</dd></div></dl></section>
+        <section><h2>{w('system.storage')}</h2><dl><div><dt>{w('system.files')}</dt><dd>{showSize(s.storage.usedBytes, locale)}</dd></div><div><dt>{w('system.free')}</dt><dd>{s.storage.freeBytes === null ? w('system.unknown') : showSize(s.storage.freeBytes, locale)}</dd></div></dl>{all !== null && <Meter share={Math.min(1, Math.max(0, full))} label={w('system.storage')} />}</section>
+        <section><h2>{w('system.backup')}</h2><dl><div><dt>{w('system.lastBackup')}</dt><dd>{s.backupAt ? showDay(s.backupAt, locale) : w('system.notSet')}</dd></div><div><dt>{w('system.lastRestore')}</dt><dd>{s.restoreTestAt ? showDay(s.restoreTestAt, locale) : w('system.notSet')}</dd></div></dl>{preview && <p className="fieldhint">{w('system.preview')}</p>}</section></div>
+      <section><h2>{w('system.indexes')}</h2><div className="tablebox scroll" role="region" tabIndex={0} aria-label={w('system.indexes')}><table><thead><tr><th scope="col">{w('name')}</th><th scope="col" className="right">{w('system.rows')}</th><th scope="col">{w('system.checked')}</th></tr></thead><tbody>{s.indexes.map(i => <tr key={i.name}><td>{index(i.name)}</td><td className="num right">{n(i.rows)}</td><td>{i.checkedAt ? <><Icon name={i.checkOk === false ? 'warn' : 'check'} /> {showSince(i.checkedAt, locale)}</> : <span className="dim">{w('system.notYet')}</span>}</td></tr>)}</tbody></table></div></section>
+      <section><h2>{w('system.calls')}</h2><p className="dim">{w('system.callsHint', { n: n(total) })}</p><div className="tablebox scroll" role="region" tabIndex={0} aria-label={w('system.calls')}><table><thead><tr><th scope="col">{w('system.route')}</th><th scope="col" className="right">{w('system.count')}</th><th scope="col" className="right">{w('system.p95')}</th><th scope="col" className="right">{w('system.errorCount')}</th></tr></thead><tbody>{[...s.calls].sort((a, b) => b.errors - a.errors || b.count - a.count).slice(0, 15).map(c => <tr key={c.route}><td><code>{c.route}</code></td><td className="num right">{n(c.count)}</td><td className="num right">{c.p95Ms.toLocaleString(locale)}{'\u00a0'}ms</td><td className={`num right ${c.errors ? 'lost' : ''}`}>{n(c.errors)}</td></tr>)}</tbody></table></div></section>
+    </div></div>;
+}

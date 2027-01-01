@@ -84,9 +84,10 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - In der Vorschau gehen Herunterladen, `alert` und `confirm` nicht. Rückfragen stehen in der Seite.
 - Jede Seite setzt ihren Titel mit `useTitle` und hat genau eine `h1`. Befehle für Strg+K meldet sie mit `useCommands` an, die Liste mit `useMemo`. Hell und dunkel schaltet `theme.ts` über `data-theme`.
 - Kommentare an einer Stelle im 3D-Modell zeigt `features/structure/comments.tsx`, der Link dorthin ist `struktur/<Teil>?kommentar=<Nummer>`.
+- Die Verwaltung (`features/admin`) ändert die Konfiguration nur über `store.edit(s => …)` aus `useDraft()`. Das speichert von selbst, führt gleichzeitige Änderungen zusammen (`config/merge.ts`) und liefert Rückgängig. Rechnen am Entwurf gehört ohne React nach `model.ts`, Texte nach `texts/admin.ts`. Ein neues Feld der Konfiguration braucht einen Namen in `changes.tsx` (`field.*`).
 - Angaben an Bauteil und Revision speichert `saveValues` aus `features/parts/edit.ts`, im Datenblatt über `useSaver`: führt gleichzeitige Änderungen zusammen, fragt bei derselben Angabe nach und bietet Rückgängig an. Nie `partPatch` oder `revisionPatch` von Hand.
 - `?teile=20000` in der Adresse der Vorschau füllt sie zum Messen.
-- Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` (Struktur: `e2e/struktur.spec.ts`, Änderungen: `e2e/aenderungen.spec.ts`, Helfer in `e2e/hilfe.ts`) und Bilder in hell und dunkel.
+- Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` (Struktur: `e2e/struktur.spec.ts`, Änderungen: `e2e/aenderungen.spec.ts`, Verwaltung: `e2e/verwaltung.spec.ts`, Helfer in `e2e/hilfe.ts`) und Bilder in hell und dunkel.
 
 ## Pull Requests
 

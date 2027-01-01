@@ -163,3 +163,24 @@ Im Browser geprüft sind außerdem der Weg aus der Bauteilliste in eine Änderun
 ![Änderung mit offenen Punkten](bilder/ap12-aenderung.png)
 ![Gemeinsam freigeben](bilder/ap12-freigeben.png)
 ![Kommentar am 3D-Modell](bilder/ap12-kommentar.png)
+
+## AP11 Verwaltung, 01.01.2027
+
+| Abnahme | Beleg |
+| --- | --- |
+| Attribut mit Liste, Pflicht ab Freigabe und Bedingung in unter 2 Minuten | `e2e/verwaltung.spec.ts`, erste Abnahme: 12 Schritte auf einer Seite, ohne Wechsel zur Werteliste. Der Browsertest braucht dafür 3,5 s ohne Denkpausen. Mit einer Person, die das System nicht kennt, ist es noch nicht gemessen |
+| Ohne Hilfe zu lesen | Jede Art hat eine Erklärung mit Beispiel, Bedingungen sind Auswahlfelder statt Formeln, die Vorschau zeigt das Formular sofort. Auch das bestätigt erst eine echte Person |
+| Gefährliche Änderungen sind vor dem Veröffentlichen unübersehbar | Zweite Abnahme: Modul von Zahl auf Ganze Zahl. Der Probelauf startet von selbst, zeigt die Zahl der betroffenen Teile groß, jeden Wert vorher und nachher und Beispielteile. Der Knopf ist rot und gesperrt, bis das Häkchen sitzt |
+| Fehler verhindern das Veröffentlichen | „Fehler im Entwurf …“, mit Sprung zur Stelle |
+| Wertelisten aus Excel, CSV und Zwischenablage | „Werteliste: …“ und `apps/web/test/verwaltung.test.ts`, mit Vorschau und Rückgängig |
+| Verlauf und Zurücknehmen | „Klasse: Benennung …“: veröffentlichen, alten Stand als Entwurf zurückholen |
+| Nummernkreise, Personen, Rollen, Bereiche, Zustand | „Alle übrigen Seiten“, „Personen, Rollen und Bereiche ändern“, Routen in `e2e/contract/verwaltung.test.ts` über beide Zugänge |
+| Läuft auf Server und Vorschau | `e2e/server.spec.ts`, „Verwaltung: …“ |
+| Gleichzeitiges Arbeiten am Entwurf | `verwaltung.test.ts`, „Gleichzeitig arbeiten“: verschiedene Stellen werden zusammengeführt, dieselbe Stelle gemeldet |
+| Hell, dunkel, schmal, barrierefrei | 16 Ansichten in hell und dunkel, jede mit axe geprüft, eine davon 390 Punkte breit |
+
+![Attribut anlegen mit lebender Vorschau](bilder/ap11-attribut.png)
+
+![Gefährliche Änderung im Probelauf](bilder/ap11-gefahr.png)
+
+![Werte aus einer Tabelle einlesen](bilder/ap11-einlesen.png)

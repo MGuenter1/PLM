@@ -82,3 +82,25 @@ test('Zwei Personen ändern dieselbe Angabe: die zweite sieht beide Werte und en
   await dialog.getByRole('button', { name: 'Meinen Wert speichern' }).click();
   await expect(a).toHaveValue('34');
 });
+
+test('Verwaltung: Der Entwurf übersteht das Neuladen, lässt sich prüfen und verwerfen', async ({ page }) => {
+  await page.goto('/verwaltung/listen');
+  await page.getByRole('button', { name: /Alex Berger/ }).click();
+  await page.getByRole('textbox', { name: 'Neuer Wert' }).fill('Serverwert');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Gespeichert, gilt erst nach dem Veröffentlichen')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('gridcell', { name: /Serverwert/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Prüfen und veröffentlichen' }).click();
+  await expect(page.getByText('Keine Bedenken')).toBeVisible();
+  await page.getByRole('button', { name: 'Weiter bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(page.getByRole('gridcell', { name: /Serverwert/ })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Verlauf' }).click();
+  const file = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Als Datei sichern' }).click();
+  expect((await file).suggestedFilename()).toMatch(/^plm-konfiguration-\d+\.json$/);
+  await page.getByRole('link', { name: 'System', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'System' })).toBeVisible();
+  await expect(page.getByText('nicht bekannt')).toHaveCount(0);   // der Server kennt seinen freien Platz
+});
