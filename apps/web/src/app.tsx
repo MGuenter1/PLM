@@ -10,14 +10,13 @@ import { ClassPage } from './features/admin/classes.tsx';
 import { PartList } from './features/parts/list.tsx';
 import { PartSheet } from './features/parts/sheet.tsx';
 import { StartPage } from './features/start/start.tsx';
-import { TreePage } from './features/structure/tree.tsx';
 import { Frame } from './frame.tsx';
 import type { Router } from './router.ts';
 import { Link, problemOf, SessionProvider, translator, usePlace, useSession, useTitle, type Auth, type Person, type Preview } from './session.tsx';
 
 import { applyTheme, rememberedTheme } from './theme.ts';
 
-const Gallery = lazy(() => import('@plm/ui/gallery'));
+const Gallery = lazy(() => import('@plm/ui/gallery')), StructurePage = lazy(() => import('./features/structure/page.tsx')), ImportPage = lazy(() => import('./features/structure/import.tsx'));
 
 export interface AppParts { client: Client; auth: Auth; router: Router; preview?: Preview }
 const browser = translator(typeof navigator !== 'undefined' && !navigator.language.startsWith('de') ? 'en' : 'de');
@@ -51,7 +50,7 @@ function Pages() {
   switch (area) {
     case undefined: return <StartPage />;
     case 'bauteile': return id === undefined ? <PartList /> : <PartSheet key={id} id={number} revision={query['rev'] ? Number(query['rev']) : undefined} />;
-    case 'struktur': return <TreePage key={id} id={id === undefined ? undefined : number} rule={query['ansicht'] ?? 'latest'} />;
+    case 'struktur': return <Suspense fallback={<Loading>{t('loading')}</Loading>}>{id === 'import' ? <ImportPage key={more} id={Number(more)} partId={query['teil'] ? Number(query['teil']) : undefined} /> : <StructurePage key={id} id={id === undefined ? undefined : number} rule={query['ansicht'] ?? 'latest'} />}</Suspense>;
     case 'verwaltung': return <ClassPage classKey={more && look.classes.has(more) ? more : 'bauteil'} />;
     case 'aenderungen': return <Empty page icon="compare" title={t('soon.title')}><p>{t('soon.changes')}</p></Empty>;
     case 'bausteine': return <Suspense fallback={<Loading>{t('loading')}</Loading>}><Gallery /></Suspense>;

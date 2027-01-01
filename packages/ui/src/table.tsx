@@ -1,6 +1,6 @@
 // Tabelle und Baum mit fester Kopfzeile. Gezeichnet wird nur, was zu sehen ist, deshalb sind 100.000 Zeilen so schnell wie 100.
 // Bedienung: Der Fokus liegt auf der Tabelle, die Pfeiltasten bewegen die aktive Zeile, Eingabe öffnet sie, die Leertaste wählt sie aus.
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { Button, IconButton } from './basics.tsx';
 import { Popover } from './float.tsx';
 import { Icon } from './icons.tsx';
@@ -22,7 +22,11 @@ export interface TableProps<R> {
   sort?: Sort | null; onSort?: (sort: Sort | null) => void; select?: Selection; tree?: Tree;
   /** aktive Zeile, von außen gesteuert zum Beispiel durch einen Klick im 3D-Modell */ active?: number; onActive?: (index: number) => void; onOpen?: (index: number) => void; /** ein einfacher Klick öffnet schon */ clickOpens?: boolean;
   onRange?: (from: number, to: number) => void; widths?: Readonly<Record<string, number>>; onWidth?: (key: string, px: number | null) => void; rowClass?: (row: R) => string;
+  /** Zeilen mit der Maus ziehen. Wer das anbietet, braucht daneben einen Weg ohne Ziehen. */ move?: Move;
 }
+/** Ziel beim Ziehen: über oder unter einer Zeile oder in sie hinein */
+export type Zone = 'before' | 'after' | 'into';
+export interface Move { can: (index: number) => boolean; over: (from: number, to: number, zone: Zone) => boolean; drop: (from: number, to: number, zone: Zone) => void }
 const HEAD = 34, none: Record<string, number> = {};
 
 export function Table<R>(p: TableProps<R>) {
@@ -30,7 +34,9 @@ export function Table<R>(p: TableProps<R>) {
   const t = useTexts(), id = useId(), box = useRef<HTMLDivElement>(null), view = useVirtual(box, count, rowHeight, { head: HEAD }), { from, to, reveal } = view, [own, setOwn] = useState(-1), active = Math.min(p.active ?? own, count - 1), [ownWidths, setOwnWidths] = useState(none), widths = p.widths ?? ownWidths, anchor = useRef(-1);
   useEffect(() => { onRange?.(from, to); }, [from, to, onRange]);
   // Von außen gesetzte Zeile ins Bild holen
-  useLayoutEffect(() => { if (p.active !== undefined && p.active >= 0) reveal(p.active); }, [p.active, reveal]);
+  // Nur wenn eine andere Zeile gemeint ist: Klappt jemand darüber etwas auf, rutscht sie, und die Ansicht soll stehen bleiben
+  const wanted = p.active !== undefined && p.active >= 0 ? p.rowKey?.(p.active) ?? p.active : undefined;
+  useLayoutEffect(() => { if (wanted !== undefined) reveal(p.active!); }, [wanted, reveal]);
   const track = columns.map(c => { const px = widths[c.key]; return px !== undefined ? `${px}px` : c.grow ? `minmax(${c.width}px, ${c.grow}fr)` : `${c.width}px`; }), least = columns.reduce((sum, c) => sum + (widths[c.key] ?? c.width), 0) + (select ? 30 : 0) + (columns.length + (select ? 1 : 0)) * 14 + 26;
   const style = useMemo(() => ({ '--cols': `${select ? '16px ' : ''}${track.join(' ')}`, '--least': `${least}px`, '--row': `${rowHeight}px` }) as CSSProperties, [track.join(' '), least, rowHeight, !!select]);
 
@@ -82,13 +88,29 @@ export function Table<R>(p: TableProps<R>) {
     if (p.clickOpens && !inside) p.onOpen?.(i);
   };
   const handle = useCallback((kind: Act, i: number, e: MouseEvent) => act.current(kind, i, e), []), setWidth = (key: string, px: number | null) => p.onWidth ? p.onWidth(key, px) : setOwnWidths(old => { const next = { ...old }; if (px === null) delete next[key]; else next[key] = px; return next; });
+  // Ziehen: Die Markierung am Ziel setzt nur ein Merkmal am Element, damit dabei nichts neu gezeichnet wird
+  const dragged = useRef<{ from: number; mark?: HTMLElement } | null>(null), unmark = () => { const d = dragged.current; if (d?.mark) { delete d.mark.dataset['drop']; delete d.mark; } };
+  const rowAt = (e: DragEvent) => { const el = (e.target as Element).closest?.<HTMLElement>('.tr:not(.head)'); return el ? { el, i: Number(el.getAttribute('aria-rowindex')) - 2 } : null; };
+  const target = (e: DragEvent): { el: HTMLElement; i: number; zone: Zone } | null => {
+    const d = dragged.current, at = rowAt(e);
+    if (!d || !at || !p.move) return null;
+    const r = at.el.getBoundingClientRect(), y = (e.clientY - r.top) / r.height, order: Zone[] = y < .3 ? ['before', 'into'] : y > .7 ? ['after', 'into'] : ['into', y < .5 ? 'before' : 'after'], zone = order.find(z => p.move!.over(d.from, at.i, z));
+    return zone ? { ...at, zone } : null;
+  };
+  const drag = p.move && {
+    onDragStart: (e: DragEvent) => { const at = rowAt(e); if (!at) return; dragged.current = { from: at.i }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', at.el.textContent ?? ''); },
+    onDragOver: (e: DragEvent) => { const t = target(e); unmark(); if (!t) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; t.el.dataset['drop'] = t.zone; dragged.current!.mark = t.el; },
+    onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) unmark(); },
+    onDrop: (e: DragEvent) => { const t = target(e), d = dragged.current; unmark(); dragged.current = null; if (t && d) { e.preventDefault(); p.move!.drop(d.from, t.i, t.zone); } },
+    onDragEnd: () => { unmark(); dragged.current = null; },
+  };
   const rows: ReactNode[] = [], treeColumn = tree ? tree.column ?? columns[0]?.key : undefined;
   for (let i = from; i < to; i++) {
     const r = row(i), key = keyOf(i);
-    rows.push(<Row key={i} id={`${id}-${i}`} index={i} top={view.top(i)} data={r} columns={columns} active={i === active} chosen={select ? !!select.all || (key !== undefined && select.keys.has(key)) : undefined} level={tree?.level(i)} open={tree?.open(i)} treeColumn={treeColumn} act={handle} className={r !== undefined ? rowClass?.(r) : undefined} opens={!!p.clickOpens} />);
+    rows.push(<Row key={i} id={`${id}-${i}`} index={i} top={view.top(i)} data={r} columns={columns} active={i === active} chosen={select ? !!select.all || (key !== undefined && select.keys.has(key)) : undefined} level={tree?.level(i)} open={tree?.open(i)} treeColumn={treeColumn} act={handle} className={r !== undefined ? rowClass?.(r) : undefined} drags={r !== undefined && !!p.move?.can(i)} opens={!!p.clickOpens} />);
   }
   return (
-    <div className="table grow" ref={box} role={tree ? 'treegrid' : 'grid'} aria-label={label} aria-rowcount={count + 1} aria-colcount={columns.length + (select ? 1 : 0)} aria-multiselectable={select ? true : undefined} aria-activedescendant={active >= from && active < to ? `${id}-${active}` : undefined} tabIndex={0} style={style} onKeyDown={keys} onFocus={e => { if (e.target === e.currentTarget && active < 0 && count) setOwn(from ? Math.min(from + 10, count - 1) : 0); }}>
+    <div className="table grow" ref={box} role={tree ? 'treegrid' : 'grid'} aria-label={label} aria-rowcount={count + 1} aria-colcount={columns.length + (select ? 1 : 0)} aria-multiselectable={select ? true : undefined} aria-activedescendant={active >= from && active < to ? `${id}-${active}` : undefined} tabIndex={0} style={style} {...drag} onKeyDown={keys} onFocus={e => { if (e.target === e.currentTarget && active < 0 && count) setOwn(from ? Math.min(from + 10, count - 1) : 0); }}>
       <div className="tr head" role="row" aria-rowindex={1}>
         {select && <span role="columnheader" className="pickcell"><input type="checkbox" aria-label={t('selectAll')} checked={allOn} ref={el => { if (el) el.indeterminate = !allOn && select.keys.size > 0; }} onChange={toggleAll} /></span>}
         {columns.map(c => <HeadCell key={c.key} column={c} sort={sort?.key === c.key ? sort.dir : undefined} onSort={onSort} onWidth={px => setWidth(c.key, px)} />)}
@@ -99,10 +121,10 @@ export function Table<R>(p: TableProps<R>) {
 }
 type Act = 'click' | 'toggle' | 'choose' | 'open';
 
-interface RowProps<R> { id: string; index: number; top: number; data: R | undefined; columns: readonly Column<R>[]; active: boolean; chosen: boolean | undefined; level: number | undefined; open: boolean | undefined; treeColumn: string | undefined; act: (kind: Act, i: number, e: MouseEvent) => void; className: string | undefined; opens: boolean }
-const Row = memo(function Row<R>({ id, index, top, data, columns, active, chosen, level, open, treeColumn, act, className = '', opens }: RowProps<R>) {
+interface RowProps<R> { id: string; index: number; top: number; data: R | undefined; columns: readonly Column<R>[]; active: boolean; chosen: boolean | undefined; level: number | undefined; open: boolean | undefined; treeColumn: string | undefined; act: (kind: Act, i: number, e: MouseEvent) => void; className: string | undefined; opens: boolean; drags: boolean }
+const Row = memo(function Row<R>({ id, index, top, data, columns, active, chosen, level, open, treeColumn, act, className = '', opens, drags }: RowProps<R>) {
   const t = useTexts();
-  return <div id={id} role="row" className={`tr ${active ? 'active' : ''} ${chosen ? 'chosen' : ''} ${opens ? 'opens' : ''} ${className}`} style={{ top }} aria-rowindex={index + 2} aria-selected={chosen ?? (active || undefined)} aria-level={level} aria-expanded={open} onClick={e => act('click', index, e)} onDoubleClick={opens ? undefined : e => { if (!(e.target as Element).closest('a, button, input, select, textarea')) act('open', index, e); }}>
+  return <div id={id} role="row" className={`tr ${active ? 'active' : ''} ${chosen ? 'chosen' : ''} ${opens ? 'opens' : ''} ${className}`} style={{ top }} aria-rowindex={index + 2} aria-selected={chosen ?? (active || undefined)} aria-level={level} aria-expanded={open} draggable={drags || undefined} onClick={e => act('click', index, e)} onDoubleClick={opens ? undefined : e => { if (!(e.target as Element).closest('a, button, input, select, textarea')) act('open', index, e); }}>
     {chosen !== undefined && <span role="gridcell" className="pickcell"><input type="checkbox" tabIndex={-1} aria-label={t('selectRow')} checked={chosen} disabled={data === undefined} onClick={e => { e.stopPropagation(); act('choose', index, e); }} onChange={() => {}} /></span>}
     {columns.map(c => <span key={c.key} role="gridcell" className={`td ${c.end ? 'end num' : ''}`}>{c.key === treeColumn && <span className="indent" style={{ width: ((level ?? 1) - 1) * 20 }} />}{c.key === treeColumn && (open === undefined ? <span className="fold" /> : <button type="button" tabIndex={-1} className={`fold ${open ? 'open' : ''}`} aria-label={t(open ? 'collapse' : 'expand')} onClick={e => { e.stopPropagation(); act('toggle', index, e); }}><Icon name="open" /></button>)}{data === undefined ? <i className="ghost" /> : c.key === treeColumn ? <span className="cut grow">{c.render(data, index)}</span> : c.render(data, index)}</span>)}
   </div>;

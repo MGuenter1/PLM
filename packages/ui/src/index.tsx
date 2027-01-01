@@ -9,6 +9,6 @@ export { Checkbox, Computed, DateInput, HistogramRange, LinkInput, LongText, Num
 export { readNumber, writeNumber } from './number.ts';
 export { matchOptions, MultiSelect, OptionList, Select, type Option } from './select.tsx';
 export { Split, type Side } from './split.tsx';
-export { ColumnPicker, Table, type Column, type RowKey, type Selection, type Sort, type TableProps, type Tree } from './table.tsx';
+export { ColumnPicker, Table, type Column, type Move, type RowKey, type Selection, type Sort, type TableProps, type Tree, type Zone } from './table.tsx';
 export { UiLocale } from './texts.ts';
 export { ToastProvider, useToasts, type Message, type Toasts } from './toast.tsx';

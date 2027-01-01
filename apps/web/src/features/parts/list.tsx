@@ -13,7 +13,7 @@ type Facet = Output<'partsQuery'>['facets'][string];
 const PAGE = 100;
 
 export const filterText = (filters: Filter[]): string => filters.length ? JSON.stringify(filters) : '';
-function readFilters(text = ''): Filter[] {
+export function readFilters(text = ''): Filter[] {
   try { const out = JSON.parse(text || '[]') as unknown; return Array.isArray(out) ? out.filter((f): f is Filter => typeof f === 'object' && f !== null && typeof (f as Filter).key === 'string' && typeof (f as Filter).op === 'string') : []; } catch { return []; }
 }
 
@@ -41,7 +41,7 @@ function columnsFor(session: Session, filters: Filter[], chosen: string | undefi
 }
 const isNumber = (d: AttributeDef) => d.dataType === 'number' || d.dataType === 'integer' || d.dataType === 'computed';
 
-function FacetBox({ name, facet, filter, onChange }: { name: string; facet: Facet; filter: Filter | undefined; onChange: (next: Filter | null) => void }) {
+export function FacetBox({ name, facet, filter, onChange }: { name: string; facet: Facet; filter: Filter | undefined; onChange: (next: Filter | null) => void }) {
   const { t, locale, look } = useSession(), texts = useFacetTexts(), [all, setAll] = useState(false), title = texts.title(name);
   if (facet.kind === 'range') {
     if (facet.min === null || facet.max === null) return null;
