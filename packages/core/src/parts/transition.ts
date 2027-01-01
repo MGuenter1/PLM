@@ -2,11 +2,14 @@
 import type { Input, Output } from '@plm/contracts';
 import { canSee } from '../access/actor.ts';
 import { sign, type Signature } from '../access/signature.ts';
+import { releaseBaselines } from '../bom/baseline.ts';
 import { freezeEbom } from '../bom/service.ts';
+import { tellRevisions } from '../changes/tell.ts';
 import { followPartState } from '../design/states.ts';
 import { ProblemError } from '../problem.ts';
 import { recordAll } from '../record.ts';
-import type { Ctx } from '../runtime.ts';
+import type { Ctx, Db } from '../runtime.ts';
+import { dropFromDraft, quickChange, refuseOpenChange } from './change-links.ts';
 import { findMissing, type Missing } from './checks.ts';
 import { readPartDetail } from './read.ts';
 import { refreshPointers } from './revisions.ts';
@@ -14,7 +17,7 @@ import { lockParts, notMerged, openRevision, readRevisions, type PartData, type 
 
 type State = RevisionData['state'];
 interface Item { part: PartData; revision: RevisionData }
-export interface Move { comment?: string | undefined; proof?: { token: string } | undefined; changeId?: number | undefined; /** Freigabe über eine Änderung: deren Entscheidungen ersetzen die je Revision */ byChange?: boolean; /** Teile, die schon in Prüfung sind und deshalb nicht aufhalten */ waiting?: readonly number[] }
+export interface Move { comment?: string | undefined; proof?: { token: string } | undefined; changeId?: number | undefined; /** Freigabe über eine Änderung: deren Entscheidung ersetzt die je Revision */ byChange?: boolean; /** Teile, die schon in Prüfung sind und deshalb nicht aufhalten */ waiting?: readonly number[] }
 
 const ACTION: Record<string, string> = { 'in_work>in_review': 'submitted', 'in_review>in_work': 'rejected', 'in_review>released': 'released', 'in_work>withdrawn': 'discarded', 'released>withdrawn': 'withdrawn' };
 
@@ -24,7 +27,13 @@ export async function transitionRevision(ctx: Ctx, { id, body }: Input<'revision
   const below = body.withChildren && (body.to === 'in_review' || body.to === 'released') ? await openDescendants(ctx, id, revision.state) : [], more = below.filter(b => b.state === revision.state).map(b => b.id);
   // Was schon in Prüfung ist, hält „Zur Prüfung geben“ mit Unterteilen nicht auf
   const waiting = body.to === 'in_review' ? below.filter(b => b.state === 'in_review').map(b => b.partId) : [];
-  await moveRevisions(ctx, [id, ...more], body.to, { waiting, comment: body.comment, proof: body.signature, ...(revision.changeId && { changeId: revision.changeId }) });
+  const ids = [id, ...more];
+  if (body.to !== 'withdrawn') await refuseOpenChange(ctx, ids);
+  // Schnellweg: auch eine einzelne Freigabe gehört zu einer Änderung, sie entsteht hier im Hintergrund
+  const quick = body.to === 'released' && revision.state === 'in_review' ? await quickChange(ctx, ids) : undefined, changeId = quick ?? revision.changeId;
+  await moveRevisions(ctx, ids, body.to, { waiting, comment: body.comment, proof: body.signature, ...(changeId && { changeId }) });
+  if (quick) await releaseBaselines(ctx, quick, ids);
+  await tellRevisions(ctx, ids, revision.state, body.to, body.comment);
   return readPartDetail(ctx, part.id, { revision: id });
 }
 
@@ -54,11 +63,11 @@ export async function moveRevisions(ctx: Ctx, revisionIds: readonly number[], to
     if (!step || step.permission === 'system') throw new ProblemError('transition', { text: { de: `${part.number} ${revision.code} ist im Status „${label.de}“, von dort geht das nicht.`, en: `${part.number} ${revision.code} is in state “${label.en ?? label.de}”, this is not possible from there.` } });
     if (!actor.can(step.permission as 'read', part.areaId)) throw new ProblemError('forbidden');
     if (step.commentRequired && !note) throw new ProblemError('validation', { fields: [{ path: 'comment', code: 'required', message: { de: 'Bitte den Grund angeben.', en: 'Please give the reason.' } }] });
-    if (step.secondPerson && !byChange && singlePerson(ctx, part.areaId)) alone.add(revision.id);
+    if (step.secondPerson && singlePerson(ctx, part.areaId)) alone.add(revision.id);
     if (step.signature) signature ??= await sign(ctx, proof);
   }
-  const strict = config.transitions.filter(t => t.to === to && t.secondPerson).map(t => t.from), watched = byChange ? [] : items.filter(i => strict.includes(i.revision.state));
-  const involved = watched.length ? await contributed(ctx, watched.map(i => i.revision)) : new Set<number>(), blocked = watched.find(i => involved.has(i.revision.id) && !alone.has(i.revision.id));
+  const strict = config.transitions.filter(t => t.to === to && t.secondPerson).map(t => t.from), watched = items.filter(i => strict.includes(i.revision.state));
+  const involved = watched.length ? await contributed(ctx.db, actor.id, watched.map(i => i.revision.id)) : new Set<number>(), blocked = watched.find(i => involved.has(i.revision.id) && !alone.has(i.revision.id));
   if (blocked) throw new ProblemError('forbidden', { text: { de: `Die Freigabe braucht eine zweite Person. An ${blocked.part.number} ${blocked.revision.code} hast du selbst mitgearbeitet.`, en: `The release needs a second person. You have worked on ${blocked.part.number} ${blocked.revision.code} yourself.` } });
 
   const byState = Map.groupBy(items, i => i.revision.state), missing: Missing[] = [];
@@ -67,10 +76,11 @@ export async function moveRevisions(ctx: Ctx, revisionIds: readonly number[], to
     if (!checks.length) continue;
     const result = await findMissing(ctx, list.map(({ part, revision: r }) => ({ revisionId: r.id, partId: part.id, classKey: part.classKey, state: r.state, attrs: { ...part.attrs, ...r.attrs } })), { checks: checks as Missing['check'][], together: new Set([...items.map(i => i.part.id), ...waiting]) });
     // Bei mehreren Teilen nennt jeder Punkt das Teil, an dem er hängt
-    for (const { part, revision } of list) for (const m of result.get(revision.id) ?? []) missing.push(items.length === 1 ? m : { ...m, message: { de: `${part.number}: ${m.message.de}`, ...(m.message.en && { en: `${part.number}: ${m.message.en}` }) }, partId: m.partId ?? part.id, revisionId: m.revisionId ?? revision.id });
+    for (const { part, revision } of list) for (const m of result.get(revision.id) ?? []) missing.push(items.length === 1 && !byChange ? m : { ...m, message: { de: `${part.number}: ${m.message.de}`, ...(m.message.en && { en: `${part.number}: ${m.message.en}` }) }, partId: m.partId ?? part.id, revisionId: m.revisionId ?? revision.id });
   }
   if (missing.length) throw new ProblemError('checks_failed', { current: { missing } });
 
+  if (to === 'withdrawn') await dropFromDraft(ctx, items.filter(i => i.revision.state === 'in_work').map(i => i.revision.id));
   const ids = items.map(i => i.revision.id), partIds = items.map(i => i.part.id);
   const old = to === 'released' ? items.flatMap(({ part, revision }) => part.released !== null && part.released !== revision.id ? [{ id: part.released, partId: part.id }] : []) : [];
   if (to === 'released') await freezeEbom(db, ids, actor.id);
@@ -89,17 +99,17 @@ export async function moveRevisions(ctx: Ctx, revisionIds: readonly number[], to
 }
 
 /** Bereiche ohne zweite Person, die Einstellung gilt auch für alle Bereiche darunter */
-function singlePerson(ctx: Ctx, areaId: number): boolean {
+export function singlePerson(ctx: Pick<Ctx, 'config'>, areaId: number): boolean {
   const areas = new Map(ctx.config.areas.map(a => [a.id, a]));
   for (let at = areas.get(areaId), n = 0; at && n < 50; at = at.parentId ? areas.get(at.parentId) : undefined, n++) if (at.singlePerson) return true;
   return false;
 }
 
 /** Revisionen, an denen diese Person selbst gearbeitet hat. Prüfen und Zurückweisen zählt nicht, Pflege am Bauteil wie die Lieferzeit auch nicht. */
-async function contributed(ctx: Ctx, revisions: readonly RevisionData[]): Promise<Set<number>> {
-  const rows = await ctx.db.query<{ id: number }>(
+export async function contributed(db: Db, userId: number, revisionIds: readonly number[]): Promise<Set<number>> {
+  const rows = await db.query<{ id: number }>(
     `select r.id from part_revision r where r.id = any($1::bigint[]) and (r.created_by = $2 or exists (select 1 from event e where e.part_id = r.part_id and e.actor_id = $2 and e.at >= r.created_at
-       and e.object_type not in ('part', 'comment') and e.action not in ('rejected', 'released', 'superseded', 'withdrawn', 'state')))`, [revisions.map(r => r.id), ctx.actor.id]);
+       and e.object_type not in ('part', 'comment', 'change') and e.action not in ('rejected', 'released', 'superseded', 'withdrawn', 'state')))`, [revisionIds, userId]);
   return new Set(rows.map(r => r.id));
 }
 

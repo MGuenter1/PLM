@@ -7,7 +7,7 @@ import type { Ctx, Db } from '../runtime.ts';
 import { findMissing } from './checks.ts';
 
 type Head = Static<typeof RevisionHead>;
-interface PartRow { id: number; number: string; class_key: string; base_unit: string; area_id: number; usage_state: Part['usage']; replaced_by: number | null; predecessor_id: number | null; merged_into: number | null; attrs: Attrs; version: number; latest_revision_id: number; released_revision_id: number | null }
+interface PartRow { id: number; number: string; class_key: string; base_unit: string; area_id: number; usage_state: Part['usage']; replaced_by: number | null; predecessor_id: number | null; merged_into: number | null; attrs: Attrs; version: number; latest_revision_id: number; released_revision_id: number | null; subscribed: boolean }
 interface RevisionRow { id: number; code: string; seq: number; state: Head['state']; name: string; reason: string | null; change_id: number | null; valid_from: string | null; released_at: string | null; released_by: number | null; withdrawn_at: string | null; created_at: string; created_by: number; names: Record<string, string>; attrs: Attrs; updated_at: string; version: number }
 
 const toHead = (r: RevisionRow): Head => ({
@@ -29,7 +29,7 @@ async function pickRevision(db: Db, part: PartRow, revisions: RevisionRow[], rul
 /** Datenblatt eines Bauteils mit einer Revision. Liest immer aus der Datenbank und sieht deshalb auch Änderungen der laufenden Transaktion. */
 export async function readPartDetail(ctx: Ctx, partId: number, choice: { revision?: number | undefined; rule?: string | undefined } = {}): Promise<Output<'partGet'>> {
   const { db, actor, config } = ctx;
-  const [p] = await db.query<PartRow>('select id, number, class_key, base_unit, area_id, usage_state, replaced_by, predecessor_id, merged_into, attrs, version, latest_revision_id, released_revision_id from part where id = $1', [partId]);
+  const [p] = await db.query<PartRow>('select id, number, class_key, base_unit, area_id, usage_state, replaced_by, predecessor_id, merged_into, attrs, version, latest_revision_id, released_revision_id, exists (select 1 from subscription where part_id = $1 and user_id = $2) as subscribed from part where id = $1', [partId, actor.id]);
   // Gesperrt und nicht vorhanden klingen gleich, sonst verrät die Antwort, dass es das Teil gibt
   if (!p || !canSee(actor, p.area_id)) throw new ProblemError('not_found');
   const revisions = await db.query<RevisionRow>('select id, code, seq, state, name, reason, change_id, valid_from, released_at, released_by, withdrawn_at, created_at, created_by, names, attrs, updated_at, version from part_revision where part_id = $1 order by seq', [partId]);
@@ -44,7 +44,7 @@ export async function readPartDetail(ctx: Ctx, partId: number, choice: { revisio
   const missing = await findMissing(ctx, [{ revisionId: r.id, partId: p.id, classKey: p.class_key, state: r.state, attrs: { ...p.attrs, ...r.attrs } }]), thumbnail = designs.find(d => d.thumbnail)?.thumbnail;
   return {
     part: {
-      id: p.id, number: p.number, classKey: p.class_key, baseUnit: p.base_unit, areaId: p.area_id, usage: p.usage_state, attrs: p.attrs, version: p.version, latestRevisionId: p.latest_revision_id, revisions: revisions.map(toHead), may: allowedIn(actor, config, p.area_id),
+      id: p.id, number: p.number, classKey: p.class_key, baseUnit: p.base_unit, areaId: p.area_id, usage: p.usage_state, attrs: p.attrs, version: p.version, latestRevisionId: p.latest_revision_id, revisions: revisions.map(toHead), may: allowedIn(actor, config, p.area_id), subscribed: p.subscribed,
       ...(p.replaced_by !== null && { replacedBy: p.replaced_by }), ...(p.predecessor_id !== null && { predecessorId: p.predecessor_id }), ...(p.merged_into !== null && { mergedInto: p.merged_into }), ...(p.released_revision_id !== null && { releasedRevisionId: p.released_revision_id }),
     },
     revision: {

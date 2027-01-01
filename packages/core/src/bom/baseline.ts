@@ -10,11 +10,12 @@ const COLUMNS = 'id, name, kind, root_revision_id as "rootRevisionId", rule, not
 type Row = Omit<Baseline, 'note'> & { note: string | null };
 const toBaseline = ({ note, ...b }: Row): Baseline => ({ ...b, ...(note !== null && { note }) });
 
-export async function createBaseline(ctx: Ctx, { name: given, rootRevisionId, rule, note }: Input<'baselineCreate'>['body'], kind: Baseline['kind'] = 'milestone'): Promise<Baseline> {
+export async function createBaseline(ctx: Ctx, { name: given, rootRevisionId, rule, note }: Input<'baselineCreate'>['body'], kind: Baseline['kind'] = 'milestone', changeId?: number): Promise<Baseline> {
   const { db, actor } = ctx, name = given.trim();
   const [root] = await db.query<{ partId: number; areaId: number }>('select p.id as "partId", p.area_id as "areaId" from part_revision r join part p on p.id = r.part_id where r.id = $1', [rootRevisionId]);
   if (!root || !canSee(actor, root.areaId)) throw new ProblemError('not_found');
-  demand(actor, 'ebom.edit', root.areaId);
+  // Bei einer Freigabe ist das Recht dazu schon geprüft
+  if (kind === 'milestone') demand(actor, 'ebom.edit', root.areaId);
   if (!name) throw new ProblemError('validation', { fields: [{ path: 'name', code: 'required', message: { de: 'Diese Angabe fehlt.', en: 'This value is missing.' } }] });
 
   // Ebene für Ebene aus der Datenbank, nicht aus dem Index: die Baseline umfasst auch, was diese Person nicht sieht
@@ -39,7 +40,7 @@ export async function createBaseline(ctx: Ctx, { name: given, rootRevisionId, ru
 
   const [row] = await db.query<Row>(`insert into baseline (name, kind, root_revision_id, rule, note, created_by) values ($1, $2, $3, $4, $5, $6) returning ${COLUMNS}`, [name, kind, rootRevisionId, rule, note?.trim() || null, actor.id]);
   await db.query('insert into baseline_item (baseline_id, part_id, revision_id) select $1, x.part, x.revision from jsonb_to_recordset($2::jsonb) as x(part bigint, revision bigint)', [row!.id, JSON.stringify([...items].map(([part, revision]) => ({ part, revision })))]);
-  await record(db, { actorId: actor.id, objectType: 'baseline', objectId: row!.id, partId: root.partId, action: 'created', after: { name, rule, parts: items.size }, requestId: ctx.requestId });
+  await record(db, { actorId: actor.id, objectType: 'baseline', objectId: row!.id, partId: root.partId, action: 'created', after: { name, rule, parts: items.size }, requestId: ctx.requestId, ...(changeId && { changeId }) });
   return toBaseline(row!);
 }
 
@@ -50,4 +51,16 @@ export async function listBaselines({ db, actor }: Ctx, partId: number): Promise
   const rows = await db.query<Row & { areaId: number }>(
     `select b.*, p.area_id as "areaId" from (select ${COLUMNS} from baseline where id in (select baseline_id from baseline_item where part_id = $1)) b join part_revision r on r.id = b."rootRevisionId" join part p on p.id = r.part_id order by b."createdAt" desc, b.id desc`, [partId]);
   return rows.filter(b => canSee(actor, b.areaId)).map(({ areaId: _, ...b }) => toBaseline(b));
+}
+
+/** Hält nach einer Freigabe jede Baugruppe fest, die in keiner anderen aus demselben Schritt steckt. */
+export async function releaseBaselines(ctx: Ctx, changeId: number, revisionIds: readonly number[]): Promise<void> {
+  const roots = await ctx.db.query<{ id: number; number: string; code: string; change: string; title: string }>(
+    `select r.id, p.number, r.code, c.number as change, c.title from part_revision r join part p on p.id = r.part_id join change_order c on c.id = $2 where r.id = any($1::bigint[]) and exists (select 1 from ebom_line where revision_id = r.id)
+       and not exists (select 1 from ebom_line l where l.revision_id = any($1::bigint[]) and l.child_part_id = p.id) order by r.id`, [revisionIds, changeId]);
+  for (const r of roots) {
+    // Altbestand ohne eingefrorene Unterteile lässt sich nicht festhalten. Die Freigabe selbst ist davon nicht betroffen.
+    try { await ctx.db.tx(db => createBaseline({ ...ctx, db }, { name: `${r.number} ${r.code}`, rootRevisionId: r.id, rule: 'as_released', note: `${r.change} ${r.title}` }, 'release', changeId)); }
+    catch (error) { if (!(error instanceof ProblemError) || error.code !== 'checks_failed') throw error; }
+  }
 }

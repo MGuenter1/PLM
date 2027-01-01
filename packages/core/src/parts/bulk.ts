@@ -2,12 +2,11 @@
 import type { Attrs, AttrValue, Input, Output } from '@plm/contracts';
 import { canSee, demand } from '../access/actor.ts';
 import { checkPatch, computeAttrs, isEmpty, isPartValue, lookup, normalizeAttrs, type AttrPatch } from '../config/attributes.ts';
-import { dropModelStates } from '../design/states.ts';
 import { nextNumbers } from '../numbers.ts';
 import { ProblemError, type Field } from '../problem.ts';
-import { record, recordAll } from '../record.ts';
+import { record } from '../record.ts';
 import type { Ctx } from '../runtime.ts';
-import { createRevisions, refreshPointers } from './revisions.ts';
+import { createRevisions, dropRevisions } from './revisions.ts';
 import { difference, lockParts, readParts, readRevisions, writeParts, writeRevisions, type PartData, type PartEdit, type RevisionData, type RevisionEdit } from './store.ts';
 import { checkReferences, planValues, splitAttrs } from './values.ts';
 
@@ -180,15 +179,7 @@ export async function bulkUndo(ctx: Ctx, { body }: Input<'bulkUndo'>): Promise<O
   });
   await writeParts(ctx, finalParts, { action: 'reverted', note: 'Massenänderung zurückgenommen' });
   await writeRevisions(ctx, finalRevisions, { action: 'reverted', note: 'Massenänderung zurückgenommen' });
-  if (gone.length) {
-    await dropModelStates(ctx, gone);
-    await db.query('delete from change_item where to_revision_id = any($1::bigint[])', [gone]);
-    const partIds = gone.map(id => revisions.get(id)!.partId);
-    await db.query("update part p set latest_revision_id = (select id from part_revision r where r.part_id = p.id and r.id <> all($2::bigint[]) order by (r.state = 'withdrawn' and r.released_at is null), r.seq desc limit 1) where id = any($1::bigint[])", [partIds, gone]);
-    await db.query('delete from part_revision where id = any($1::bigint[])', [gone]);
-    await refreshPointers(db, partIds);
-    await recordAll(db, gone.map(id => ({ actorId: actor.id, requestId, objectType: 'revision', objectId: id, partId: revisions.get(id)!.partId, action: 'deleted', before: { code: revisions.get(id)!.code }, note: 'Massenänderung zurückgenommen' })));
-  }
+  if (gone.length) await dropRevisions(ctx, gone.map(id => revisions.get(id)!), 'Massenänderung zurückgenommen');
   if (saved.change) {
     const closed = await db.query<{ id: number }>("update change_order set state = 'cancelled', closed_at = now(), version = version + 1 where id = $1 and state = 'draft' and not exists (select 1 from change_item where change_id = $1) returning id", [saved.change]);
     if (closed.length) await record(db, { actorId: actor.id, requestId, objectType: 'change', objectId: saved.change, action: 'cancelled', changeId: saved.change, note: 'Massenänderung zurückgenommen' });

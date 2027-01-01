@@ -46,6 +46,9 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Werte aus `attrs` nach Schlüssel nur mit `scopeOf` oder `Object.hasOwn` lesen.
 - 3D-Beispieldaten in `packages/testdata/assets` erzeugt `packages/testdata/scripts/sg200-assets.ts` aus einem Modell in OpenCASCADE: STEP, Anzeigepakete in drei Stufen, Vorschaubilder, eine Datei wie aus Blender. Nie von Hand ändern, die Prüfsummen stehen in `index.json`.
 - Stücklisten ändern immer über `editSheets` oder `editEbom` in `packages/core/src/bom`, nie mit eigenem SQL: nur dort laufen Kreisprüfung, Protokoll und Rückgängig. Der Kern des Abgleichs (`bom/align.ts`) ist reine Rechnung, neue Regeln bekommen dort zuerst ein Beispiel in `abgleich-kern.test.ts`.
+- Änderungen laufen nur über `packages/core/src/changes`: `edit.ts` (Entwurf), `flow.ts` (Prüfung und Freigabe, alles in einer Transaktion), `read.ts`. Wer mitgearbeitet hat, sagt `ownWork`. Eine Revision in einer offenen Änderung geht nicht einzeln weiter.
+- Benachrichtigungen nur mit `notify(ctx, [...])` aus `changes/notify.ts`: es lässt die auslösende Person und alle ohne Leserecht weg. Tägliches gehört in `changes/reminders.ts` und muss wiederholbar sein.
+- Ein Punkt in `missing` nennt `partId` und `attributeKey`, `MissingLink` macht daraus den Link zum Feld (`?feld=`).
 - `workbench()` aus `@plm/testdata/workbench` beschreibt kleine Produkte mit EBOM, Design-BOM und Zuordnung in wenigen Zeilen.
 - Tests: `startSystem()` aus `@plm/testdata/testing` liefert ein laufendes System mit dem Getriebe SG-200 auf beiden Datenbanken.
 
@@ -74,10 +77,10 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Verweise nur mit `Link` und `router.go`. In einem Artifact kommen in der Adresse nur Buchstaben, Ziffern und Bindestriche durch, das regelt `hashRouter`.
 - In der Vorschau gehen Herunterladen, `alert` und `confirm` nicht. Rückfragen stehen in der Seite.
 - Jede Seite setzt ihren Titel mit `useTitle` und hat genau eine `h1`. Befehle für Strg+K meldet sie mit `useCommands` an, die Liste mit `useMemo`. Hell und dunkel schaltet `theme.ts` über `data-theme`.
-- Benachrichtigungen legen ihren Text als `payload: { text: { de, en }, partId? }` ab, siehe `bell.tsx`.
+- Kommentare an einer Stelle im 3D-Modell zeigt `features/structure/comments.tsx`, der Link dorthin ist `struktur/<Teil>?kommentar=<Nummer>`.
 - Angaben an Bauteil und Revision speichert `saveValues` aus `features/parts/edit.ts`, im Datenblatt über `useSaver`: führt gleichzeitige Änderungen zusammen, fragt bei derselben Angabe nach und bietet Rückgängig an. Nie `partPatch` oder `revisionPatch` von Hand.
 - `?teile=20000` in der Adresse der Vorschau füllt sie zum Messen.
-- Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` (Struktur: `e2e/struktur.spec.ts`, Helfer in `e2e/hilfe.ts`) und Bilder in hell und dunkel.
+- Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` (Struktur: `e2e/struktur.spec.ts`, Änderungen: `e2e/aenderungen.spec.ts`, Helfer in `e2e/hilfe.ts`) und Bilder in hell und dunkel.
 
 ## Pull Requests
 

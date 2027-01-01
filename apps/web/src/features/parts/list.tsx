@@ -5,6 +5,7 @@ import { entriesOf } from '@plm/core/attributes';
 import { displayValue } from '@plm/core/naming';
 import { ActionBar, Badge, Button, Chip, ColumnPicker, Empty, Icon, Select, Split, State, Table, type Column, type RowKey, type Sort } from '@plm/ui';
 import { showCount, showDay } from '../../format.ts';
+import { changeAreas } from '../changes/common.tsx';
 import { editAreas, Link, useCall, usePlace, useSession, useTitle, type Session } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
 import { SwapDialog } from './actions.tsx';
@@ -13,6 +14,7 @@ import { FacetBox, filterText, QuickFilters, readFilters, SYSTEM_COLUMNS, SYSTEM
 import { useValueTexts } from './saver.tsx';
 import { Views } from './views.tsx';
 
+const AddToChange = lazy(() => import('../changes/dialogs.tsx'));
 const BulkDialog = lazy(() => import('./bulk.tsx'));
 const PAGE = 100, BASE = ['$class', '$state', '$area'], NOTHING: ReadonlySet<RowKey> = new Set();
 
@@ -58,10 +60,12 @@ export function PartList() {
   const [widths, setWidths] = useState(readWidths), setWidth = (key: string, px: number | null) => setWidths(old => { const { [key]: _, ...rest } = old, next = px === null ? rest : { ...rest, [key]: px }; try { localStorage.setItem(WIDTHS, JSON.stringify(next)); } catch { /* gilt dann bis zum Neuladen */ } return next; });
 
   // Auswahl nach Revision. Ein neuer Filter hebt sie auf, damit nichts Unsichtbares mitgeändert wird.
-  const [chosenRows, setRows] = useState(NOTHING), [everything, setEverything] = useState(false), [dialog, setDialog] = useState<'bulk' | { part: { id: number; number: string } } | null>(null), seen = useRef(new Map<RowKey, PartRow>()), clear = () => { setRows(NOTHING); setEverything(false); };
+  const [chosenRows, setRows] = useState(NOTHING), [everything, setEverything] = useState(false), [dialog, setDialog] = useState<'bulk' | 'change' | { part: { id: number; number: string } } | null>(null), seen = useRef(new Map<RowKey, PartRow>()), clear = () => { setRows(NOTHING); setEverything(false); };
   useEffect(clear, [picked]);
   for (const rows of [first.data?.rows, ...more.map(m => m.data?.rows)]) for (const r of rows ?? []) seen.current.set(r.revisionId, r);
   const range = async (from: number, to: number): Promise<RowKey[]> => { const out: RowKey[] = []; for (let at = from; at <= to; at += 500) out.push(...(await client.call('partsQuery', { body: { ...ask, columns: [], facets: [], offset: at, limit: Math.min(500, to - at + 1) } })).rows.map(r => { seen.current.set(r.revisionId, r); return r.revisionId; })); return out; };
+  // Für „In Änderung aufnehmen“ braucht es die Teile selbst. Eines mehr als erlaubt genügt, damit der Dialog die Grenze zeigt.
+  const chosenParts = async (): Promise<PartRow[]> => { const keys = everything ? await range(0, Math.min(first.data!.total, 501) - 1) : [...chosenRows]; return keys.flatMap(k => seen.current.get(k) ?? []); };
   if (!first.data) return <Waiting error={first.error} retry={first.refetch} />;
 
   const { total, facets: found, tookMs } = first.data, [sortKey, sortDir] = sort.split(' '), groups = new Map(config.groups.map(g => [g.key, label(g.label)])), mayEdit = editAreas(session).length > 0;
@@ -84,9 +88,11 @@ export function PartList() {
       {size > 0 && <ActionBar title={size === 1 ? t('select.one') : t('select.count', { n: showCount(size, locale) })}>
         {two && <Button icon="compare" onClick={() => router.go(comparePlace({ part: two[0]!.id, revision: two[0]!.revisionId }, { part: two[1]!.id, revision: two[1]!.revisionId }))}>{t('compare.open')}</Button>}
         {size === 1 && rows[0] && mayEdit && <><Button icon="copy" onClick={() => router.go({ path: ['bauteile', 'neu'], query: { kopie: String(rows[0]!.revisionId), von: String(rows[0]!.id) } })}>{t('action.copy')}</Button><Button onClick={() => setDialog({ part: { id: rows[0]!.id, number: rows[0]!.number } })}>{t('action.replace')}</Button></>}
+        {mayEdit && changeAreas(session).length > 0 && <Button icon="plus" onClick={() => setDialog('change')}>{t('changes.addTo')}</Button>}
         {mayEdit && <Button kind="main" icon="edit" onClick={() => setDialog('bulk')}>{t('bulk.open')}</Button>}<Button onClick={clear}>{t('select.clear')}</Button></ActionBar>}
       {dialog === 'bulk' && <Suspense fallback={null}><BulkDialog selection={everything ? { query: picked } : { revisionIds: [...chosenRows].map(Number) }} count={size} classes={everything ? only ?? [] : rows.length === size ? [...new Set(rows.map(r => r.classKey))] : []} close={() => setDialog(null)} done={clear} /></Suspense>}
-      {dialog && dialog !== 'bulk' && <SwapDialog detail={dialog} merge={false} close={() => setDialog(null)} done={clear} />}
+      {dialog === 'change' && <Suspense fallback={null}><AddToChange load={chosenParts} close={() => setDialog(null)} done={clear} /></Suspense>}
+      {dialog && dialog !== 'bulk' && dialog !== 'change' && <SwapDialog detail={dialog} merge={false} close={() => setDialog(null)} done={clear} />}
     </Split>
   );
 }

@@ -1,5 +1,6 @@
 // Texte des Arbeitsplatzes Struktur. Sie laden erst mit ihm, alle anderen stehen in de.ts und en.ts.
 const de = {
+  'comment.place': 'Kommentieren', 'comment.hint': 'Klick auf die Stelle im 3D-Modell, um die es geht.', 'comment.new': 'Kommentar zu {name}', 'comment.text': 'Kommentar', 'comment.send': 'Senden', 'comment.saved': 'Kommentar steht im 3D-Modell und im Datenblatt', 'comment.thread': 'Kommentar am 3D-Modell', 'comment.resolve': 'Erledigt', 'comment.reply': 'Antworten', 'comment.answer': 'Antwort schreiben', 'comment.mark': 'Kommentar {n}',
   'failed': 'Das hat nicht geklappt. Bitte noch einmal versuchen.',
   'cancel': 'Abbrechen',
   'undo': 'Rückgängig',
@@ -49,6 +50,7 @@ const de = {
 };
 export type StructureKey = keyof typeof de;
 const en: Record<StructureKey, string> = {
+  'comment.place': 'Comment', 'comment.hint': 'Click the spot in the 3D model you mean.', 'comment.new': 'Comment on {name}', 'comment.text': 'Comment', 'comment.send': 'Send', 'comment.saved': 'The comment is in the 3D model and on the part sheet', 'comment.thread': 'Comment in the 3D model', 'comment.resolve': 'Resolve', 'comment.reply': 'Reply', 'comment.answer': 'Write a reply', 'comment.mark': 'Comment {n}',
   'failed': 'That did not work. Please try again.',
   'cancel': 'Cancel',
   'undo': 'Undo',
