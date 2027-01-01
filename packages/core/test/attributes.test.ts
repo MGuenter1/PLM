@@ -107,6 +107,7 @@ describe('Benennung', () => {
   it('setzt den Namen aus Attributen zusammen', () => {
     expect(buildName(config, 'zylinderschraube', screw)).toBe('Zylinderschraube ISO 4762 M8×30 – 8.8');
     expect(buildName(config, 'zylinderschraube', screw, 'en')).toBe('Socket head screw ISO 4762 M8×30 – 8.8');
+    expect(buildName(config, 'dichtung', { innendurchmesser: 50, blechdicke: 132 })).not.toMatch(/××|× –|–\s*$/);
     expect(buildName(config, 'zahnrad', { zaehnezahl: 54, modul: 2.25, werkstoff: '16mncr5' })).toBe('Zahnrad z54 m2,25 – 16MnCr5');
   });
   it('lässt keine losen Trennzeichen stehen', () => {

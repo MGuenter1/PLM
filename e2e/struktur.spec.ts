@@ -132,12 +132,20 @@ test('Ansichtsregel, Filter, Einfärben, Schnitt und Vergleich', async ({ page }
   await page.getByRole('button', { name: 'Aufheben' }).click();
   await page.getByRole('button', { name: 'Schnitt' }).click();
   await page.getByRole('checkbox', { name: 'Y' }).check();
+  // Die Lage lässt sich eintippen, und zuerst fällt die Hälfte vor der Kamera weg
+  await page.getByRole('textbox', { name: 'Schnitt in Y in mm' }).fill('-20');
+  await expect(page.getByRole('slider', { name: 'Lage des Schnitts in Y' })).toHaveAttribute('aria-valuetext', /^-20(,\d)? mm$/);
+  expect(await page.evaluate(() => { const c = (globalThis as { plmViewer?: Viewer }).plmViewer!.camera(); return c.position[1] < c.target[1]; })).toBe(await page.getByRole('button', { name: 'Schnitt in Y umdrehen' }).getAttribute('aria-pressed') === 'true');
   await page.keyboard.press('Escape');
   await tab(page, /Vergleich/);
   await page.getByRole('button', { name: /^Vergleichen mit/ }).or(page.getByRole('combobox', { name: 'Vergleichen mit' })).first().click();
   await page.getByRole('option', { name: 'Rev. A' }).first().click();
   await expect(page.getByRole('grid', { name: 'Vergleich' })).toBeVisible();
   await shot(page, 'vergleich');
+  await page.getByLabel('Stichtag').fill('2000-01-01');
+  await expect(page.getByText('An diesem Tag war noch nichts freigegeben')).toBeVisible();
+  await page.getByLabel('Stichtag').fill(new Date().toISOString().slice(0, 10));
+  await expect(page.getByRole('grid', { name: 'Vergleich' }).or(page.getByText('Kein Unterschied'))).toBeVisible();
   await page.getByRole('button', { name: /^Ansicht/ }).or(page.getByRole('combobox', { name: 'Ansicht' })).first().click();
   await page.getByRole('option', { name: 'Freigegeben', exact: true }).click();
   await tab(page, /EBOM/);

@@ -102,6 +102,16 @@ describe('3D-Datei einlesen', () => {
     expect(done).toMatchObject({ kept: 1, added: 2, removed: 2 });
   });
 
+  it('nennt ähnlich benannte Bauteile, ohne sie zu verknüpfen, und rät die Klasse aus dem Namen', async () => {
+    const name = (await call('partGet', { id: s.part['100215']!, body: {} })).revision.name, short = name.replace(/ – .*$/, '').replace('×', 'x');
+    expect(short).not.toBe(name);
+    files.set('bock.step', () => ({ sizes: [10, 20, 30], models: [model('Bock', -1, [[1, 'a', at(0)], [2, 'b', at(1)], [3, 'c', at(2)]]), model(short, 0), model('Lagerbock', 1), model('Rillenkugellager 6004', 2)] }));
+    const job = await start('bock.step'), r = await report(job), screw = row(r, short);
+    expect(screw).toMatchObject({ decision: 'create' }); expect(screw.candidates.map(c => c.id)).toContain(s.part['100215']);
+    expect(row(r, 'Lagerbock').candidates).toEqual([]);
+    const done = await confirm(job, [{ rowId: screw.rowId, decision: 'link', partId: s.part['100215']! }]).catch(e => toProblem(e, 'x')), made = 'rows' in done ? done : await confirm(job, []);
+    expect([row(made, 'Lagerbock'), row(made, 'Rillenkugellager 6004'), row(made, 'Bock')].map(x => x.part!.classKey)).toEqual(['fertigungsteil', 'normteil', 'baugruppe']);
+  });
   it('benutzt vorhandene Bauteile: Nummer aus dem Namen, eigene Wahl, Referenz und gar keines', async () => {
     const [free] = await s.db.query<{ id: number; number: string }>("select p.id, p.number from part p join part_revision r on r.id = p.latest_revision_id where r.state = 'in_work' and not exists (select 1 from part_design d where d.part_id = p.id) order by p.id limit 1"), screw = s.part['100215']!;
     files.set('teile.step', () => ({ sizes: [10, 20, 40, 50], models: [model('Aufbau', -1, [[1, 'x', at(0)], [2, 'y', at(1)], [3, 'z', at(2)], [4, 'w', at(3)]]), model(`Lasche ${free!.number}`, 0), model('Schild', 1), model('Tisch', 2), model('Muster', 3)] }));

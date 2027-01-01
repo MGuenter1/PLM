@@ -2,7 +2,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Scene } from '@plm/contracts';
 import type { Measurement, Viewer } from '@plm/core/runtime';
-import { Button, Checkbox, Empty, IconButton, Loading, Popover, Segments, Select, Switch } from '@plm/ui';
+import { Button, Checkbox, Empty, IconButton, Loading, NumberInput, Popover, Segments, Select, Switch } from '@plm/ui';
 import { displayValue } from '@plm/core/naming';
 import { useSession } from '../../session.tsx';
 import { useColoring, useColorChoices } from './color.ts';
@@ -74,6 +74,9 @@ export function Stage({ scene, instead, viewer, setViewer, selected, onSelect, f
   useEffect(() => { viewer?.colorize(coloring?.colors ?? null); }, [viewer, coloring, round]);
 
   const active = cuts.filter(c => c.on).length, set = (i: number, next: Partial<Cut>) => setCuts(old => old.map((c, k) => k === i ? { ...c, ...next } : c));
+  // Zuerst fällt die Hälfte weg, die zur Kamera zeigt: sonst sieht man vom Schnitt nichts
+  const start = (i: number): Partial<Cut> => { if (cuts[i]!.on || !viewer) return {}; const c = viewer.camera(); return { flip: c.position[i]! < c.target[i]! }; };
+  const low = (i: number) => scene!.bbox[i]!, span = (i: number) => scene!.bbox[i + 3]! - low(i);
   const number = (n: number) => displayValue(config, undefined, Number(n.toFixed(3)), locale);
   return <div className="viewstage">
     {!error && scene && <Suspense fallback={<Loading>{w('stage.loading')}</Loading>}><ViewerCanvas theme={theme} label={w('stage.label')} onReady={ready} onError={() => setError(w('stage.impossible'))} /></Suspense>}
@@ -84,8 +87,9 @@ export function Stage({ scene, instead, viewer, setViewer, selected, onSelect, f
         <Button icon="fit" title={w('stage.fitHint')} onClick={() => viewer?.fit(selected.length ? [...selected] : undefined)}><span>{w('stage.fit')}</span></Button>
         <Button icon="eye" aria-pressed={isolated} title={w('stage.isolateHint')} onClick={() => setIsolated(!isolated)}><span>{w('stage.isolate')}</span></Button>
         <Popover label={w('stage.section')} button={f => <Button icon="section" aria-pressed={active > 0} {...f.trigger}><span>{w('stage.section')}</span></Button>}>{() => <div className="tooling">
-          {AXES.map((axis, i) => <div key={axis} className="cut3"><Checkbox checked={cuts[i]!.on} onChange={on => set(i, { on })}>{axis.toUpperCase()}</Checkbox>
-            <input type="range" min={0} max={1} step={.002} value={cuts[i]!.at} aria-label={w('stage.cutAt', { axis: axis.toUpperCase() })} aria-valuetext={`${number(scene.bbox[i]! + (scene.bbox[i + 3]! - scene.bbox[i]!) * cuts[i]!.at)} mm`} onChange={e => set(i, { on: true, at: Number(e.target.value) })} />
+          {AXES.map((axis, i) => <div key={axis} className="cut3"><Checkbox checked={cuts[i]!.on} onChange={on => set(i, { ...start(i), on })}>{axis.toUpperCase()}</Checkbox>
+            <input type="range" min={0} max={1} step={.002} value={cuts[i]!.at} aria-label={w('stage.cutAt', { axis: axis.toUpperCase() })} aria-valuetext={`${number(scene.bbox[i]! + (scene.bbox[i + 3]! - scene.bbox[i]!) * cuts[i]!.at)} mm`} onChange={e => set(i, { ...start(i), on: true, at: Number(e.target.value) })} />
+            <NumberInput small unit="mm" label={w('stage.cutMm', { axis: axis.toUpperCase() })} value={Number((low(i) + span(i) * cuts[i]!.at).toFixed(2))} onChange={v => { if (v !== null && span(i) > 0) set(i, { ...start(i), on: true, at: Math.min(1, Math.max(0, (v - low(i)) / span(i))) }); }} />
             <IconButton small icon="compare" name={w('stage.flip', { axis: axis.toUpperCase() })} aria-pressed={cuts[i]!.flip} onClick={() => set(i, { on: true, flip: !cuts[i]!.flip })} /></div>)}
           {active > 0 && <Button small kind="plain" onClick={() => setCuts(WHOLE)}>{w('stage.cutNone')}</Button>}
         </div>}</Popover>
@@ -99,7 +103,7 @@ export function Stage({ scene, instead, viewer, setViewer, selected, onSelect, f
         {extra}
       </div>
       <div className="stagefoot">
-        <p className={`pill ${note || measure || progress < 1 ? '' : 'hide'}`} role="status">{progress < 1 ? w('stage.progress', { n: Math.round(progress * 100) }) : measure ? result ? `${w(`measure.${result.kind}`)}: ${result.exact ? '' : '≈ '}${number(result.value)} ${result.unit === 'mm' ? 'mm' : '°'}` : w('stage.measureHint') : note}</p>
+        <p className={`pill ${note || measure || progress < 1 ? '' : 'hide'}`} role="status">{progress < 1 ? w('stage.progress', { n: Math.round(progress * 100) }) : measure ? result ? `${w(`measure.${result.kind}`)}: ${result.exact ? '' : '≈ '}${result.kind === 'radius' ? `Ø ${number(result.value * 2)} mm (R ${number(result.value)} mm)` : `${number(result.value)} ${result.unit === 'mm' ? 'mm' : '°'}`}` : w('stage.measureHint') : note}</p>
         {onColor && <div className="coloring">{coloring && <ul className="legend" aria-label={w('stage.legend')}>{coloring.legend.map(l => <li key={l.label}><i className="swatch" style={{ background: l.color }} /><span className="cut grow">{l.label}</span><span className="dim num">{l.count}</span></li>)}</ul>}
           <Select label={w('stage.color')} small value={color || ''} options={choices} onChange={v => onColor(v ?? '')} /></div>}
       </div>

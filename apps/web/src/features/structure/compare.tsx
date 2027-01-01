@@ -2,22 +2,24 @@
 import { Suspense, useMemo, useState } from 'react';
 import type { CompareItem, CompareRow, Output } from '@plm/contracts';
 import { displayValue } from '@plm/core/naming';
-import { Button, Empty, Select, Switch, Table, type Column } from '@plm/ui';
+import { Button, DateInput, Empty, Field, Select, Switch, Table, type Column } from '@plm/ui';
 import { ComingExport } from './export.ts';
 import { useCall, usePlace, useSession } from '../../session.tsx';
+import { showDay } from '../../format.ts';
 import { Waiting } from '../problem.tsx';
 import { useWords } from './words.ts';
 import { useWorkspace } from './workspace.ts';
 
-/** „rev:12“ oder „baseline:3“ */
+/** „rev:12“, „baseline:3“ oder „date:2026-12-01“ */
 export interface Other { revisionId: number; rule: string; designRevisionId: number | undefined; name: string }
 export function useOther(text: string | undefined, detail: Output<'partGet'> | undefined): { other: Other | undefined; options: { value: string; label: string; group: string }[] } {
-  const w = useWords(), { t } = useSession(), part = detail?.part, [kind, number] = (text ?? '').split(':'), lines = useCall('part', 'baselineList', { id: part?.id ?? 0, body: {} }, { enabled: part !== undefined });
-  const baseline = kind === 'baseline' ? lines.data?.find(b => b.id === Number(number)) : undefined, revision = kind === 'rev' ? Number(number) : baseline?.rootRevisionId, found = useCall('part', 'partGet', { id: part?.id ?? 0, ...(revision && { revision }), body: {} }, { enabled: part !== undefined && !!revision });
+  const w = useWords(), { locale, t } = useSession(), part = detail?.part, [kind, number] = (text ?? '').split(':'), lines = useCall('part', 'baselineList', { id: part?.id ?? 0, body: {} }, { enabled: part !== undefined });
+  const day = kind === 'date' ? number : undefined, released = day ? (part?.revisions ?? []).filter(r => r.releasedAt && r.releasedAt.slice(0, 10) <= day).sort((a, b) => b.seq - a.seq)[0] : undefined;
+  const baseline = kind === 'baseline' ? lines.data?.find(b => b.id === Number(number)) : undefined, revision = kind === 'rev' ? Number(number) : day ? released?.id : baseline?.rootRevisionId, found = useCall('part', 'partGet', { id: part?.id ?? 0, ...(revision && { revision }), body: {} }, { enabled: part !== undefined && !!revision });
   return useMemo(() => {
     const options = [...(part?.revisions ?? []).filter(r => r.id !== detail?.revision.id).reverse().map(r => ({ value: `rev:${r.id}`, label: t('sheet.revision', { code: r.code }), group: t('sheet.revisions') })), ...(lines.data ?? []).map(b => ({ value: `baseline:${b.id}`, label: b.name, group: w('compare.baselines') }))], r = found.data?.revision;
-    return { options, other: r && r.id === revision ? { revisionId: r.id, rule: baseline ? `baseline:${baseline.id}` : r.state === 'released' || r.state === 'superseded' ? 'as_released' : 'latest', designRevisionId: r.designs.find(d => d.role === 'primary')?.designRevisionId, name: options.find(o => o.value === text)?.label ?? '' } : undefined };
-  }, [part, detail, lines.data, found.data, baseline, revision, text, t, w]);
+    return { options, other: r && r.id === revision ? { revisionId: r.id, rule: day ? `date:${day}` : baseline ? `baseline:${baseline.id}` : r.state === 'released' || r.state === 'superseded' ? 'as_released' : 'latest', designRevisionId: r.designs.find(d => d.role === 'primary')?.designRevisionId, name: day ? showDay(day, locale) : options.find(o => o.value === text)?.label ?? '' } : undefined };
+  }, [part, detail, lines.data, found.data, baseline, day, locale, revision, text, t, w]);
 }
 
 export function ComparePane({ text, other, options }: { text: string | undefined } & ReturnType<typeof useOther>) {
@@ -29,8 +31,8 @@ export function ComparePane({ text, other, options }: { text: string | undefined
     { key: 'count', title: w('compare.before'), width: 130, end: true, render: r => <span className="two"><span className="strong">{r.left?.quantity === r.right?.quantity && r.left && r.right ? n(r.right) : `${n(r.left)} → ${n(r.right)}`}</span><small className="dim cut">{r.fields.slice(0, 2).map(f => f === 'revision' ? `${r.left?.part?.revision ?? '?'} → ${r.right?.part?.revision ?? '?'}` : f in FIELDS ? w(FIELDS[f as keyof typeof FIELDS]) : f).join(', ')}</small></span> },
   ], [w, t, config, locale]);
   return <div className="sidepane">
-    <div className="paneltools formgrid"><Select label={w('compare.with')} placeholder={w('compare.choose')} options={options} value={text ?? null} onChange={v => go({ mit: v ?? '' })} /><Switch checked={multiLevel} onChange={on => go({ ebenen: on ? '' : '1' })}>{w('compare.levels')}</Switch>{other && rows.length > 0 && <Button small icon="download" onClick={() => setExporting(true)}>{w('io.exportCompare')}</Button>}</div>
-    {!text || !options.length ? <Empty icon="compare" title={w(options.length ? 'compare.choose' : 'compare.nothing')} /> : !other || !found.data ? <Waiting error={found.error} retry={found.refetch} /> : rows.length === 0 ? <Empty icon="check" title={w('compare.same')} />
+    <div className="paneltools formgrid"><Select label={w('compare.with')} placeholder={w('compare.choose')} options={options} value={text?.startsWith('date:') ? null : text ?? null} onChange={v => go({ mit: v ?? '' })} /><Field side label={w('compare.date')}><DateInput max={new Date().toISOString().slice(0, 10)} value={text?.startsWith('date:') ? text.slice(5) : null} onChange={d => go({ mit: d ? `date:${d}` : '' })} /></Field><Switch checked={multiLevel} onChange={on => go({ ebenen: on ? '' : '1' })}>{w('compare.levels')}</Switch>{other && rows.length > 0 && <Button small icon="download" onClick={() => setExporting(true)}>{w('io.exportCompare')}</Button>}</div>
+    {text?.startsWith('date:') && !other && detail.part.id && !detail.part.revisions.some(r => r.releasedAt && r.releasedAt.slice(0, 10) <= text.slice(5)) ? <Empty icon="compare" title={w('compare.noRelease')} /> : !text || (!options.length && !text.startsWith('date:')) ? <Empty icon="compare" title={w(options.length ? 'compare.choose' : 'compare.nothing')} /> : !other || !found.data ? <Waiting error={found.error} retry={found.refetch} /> : rows.length === 0 ? <Empty icon="check" title={w('compare.same')} />
       : <Table label={w('tab.vergleich')} count={rows.length} row={i => rows[i]} rowKey={i => i} rowHeight={58} columns={columns} active={selection.compare ?? -1} onActive={i => {
         // Entfallenes gibt es im gezeigten Modell nicht mehr, dort bleibt dann nur die Farbe aus dem Vergleich
         const r = rows[i]!.right, nodes = r && scene ? scene.nodes.partId.flatMap((p, x) => p === r.part?.id && p !== undefined ? [x] : []) : [];

@@ -6,6 +6,7 @@ import { ActionBar, Button, Checkbox, Field, Icon, Loading, Meter, Notice, Selec
 import { showCount, showSize } from '../../format.ts';
 import { editAreas, Link, useCall, useSession, useTitle } from '../../session.tsx';
 import { Trouble } from '../parts/actions.tsx';
+import { lastChoice } from '../parts/last.ts';
 import { useValueTexts } from '../parts/saver.tsx';
 import { Waiting } from '../problem.tsx';
 import './io.css';
@@ -24,7 +25,7 @@ export default function TablePage({ partId, revision }: { partId?: number | unde
 
 function Page({ into }: { into?: { partId: number; revisionId: number; name: string } }) {
   const session = useSession(), { client, config, label, locale } = session, w = useWords(), toasts = useToasts(), queries = useQueryClient(), ebom = into !== undefined, areas = editAreas(session);
-  const [file, setFile] = useState<Sent | null>(null), [share, setShare] = useState<number | null>(null), [over, setOver] = useState(false), [options, setOptions] = useState<Options>({}), [report, setReport] = useState<TableImportReport | null>(null), [done, setDone] = useState<TableImportReport | null>(null), [busy, setBusy] = useState<'check' | 'run' | null>(null), [error, setError] = useState<unknown>(null), turn = useRef(0);
+  const [file, setFile] = useState<Sent | null>(null), [share, setShare] = useState<number | null>(null), [over, setOver] = useState(false), [options, setOptions] = useState<Options>(() => { const home = areas.find(a => a.id === lastChoice().areaId) ?? areas[0]; return ebom || !home ? {} : { areaId: home.id }; }), [report, setReport] = useState<TableImportReport | null>(null), [done, setDone] = useState<TableImportReport | null>(null), [busy, setBusy] = useState<'check' | 'run' | null>(null), [error, setError] = useState<unknown>(null), turn = useRef(0);
   useTitle(w(ebom ? 'import.ebom' : 'import.parts'));
   useEffect(() => () => { turn.current = -1; }, []);
 
@@ -66,6 +67,7 @@ function Page({ into }: { into?: { partId: number; revisionId: number; name: str
   const n = (x: number) => showCount(x, locale), pick = (text: string, big: boolean) => <input type="file" className="hide" aria-label={big ? undefined : text} accept=".xlsx,.csv,.txt" onChange={e => { void take(e.target.files?.[0]); e.target.value = ''; }} />;
   const drop = { onDragOver: (e: DragEvent) => { e.preventDefault(); setOver(true); }, onDragLeave: () => setOver(false), onDrop: (e: DragEvent) => { e.preventDefault(); setOver(false); void take(e.dataTransfer.files[0]); } };
   const shown = done ?? report, changes = report ? report.created + report.updated + report.removed : 0, blocked = !!report?.failed && (ebom || !options.skipErrors);
+  const left = report?.columns.filter(c => !c.used && c.samples.length > 0) ?? [];
   const classes = useMemo(() => config.classes.filter(c => c.active && c.selectable).map(c => ({ value: c.key, label: label(c.label) })), [config, label]);
   const home = into ? { to: ['struktur', String(into.partId)], text: w('import.toEbom') } : { to: ['bauteile'], text: w('import.toParts') };
   return <div className="iopage" {...drop}>
@@ -80,6 +82,7 @@ function Page({ into }: { into?: { partId: number; revisionId: number; name: str
       {done && done.samples.length > 0 && <Samples report={done} />}
       {report && !done && <>
         <Counts title={w('import.result')} report={report} ebom={ebom} busy={busy === 'check'}>{!changes && !report.failed && <Notice kind="good">{w('import.nothing')}</Notice>}{report.missing > 0 && <p className="dim">{w('import.missing', { n: n(report.missing) })}</p>}</Counts>
+        {left.length > 0 && <Notice>{w('import.unused', { names: left.map(c => c.header).join(', ') })}</Notice>}
         {report.errors.length > 0 && <Notes title={w('import.errors')} hint={w(ebom ? 'import.errorsHintEbom' : 'import.errorsHint')} notes={report.errors} />}
         {report.warnings.length > 0 && <Notes title={w('import.warnings')} notes={report.warnings} />}
         {report.samples.length > 0 && <Samples report={report} />}
@@ -90,7 +93,7 @@ function Page({ into }: { into?: { partId: number; revisionId: number; name: str
         <Mapping report={report} onChange={mapping => change({ mapping })} />
       </>}
     </div>
-    {report && !done && <ActionBar title={blocked ? w('import.blocked', { n: n(report.failed) }) : changes ? w('import.ready', { n: n(changes) }) : w('import.noChange')} hint={busy === 'check' ? w('import.rechecking') : busy === 'run' ? w('import.running') : undefined}><Button kind="main" busy={busy === 'run'} disabled={!changes || blocked || busy !== null || !!error} onClick={() => { void run(); }}>{w('import.run')}</Button></ActionBar>}
+    {report && !done && <ActionBar title={blocked ? w('import.blocked', { n: n(report.failed) }) : changes ? w('import.ready', { n: n(changes) }) : w('import.noChange')} hint={busy === 'check' ? w('import.rechecking') : busy === 'run' ? w('import.running') : report.warnings.length ? w('import.look', { n: n(report.warnings.length) }) : undefined}><Button kind="main" busy={busy === 'run'} disabled={!changes || blocked || busy !== null || !!error} onClick={() => { void run(); }}>{w('import.run')}</Button></ActionBar>}
   </div>;
 }
 

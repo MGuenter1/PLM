@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ImportReport, ImportRow, Input, PartRow } from '@plm/contracts';
+import { guessClass } from '@plm/core/naming';
 import type { Viewer } from '@plm/core/runtime';
 import { Button, Dialog, Empty, Field, Icon, Meter, Notice, Segments, Select, Split, Table, TextInput, useToasts, type Column } from '@plm/ui';
 import { showCount } from '../../format.ts';
@@ -55,6 +56,7 @@ export default function ImportPage({ id, partId }: { id: number; partId: number 
     if (r.change === 'removed') return w('import.gone');
     if (d === 'open') return w('import.open');
     if (r.uncertain && m) return w(m.same === false ? 'import.different' : 'import.same');
+    if (d === 'create' && !m && r.candidates[0]) return w('import.similar', { name: r.candidates[0].number });
     return d === 'link' ? w('import.link', { name: m?.part?.number ?? r.part?.number ?? '' }) : w(`import.${d}`);
   };
   const columns = useMemo((): Column<ImportRow>[] => [
@@ -106,7 +108,7 @@ export default function ImportPage({ id, partId }: { id: number; partId: number 
 
 function Decision({ row, mine, change, problem }: { row: ImportRow; mine: Mine | undefined; change: ((next: Mine | null) => void) | undefined; problem: string | undefined }) {
   const { client, config, label, t } = useSession(), w = useWords(), place = isPlace(row), same = mine ? mine.same !== false : undefined, decision = mine?.decision ?? (row.decision === 'open' ? undefined : row.decision), part = mine?.part ?? (mine?.same === false ? undefined : row.part);
-  const assembly = row.kind === 'assembly', classes = config.classes.filter(c => c.active && c.selectable && (c.kind === 'assembly') === assembly), usual = [...classes].filter(c => c.parentKey).sort((a, b) => a.sort - b.sort)[0]?.key, area = config.areas.find(a => config.me.grants.some(g => (g.areaId === null || g.areaId === a.id) && g.permissions.includes('part.edit')))?.id;
+  const assembly = row.kind === 'assembly', classes = config.classes.filter(c => c.active && c.selectable && (c.kind === 'assembly') === assembly), usual = guessClass(config, row.name, row.kind === 'assembly' ? 'assembly' : 'part'), area = config.areas.find(a => config.me.grants.some(g => (g.areaId === null || g.areaId === a.id) && g.permissions.includes('part.edit')))?.id;
   const put = (next: Mine) => change?.({ ...mine, ...next }), linked = !!row.part && !(row.uncertain && mine?.same === false);
   return <div className="detail"><div><p className="dim">{w(`change.${row.change}`)}{row.path.length > 0 && ` · ${row.path.join(' / ')}`}</p><h2>{row.name || t('parts.hidden')}</h2>{row.previous && <p className="dim">{w('import.before', { name: row.previous })}</p>}</div>
     {row.thumbnail && client.fileUrl(row.thumbnail) && <div className="picture"><img src={client.fileUrl(row.thumbnail)} alt="" /></div>}
@@ -119,6 +121,7 @@ function Decision({ row, mine, change, problem }: { row: ImportRow; mine: Mine |
         <Segments label={w('import.partTitle')} value={decision} disabled={!change} onChange={d => put({ decision: d, ...(d !== 'link' && { partId: undefined, part: undefined }), ...(d !== 'create' && { create: undefined }) } as Mine)} options={[...(linked ? [] : [{ value: 'create' as const, label: w('import.create') }]), { value: 'link', label: w(linked ? 'import.keep' : 'import.linkTo') }, { value: 'reference', label: w('import.reference') }, ...(linked ? [] : [{ value: 'ignore' as const, label: w('import.ignore') }])]} />
         <p className="dim">{w(`hint.${decision ?? 'ignore'}` as 'hint.link')}</p>
         {decision === 'link' && !linked && change && <><PartPicker label={w('part')} placeholder={w('part.find')} value={part ?? null} onPick={p => put(p ? { decision: 'link', partId: p.id, part: p } : { decision: 'link', partId: undefined, part: undefined } as Mine)} />{row.candidates.length > 0 && <ul className="lines">{row.candidates.map(c => <li key={c.id}><button type="button" className="entry" aria-pressed={c.id === part?.id} onClick={() => put({ decision: 'link', partId: c.id, part: c })}><span className="num dim">{c.number}</span><span className="cut">{c.name}</span></button></li>)}</ul>}</>}
+        {decision === 'create' && !linked && change && row.candidates.length > 0 && <Notice><p>{w('import.candidates')}</p><ul className="lines">{row.candidates.map(c => <li key={c.id}><button type="button" className="entry" onClick={() => put({ decision: 'link', partId: c.id, part: c, create: undefined } as Mine)}><span className="num dim">{c.number}</span><span className="cut">{c.name}</span></button></li>)}</ul></Notice>}
         {decision === 'create' && !linked && change && usual && area !== undefined && <div className="formgrid"><Field label={t('parts.name')}><TextInput value={mine?.create?.name ?? row.name} onChange={name => put({ decision: 'create', create: { classKey: usual, areaId: area, attrs: {}, duplicateNote: w('import.note'), ...mine?.create, name } })} /></Field>
           <Field label={t('parts.class')}><Select value={mine?.create?.classKey ?? usual} options={classes.map(c => ({ value: c.key, label: label(c.label) }))} onChange={v => v && put({ decision: 'create', create: { areaId: area, name: row.name, attrs: {}, duplicateNote: w('import.note'), ...mine?.create, classKey: v } })} /></Field></div>}
       </section>}

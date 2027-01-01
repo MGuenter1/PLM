@@ -1,5 +1,5 @@
 import type { AttributeDef, Attrs, AttrValue } from '@plm/contracts';
-import { lookup, scopeOf } from './attributes.ts';
+import { entriesOf, lookup, scopeOf } from './attributes.ts';
 import { compile, evaluate } from './expression.ts';
 
 type Snapshot = Parameters<typeof lookup>[0];
@@ -29,7 +29,7 @@ export function nameRuleOf(config: Snapshot, classKey: string): string | undefin
 
 /**
  * Setzt die Benennung nach der Regel der Klasse zusammen, sonst nach der nächsten Oberklasse mit Regel.
- * Fehlen Angaben, bleiben keine losen Trennzeichen stehen: aus „Welle 20× – “ wird „Welle 20“.
+ * Fehlen Angaben, bleiben keine losen Trennzeichen stehen: aus „Welle 20× – “ wird „Welle 20“. Ein fehlendes Maß in der Mitte bleibt als „?“ sichtbar.
  */
 export function buildName(config: Snapshot, classKey: string, attrs: Attrs, locale: Locale = 'de'): string {
   const { classes, defs } = lookup(config);
@@ -41,5 +41,25 @@ export function buildName(config: Snapshot, classKey: string, attrs: Attrs, loca
     const out = evaluate(compile(rule), { get: key => key === '$class' ? fallback : scopeOf(attrs).get(key), text: (key, value) => displayValue(config, key ? defs.get(key) : undefined, value, locale) });
     text = out === null ? '' : displayValue(config, undefined, out, locale);
   } catch { return fallback; }
-  return text.replace(/\s+/g, ' ').replace(/(\s*[×–,/·-])+\s*$/u, '').trim() || fallback;
+  return text.replace(/\s+/g, ' ').replace(/(×\s*)+(?=[–,]|$)/gu, ' ').replace(/×(?=\s*×)/gu, '×?').replace(/(^|\s)×(?=\S)/gu, '$1?×').replace(/–(\s*–)+/gu, '–').replace(/\s+/g, ' ').replace(/(\s*[×–,/·-])+\s*$/u, '').trim() || fallback;
+}
+
+const words = (text: string) => text.toLowerCase().replaceAll('ß', 'ss').split(/[^\p{L}\p{N}-]+/u).filter(Boolean);
+/** Übliche Wörter für Klassen des Startkatalogs, zusätzlich zu deren Namen */
+const CALLED: Record<string, string[]> = {
+  zylinderschraube: ['innensechskantschraube'], mutter: ['sechskantmutter', 'hutmutter'], scheibe: ['unterlegscheibe', 'u-scheibe', 'washer'], stift: ['zylinderstift', 'passstift', 'spannstift', 'kegelstift', 'pin'], lager: ['kugellager', 'rillenkugellager', 'kegelrollenlager', 'zylinderrollenlager', 'nadellager', 'wälzlager', 'bearing'],
+  dichtung: ['o-ring', 'dichtring', 'wellendichtring', 'radialwellendichtring'], normteil: ['schraube', 'passfeder', 'sicherungsring', 'din', 'iso'], zahnrad: ['ritzel', 'stirnrad'], motor: ['getriebemotor', 'drehstrommotor', 'servomotor'],
+};
+/**
+ * Klasse, die zu einem Namen aus dem CAD passt: „Zylinderschraube ISO 4762 M5x16“ ist kein Fertigungsteil. Ohne Anhaltspunkt die erste übliche. Nur ganze Wörter zählen, ein Lagerbock ist kein Lager.
+ * Verlangt die genaue Klasse schon beim Anlegen Maße, die das CAD nicht liefert, gilt die nächste Oberklasse, die ohne auskommt.
+ */
+export function guessClass(config: Snapshot, name: string, kind: 'part' | 'assembly'): string | undefined {
+  const usable = config.classes.filter(c => c.active && c.selectable && (c.kind === 'assembly') === (kind === 'assembly')), said = new Set(words(name));
+  const fits = usable.filter(c => c.parentKey && [c.label.de, c.label.en ?? '', ...CALLED[c.key] ?? []].some(n => { const w = words(n); return w.length > 0 && w.every(x => said.has(x)); }));
+  // „DIN“ und „ISO“ sagen nur Normteil, ein genauerer Treffer geht vor
+  const exact = fits.filter(c => !fits.some(o => o !== c && o.parentKey === c.key)), plain = usable.filter(c => c.parentKey && c.kind === (kind === 'assembly' ? 'assembly' : 'component'));
+  const ready = (key: string) => !entriesOf(config, key).some(e => e.rule.requiredFrom === 'in_work' && e.rule.defaultValue === undefined && e.def.origin === 'manual' && e.def.dataType !== 'computed');
+  for (let at = exact[0]; at; at = usable.find(c => c.key === at!.parentKey)) if (ready(at.key)) return at.key;
+  return [...plain].sort((a, b) => a.sort - b.sort).sort((a, b) => Number(ready(b.key)) - Number(ready(a.key)))[0]?.key;
 }

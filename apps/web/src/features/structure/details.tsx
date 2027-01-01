@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import type { AttrValue, DesignRow, EbomLine, EbomOp, PartRow } from '@plm/contracts';
 import { entriesOf } from '@plm/core/attributes';
-import { AttributeField, Badge, Button, Field, Icon, IconButton, NumberInput, Select, State, Switch, TextInput } from '@plm/ui';
+import { AttributeField, Button, Field, Icon, IconButton, NumberInput, Select, State, Switch, TextInput } from '@plm/ui';
 import { showCount, showValue } from '../../format.ts';
 import { Link, useCall, useSession } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
@@ -12,6 +12,7 @@ import { useLines } from './ebom.tsx';
 import { reorder } from './lines.ts';
 import { DesignPicker, PartPicker } from './pickers.tsx';
 import { useWords } from './words.ts';
+import { UsageMark } from '../parts/mark.tsx';
 import { useWorkspace } from './workspace.ts';
 
 export function Details() {
@@ -25,7 +26,7 @@ export function Details() {
   const p = part.data?.part, r = part.data?.revision, states = new Map<string, string>(config.states.map(s => [s.key, label(s.label)])), attrs = p && r ? { ...p.attrs, ...r.attrs } : {}, values = p ? entriesOf(config, p.classKey).filter(e => attrs[e.def.key] !== undefined && e.def.dataType !== 'longtext').slice(0, 8) : [];
   return <div className="detail">
     {partId === undefined ? <h2>{place !== undefined && scene?.nodes.name[place]}</h2> : !p || !r ? <Waiting error={part.error} retry={part.refetch} /> : <div>
-      <p className="row dim"><span className="num">{p.number}</span><span>{t('sheet.revision', { code: r.code })}</span><State state={r.state}>{states.get(r.state)}</State></p><h2>{r.names[locale] ?? r.name}</h2>{p.usage !== 'active' && <Badge tone="warn">{t(`usage.${p.usage}`)}</Badge>}</div>}
+      <p className="row dim"><span className="num">{p.number}</span><span>{t('sheet.revision', { code: r.code })}</span><State state={r.state}>{states.get(r.state)}</State></p><h2>{r.names[locale] ?? r.name}</h2><UsageMark usage={p.usage} /></div>}
     {entry && <AlignDetail key={entryKey(entry.item, entry.row)} entry={entry} all={open} />}
     {root && <Summary />}
     {!entry && tab !== 'design' && selection.ebom >= 0 && <LineForm node={selection.ebom} />}
