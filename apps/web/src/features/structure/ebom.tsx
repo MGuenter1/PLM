@@ -2,7 +2,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import type { EbomLine, PartRow } from '@plm/contracts';
 import { displayValue } from '@plm/core/naming';
-import { Button, Dialog, Empty, IconButton, Menu, Notice, NumberInput, Table, type Column, type Zone } from '@plm/ui';
+import { Button, Dialog, Empty, Field, IconButton, Menu, Notice, NumberInput, Table, type Column, type Zone } from '@plm/ui';
 import { useCall, useSession } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
 import type { Rows } from './forest.ts';
@@ -120,7 +120,7 @@ function AddDialog({ assembly, close }: { assembly: Assembly; close: () => void 
     <form className="formgrid" onSubmit={e => { e.preventDefault(); void save(); }}>
       {lines.error && <Waiting error={lines.error} retry={lines.refetch} />}
       <PartPicker label={w('part')} placeholder={w('part.find')} value={part} onPick={setPart} except={assembly.partId} />
-      <NumberInput label={t('tree.quantity')} value={quantity} onChange={setQuantity} onInvalid={setBad} placeholder={w('ebom.asRequired')} />
+      <Field label={t('tree.quantity')}><NumberInput value={quantity} onChange={setQuantity} onInvalid={setBad} placeholder={w('ebom.asRequired')} /></Field>
       <p className="dim">{w('ebom.addHint')}</p>{twin && <Notice>{w('ebom.twin', { pos: twin.findNo })}</Notice>}
     </form>
   </Dialog>;

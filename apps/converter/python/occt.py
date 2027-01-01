@@ -36,6 +36,19 @@ def products(path):
     return names, uses
 
 # ---------- Lesen ----------
+def as_utf8(path, folder):
+    """Ältere Programme schreiben Umlaute nach der Codepage von Windows statt nach der Norm. Dann liest OpenCASCADE eine umgeschriebene Kopie."""
+    PIECE = 1 << 22
+    try:
+        with open(path, encoding='utf-8', newline='') as f:
+            while f.read(PIECE): pass
+        return path
+    except UnicodeDecodeError: pass
+    copy = f'{folder}/quelle.step'
+    with open(path, encoding='cp1252', errors='replace', newline='') as f, open(copy, 'w', encoding='utf-8', newline='') as out:
+        while piece := f.read(PIECE): out.write(piece)
+    return copy
+
 def read(path, kind):
     from OCP.IFSelect import IFSelect_ReturnStatus
     from OCP.Message import Message
@@ -300,6 +313,7 @@ def mesh_all(shapes, folder, workers):
 
 def main(path, folder, kind, workers='4'):
     title = 'Baugruppe'
+    if kind == 'step': path = as_utf8(path, folder)
     doc = read(path, kind); tree = Tree(doc, path, kind, title); say(progress=.5, step='mesh')
     shapes, offset = [], 0
     with open(f'{folder}/netze.bin', 'wb') as out:

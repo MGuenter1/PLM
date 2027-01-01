@@ -35,3 +35,6 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Kommen alle Personen über eine gemeinsame Adresse ins Netz, nimmt der Server rund 16 Anmeldungen mit Kennwort je Sekunde an. 500 in einer Minute gehen, 500 in fünf Sekunden nicht: 392 sahen „Bitte kurz warten“. Die Grenzen zählen je Serverprozess. Mit Firmenkonto gilt das nicht. | AP14, AP16 | – |
 | Bei 1 Mio. Teilen dauert der Verwendungsnachweis über alle Ebenen für das meistverbaute Teil 396 ms (85.063 Baugruppen, Ziel bei 100.000 Teilen 200 ms), und ein Server braucht 52 s zum Starten. Abhilfe: nur die oberste Ebene sofort rechnen, den Index beim Start aus einer Datei laden. | AP16 | später |
 | `pg` warnt, dass gleichzeitige Abfragen in einer Transaktion ab Version 9 nicht mehr gehen. Vor dem Wechsel auf Version 9 müssen sie nacheinander laufen. | AP16 | später |
+| Im Baum der EBOM steht an gesperrten Teilen kein Zeichen, nur in den Angaben rechts, in der Suche und in der Liste. | AP17 | später |
+| Gespielt wurde das Review mit selbst erzeugten STEP-Dateien. Eine echte Baugruppe aus einem CAD-Programm fehlt weiter. | AP17 | Martin |
+| Offene Wünsche aus dem Review stehen in `maengel.md` unter den Nummern 21, 22, 32 und 33. | AP17 | später |

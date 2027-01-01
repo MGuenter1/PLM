@@ -32,3 +32,37 @@ Baugruppe „Spindelbock“ aus zwei selbst erzeugten STEP-Ständen, 3.000 Baute
 | 22 | Wunsch | Masse aus Volumen und Dichte vorschlagen, alte Werkstoffnamen wie „St37“ erkennen | offen |
 
 Ohne Befund: Anlegen mit Hinweis auf ähnliche Teile, EBOM aus STEP, neuer 3D-Stand, neue Revision bis Freigabe, neues Attribut mit Massenänderung, Abstand 120 mm und Radius 4,5 mm auf die Stelle genau, Massen gleich der Handrechnung (36,567 kg).
+
+## Runde 2, 01.01.2027
+
+Andere Daten: „Spannvorrichtung SV-7“ mit 3 und danach 4 Spanneinheiten, Normteile mit alten Bezeichnungen, Umlaute aus einem alten CAD-Programm, eine Excel-Liste mit eigenen Spaltennamen.
+
+| Nr. | Stufe | Befund | Stand |
+| --- | --- | --- | --- |
+| 23 | störend | STEP einlesen: „DIN 912 - M8 x 35“ und „Scheibe ISO 7089 8“ schlagen das vorhandene Normteil nicht vor | behoben, `suche-namen.test.ts` |
+| 24 | störend | STEP aus älteren Programmen mit Umlauten der Codepage von Windows: Namen werden unlesbar | behoben, `umwandler.test.ts`, `simple-cad.test.ts` |
+| 25 | störend | „Masse gesamt“ steht ohne ≈, obwohl Teile ohne Masse fehlen | behoben, `tabellen.spec.ts` |
+| 26 | störend | Lostippen auf einer geschlossenen Auswahl tut nichts, das Zeichen geht verloren | behoben, `bausteine.spec.ts` |
+| 27 | störend | Die Zeichnung von Rev. A hängt nach „Neue Revision“ ohne Hinweis an Rev. B. So kann Rev. B mit alter Zeichnung freigegeben werden | behoben: Kennzeichen „aus Rev. A“, `revisions.test.ts` |
+| 28 | störend | „Durch anderes Teil ersetzen“ öffnet ein namenloses zweites Auswahlfeld direkt unter „Alternativteil hinzufügen“, ohne Abbrechen | behoben, `struktur.spec.ts` |
+| 29 | störend | Verlauf nennt ein angehängtes Dokument zweimal, als geänderte Benennung | behoben, `preview.spec.ts` |
+| 30 | störend | Die Werkzeugleiste im 3D-Modell bricht um, sobald ein Teil gewählt ist, und verdeckt mehr vom Modell | behoben |
+| 31 | störend | Einlesen meldet „10 neu“, die Liste zeigt 9 Modelle: gezählt sind Einbauorte | behoben, `preview.spec.ts` |
+| 32 | Wunsch | „scheibe 8“ findet auch M16, weil die Norm eine 8 enthält. Treffer nach Maß sollten vorn stehen | offen |
+| 33 | Wunsch | Zwei Modellstände derselben Revision lassen sich nicht vergleichen | offen |
+
+Ohne Befund: EBOM aus STEP und zweiter Stand (3 auf 4 Stück), Gesamtbedarf mit vier Spanneinheiten, Masse gleich der Handrechnung (4 × 1,85 kg + 0,124 kg = 7,524 kg), Excel-Liste mit Warnung vor doppelter Zeile, Prüfung und Freigabe durch eine zweite Person, Ersetzen und Rückgängig, Kante 120 mm und Höhe 74 mm wie im Modell, Schnitt, Suche nach DIN und Maß.
+
+## Runde 3, 01.01.2027
+
+Andere Rollen und Wege: Änderung mit Rückgabe und gemeinsamer Freigabe, Stücklistenpflege, Verwaltung, nur lesen.
+
+| Nr. | Stufe | Befund | Stand |
+| --- | --- | --- | --- |
+| 34 | störend | Wer eine Änderung prüft, sieht dort nicht, was sich an den Teilen geändert hat, und muss sich über das Datenblatt zum Vergleich durchklicken | behoben: „Vergleichen“ an jedem Teil, `aenderungen.spec.ts` |
+| 35 | störend | „Hinzufügen“ in der EBOM öffnet die Suche, doch getippte Zeichen gehen verloren. Dem Feld für die Menge fehlt die Beschriftung | behoben, `struktur.spec.ts` |
+| 36 | störend | Verwaltung, Attribute: Die Umschaltung „In Gebrauch, Ohne Klasse, Stillgelegt“ ist gestaucht und abgeschnitten | behoben, `verwaltung.spec.ts` |
+
+Ohne Befund: Rückgabe mit Grund, erneute Prüfung, gemeinsame Freigabe und Ablösung der alten Revision, Vergleich, neues Attribut, Anzeige nur mit Leserecht.
+
+**Ergebnis:** kein kritischer und drei störende Befunde, alle behoben. Damit ist das Ende der Runden erreicht (höchstens drei störende). Offen sind nur Wünsche: 21, 22, 32 und 33.

@@ -1,5 +1,5 @@
 // Liest genau eine 3D-Datei und endet danach. occt-import-js (LGPL-2.1) liegt unverändert als eigene Datei daneben und wird nur für STEP und IGES geladen.
-import { FileError, fileErrors, finish, readMesh, readSimpleCad, sha256, titleOf, type SimpleResult } from '@plm/convert';
+import { asUtf8, FileError, fileErrors, finish, readMesh, readSimpleCad, sha256, titleOf, type SimpleResult } from '@plm/convert';
 import wasmUrl from 'occt-import-js/dist/occt-import-js.wasm?url';
 import type { Message, Task } from './convert.ts';
 
@@ -8,7 +8,8 @@ const scope = self as unknown as Worker, say = (m: Message, transfer: Transferab
 const QUALITY = { linearUnit: 'millimeter', linearDeflectionType: 'bounding_box_ratio', linearDeflection: .001, angularDeflection: .1 };
 let answer: (known: string[]) => void = () => {};
 
-async function run({ name, format, bytes, unit }: Task): Promise<void> {
+async function run({ name, format, bytes: given, unit }: Task): Promise<void> {
+  const bytes = format === 'step' ? asUtf8(given) : given;
   say({ progress: .05, step: 'read' });
   let raw;
   if (format === 'step' || format === 'iges') {

@@ -24,7 +24,8 @@ export function useFloat(popup: 'dialog' | 'menu' | 'listbox' = 'dialog'): Float
       id, popover: 'auto', ref: panel, style: { positionAnchor: anchor } as CSSProperties,
       // Der Inhalt muss stehen, bevor der Browser das Fenster zeigt und dabei den Fokus setzt. Sonst gehen schnell getippte Zeichen verloren.
       onBeforeToggle: e => { if (e.newState === 'open') { flushSync(() => setOpen(true)); panel.current?.querySelector('[data-first]')?.setAttribute('autofocus', ''); } },
-      onToggle: e => setOpen(e.newState === 'open'),
+      // Öffnet sich das Fenster beim Aufbau der Seite, stand der Inhalt noch nicht, als der Browser den Fokus setzte
+      onToggle: e => { setOpen(e.newState === 'open'); const el = panel.current; if (e.newState === 'open' && document.activeElement === button.current) el?.querySelector<HTMLElement>('[data-first]')?.focus(); },
     },
   }), [open, close, show, id, anchor, popup]);
 }

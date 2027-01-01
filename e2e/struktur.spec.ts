@@ -49,6 +49,15 @@ test('EBOM in der Zeile, mit der Maus, mit der Tastatur und aus Excel bearbeiten
   await expect(row(page, /Lagerdeckel geschlossen/)).toContainText('3 Stk');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(row(page, /Lagerdeckel geschlossen/)).toContainText('2 Stk');
+  // Durch ein anderes Teil ersetzen: eigener Abschnitt mit Abbrechen, getrennt von den Alternativteilen
+  const swap = details(page).getByRole('group', { name: 'Durch anderes Teil ersetzen' }), start = details(page).getByRole('button', { name: 'Durch anderes Teil ersetzen' });
+  await start.click(); await swap.getByRole('button', { name: 'Abbrechen' }).click(); await expect(swap).toHaveCount(0);
+  await start.click(); await swap.getByRole('button', { name: /Neues Teil suchen/ }).click();
+  await page.keyboard.type('100213');
+  await page.getByRole('option', { name: /Zylinderstift/ }).click();
+  await expect(row(page, /Zylinderstift ISO 8734/)).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(row(page, /Lagerdeckel geschlossen/)).toBeVisible();
   // Reihenfolge mit der Tastatur, zurück mit der Maus
   expect(await names()).toEqual(['Zahnrad', 'Ritzel']);
   await row(page, /Ritzel z20/).click();
@@ -72,6 +81,7 @@ test('EBOM in der Zeile, mit der Maus, mit der Tastatur und aus Excel bearbeiten
   await expect(page.getByText('2 Positionen eingefügt')).toBeVisible();
   // Einzeln hinzufügen
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'In Bauteil suchen' })).toBeFocused();   // wer gleich tippt, sucht
   await page.getByRole('combobox', { name: 'In Bauteil suchen' }).fill('Getriebeöl');
   await page.getByRole('option', { name: /Getriebeöl/ }).first().click();
   await dialog.getByRole('button', { name: 'Hinzufügen', exact: true }).click();

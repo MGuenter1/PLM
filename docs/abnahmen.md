@@ -274,3 +274,15 @@ Diese Fehler hat der Test gefunden, alle sind behoben:
 - Jeder Browser lud nach jeder fremden Änderung alles neu. Bei 500 Personen waren das 494 zusätzliche Abfragen je Sekunde und Antwortzeiten von 10 bis 30 s.
 - Die Übersicht brauchte 53 ms für die eigene Arbeit, weil ein Index fehlte. Jetzt 0,02 ms in der Datenbank.
 - Zwei Serverprozesse richteten beim ersten gemeinsamen Start den Startkatalog doppelt ein.
+
+## AP17 Ingenieur-Review, 01.01.2027
+
+Drei Runden am Server mit echter Anmeldung, je mit anderen Daten und Rollen. Alle Befunde stehen in [maengel.md](maengel.md).
+
+| Runde | kritisch | störend | Wunsch | Stand |
+| --- | --- | --- | --- | --- |
+| 1, Baugruppe „Spindelbock“, zwölf Aufgaben | 4 | 16 | 2 | kritisch und störend behoben |
+| 2, „Spannvorrichtung SV-7“, Normteile, alte Umlaute, Excel | 0 | 9 | 2 | störend behoben |
+| 3, Änderung mit Rückgabe, Stücklistenpflege, Verwaltung, nur lesen | 0 | 3 | 0 | störend behoben |
+
+Ziel war eine Runde ohne kritische und mit höchstens drei störenden Befunden. Fachlich nachgerechnet: Gesamtmasse des Getriebes 36,567 kg, Gesamtbedarf und Masse der Vorrichtung (4 × 1,85 kg + 0,124 kg = 7,524 kg), Kante 120 mm, Höhe 74 mm und Radius 4,5 mm im 3D-Modell.

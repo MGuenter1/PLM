@@ -47,6 +47,10 @@ describe('Formate: Anzahl, Namen und Volumen', () => {
       expect(r.notes[0]!.de).toMatch(/Millimeter/);
     });
   }
+  exact('Umlaute aus älteren Programmen, nach der Codepage von Windows geschrieben, bleiben lesbar', async () => {
+    const old = new Uint8Array(Buffer.from(new TextDecoder().decode(load('halter.step')), 'latin1')), r = await convert('halter.step', old);
+    expect(placed(r).map(p => p.name)).toEqual(targets['halter']!.places.map(p => p[0]));
+  });
   it('Blender-Datei: eigenes Feld „part_number“ kommt als Teilenummer an', async () => {
     const r = await convert('zwischenwelle.glb', load('zwischenwelle-blender.glb', assets));
     expect(r.models.find(m => m.name.startsWith('Zahnrad'))!.partNumber).toBe('100411');

@@ -49,6 +49,16 @@ for (const [colorScheme, name] of [['light', 'hell'], ['dark', 'dunkel']] as con
   await page.screenshot({ path: `test-results/bilder/offen-rueckgaengig-${name}.png` });
 });
 
+test('Lostippen auf einer geschlossenen Auswahl öffnet und sucht sie', async ({ page }) => {
+  const short = part(page, 'attribute').getByRole('button', { name: /^Beschichtung (?!leeren)/ }), long = part(page, 'eingaben').getByRole('button', { name: /^Lieferant (?!.*leeren)/ });
+  await short.focus(); await page.keyboard.type('pho'); await page.keyboard.press('Enter');
+  await expect(short).toContainText('Phosphatiert');
+  await long.focus(); await page.keyboard.type('340');
+  await expect(page.getByRole('combobox', { name: /suchen$/ })).toHaveValue('340');
+  await page.keyboard.press('Escape'); await long.click();
+  await expect(page.getByRole('combobox', { name: /suchen$/ })).toHaveValue('');
+});
+
 test('Alle zwölf Attributtypen lassen sich nur mit der Tastatur ausfüllen', async ({ page }) => {
   const box = part(page, 'attribute'), press = (...keys: string[]) => keys.reduce((before, k) => before.then(() => page.keyboard.press(k)), Promise.resolve()), type = async (text: string) => { await press('ControlOrMeta+a'); await page.keyboard.type(text); };
   await expect(box.getByText('104512 Zylinderschraube')).toBeVisible();

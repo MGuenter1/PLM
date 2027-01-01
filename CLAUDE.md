@@ -79,6 +79,8 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Ein Import legt nur einen Vorschlag an, erst `importConfirm` ändert etwas. Neue Regeln zum Wiedererkennen gehören in `design/match.ts` mit Beispiel in `match.test.ts`.
 - Tests mit OpenCASCADE brauchen `PLM_PYTHON`, ohne werden sie übersprungen. In der CI laufen sie immer.
 
+- Normteile unter alten Namen („DIN 912 - M8 x 35“) erkennt `design/standard.ts`, gleichwertige DIN- und ISO-Normen stehen in `index-store/fold.ts`. STEP mit Umlauten aus alten Programmen wandeln `as_utf8` (Server) und `asUtf8` (Vorschau) um.
+
 ## Indizes
 
 - Filter- und Strukturindex teilen sich einen Speicher (`packages/core/src/index-store`). Neue Angaben je Teil: Spalte in `kinds.ts`, Abfrage in `load.ts`, Auslöser für `plm_part` in einer Migration, Vergleich in `index-sql.test.ts`.
@@ -102,6 +104,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Seiten liegen in `apps/web/src/features/<Bereich>`, eingetragen in `app.tsx`. Große Pakete wie den 3D-Viewer erst beim Öffnen der Seite nachladen (`lazy`).
 - Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`, `notification`) sagt, welche Live-Meldung die Daten auffrischt. Wann, entscheidet `client/refresh.ts`: Eigenes sofort, sichtbare Teile nach rund 2 s, alles andere nach etwa 30 s. Nie auf jede Meldung hin alles neu laden, bei 500 Personen legt das den Server lahm. Eine schreibende Route ohne Wirkung auf Bauteile gehört dort in `NO_PARTS`.
 - Der Arbeitsplatz Struktur (`features/structure`) hat eine Auswahl für Baum, 3D-Modell und Angaben (`useWorkspace`). Jede Änderung läuft über `edits`, dort stehen Rückmeldung, Rückgängig und Fehler. Rechnen mit großen Bäumen gehört ohne React nach `forest.ts`. Zeilen zieht man mit `move` an `Table`, daneben braucht es immer einen Weg mit der Tastatur.
+- Ob ein Teil gesperrt ist oder ausläuft, zeigt überall `UsageMark` aus `features/parts/mark.tsx`. Ein Auswahlfeld neben anderen bekommt eine Überschrift und einen Ausweg, im Arbeitsplatz mit `Swapping`.
 - Jeder Text steht in `src/texts/de.ts` und `en.ts`, die des Arbeitsplatzes in `structure.ts`, damit sie erst mit ihm laden. Attribute, Klassen und Listen bringen ihre Namen aus der Konfiguration mit.
 - Verweise nur mit `Link` und `router.go`. In einem Artifact kommen in der Adresse nur Buchstaben, Ziffern und Bindestriche durch, das regelt `hashRouter`.
 - In der Vorschau gehen Herunterladen, `alert` und `confirm` nicht. Rückfragen stehen in der Seite.

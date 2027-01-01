@@ -1,5 +1,5 @@
 // Rechte Spalte: alles zum gewählten Teil, mit Bearbeiten der Position
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { AttrValue, DesignRow, EbomLine, EbomOp, PartRow } from '@plm/contracts';
 import { entriesOf } from '@plm/core/attributes';
 import { AttributeField, Button, Field, Icon, IconButton, NumberInput, Select, State, Switch, TextInput } from '@plm/ui';
@@ -15,6 +15,11 @@ import { useWords } from './words.ts';
 import { UsageMark } from '../parts/mark.tsx';
 import { useWorkspace } from './workspace.ts';
 
+/** Auswahl eines Ersatzes: mit Überschrift, damit sie sich von anderen Auswahlfeldern daneben unterscheidet, und mit Ausweg. */
+function Swapping({ title, stop, children }: { title: string; stop: () => void; children: ReactNode }) {
+  const { t } = useSession();
+  return <div className="swapping" role="group" aria-label={title}><div className="row"><b className="grow">{title}</b><Button small kind="plain" onClick={stop}>{t('cancel')}</Button></div>{children}</div>;
+}
 export function Details() {
   const { config, label, locale, t } = useSession(), w = useWords(), ws = useWorkspace(), { selection, tree, scene, detail, tab, alignment } = ws, { nodes: N, parts: P } = tree, { open, known } = useEntries(alignment?.items);
   const entry = selection.row === undefined ? undefined : [...open, ...known].find(e => entryKey(e.item, e.row) === selection.row), place = selection.scene[0], slot = selection.ebom >= 0 ? N.part[selection.ebom]! : -1;
@@ -67,7 +72,7 @@ function LineForm({ node }: { node: number }) {
     </div>
     {(line.substitutes.length > 0 || !off) && <><h4>{w('line.substitutes')}</h4><ul className="lines">{line.substitutes.map((s: PartRow) => <li key={s.id}><span className="num dim">{s.number}</span><span className="grow cut">{s.hidden ? t('parts.hidden') : s.name}</span>{!off && <IconButton small icon="close" name={w('line.substituteRemove', { name: s.name })} onClick={() => subs(line.substitutes.filter(x => x.id !== s.id).map(x => x.id), w('line.substituteRemoved', { name: s.name }))} />}</li>)}</ul></>}
     {!off && <><PartPicker key={line.substitutes.length} label={w('line.substituteAdd')} placeholder={w('line.substituteAdd')} value={null} except={line.part.id} onPick={p => p && subs([...new Set([...line.substitutes.map(s => s.id), p.id])], w('line.substituteAdded', { name: p.name }))} />
-      {swap ? <PartPicker label={w('line.swap')} placeholder={w('part.find')} value={null} except={line.part.id} onPick={p => { if (p) { setSwap(false); void send(w('line.swapped', { old: name, new: p.name }), [{ op: 'update', lineUid: line.lineUid, partId: p.id }]); } }} /> : <Button small icon="compare" onClick={() => setSwap(true)}>{w('line.swap')}</Button>}</>}
+      {swap ? <Swapping title={w('line.swap')} stop={() => setSwap(false)}><PartPicker label={w('line.swap')} placeholder={w('line.swapFind')} value={null} except={line.part.id} onPick={p => { if (p) { setSwap(false); void send(w('line.swapped', { old: name, new: p.name }), [{ op: 'update', lineUid: line.lineUid, partId: p.id }]); } }} /></Swapping> : <Button small icon="compare" onClick={() => setSwap(true)}>{w('line.swap')}</Button>}</>}
   </section>;
 }
 /** Speichert erst beim Verlassen oder mit Eingabe, nicht bei jedem Zeichen */
@@ -95,7 +100,7 @@ function PositionForm({ node }: { node: number }) {
       <Switch checked={reference} disabled={lock !== '' || inherited} onChange={on => update({ reference: on }, w(on ? 'position.isReference' : 'position.noReference', { name }))}>{w('position.reference')}</Switch>
       {(['X', 'Y', 'Z'] as const).map((axis, i) => <Field side key={axis} label={axis} readOnly={lock !== ''}><Late value={Number(at[i]!.toFixed(3))} unit="mm" save={v => { if (v === null) return; const transform = N.transform.slice(node * 12, node * 12 + 12); transform[3 + i * 4] = v; update({ transform }); }} /></Field>)}
     </div>
-    {!lock && (swap === 'model' ? <DesignPicker label={w('position.swap')} placeholder={w('design.find')} value={null} except={N.designId[node]} onPick={(m: DesignRow | null) => { if (m) { setSwap(null); update({ designId: m.id }, w('line.swapped', { old: name, new: m.name })); } }} /> : <Button small icon="compare" onClick={() => setSwap('model')}>{w('position.swap')}</Button>)}
+    {!lock && (swap === 'model' ? <Swapping title={w('position.swap')} stop={() => setSwap(null)}><DesignPicker label={w('position.swap')} placeholder={w('design.find')} value={null} except={N.designId[node]} onPick={(m: DesignRow | null) => { if (m) { setSwap(null); update({ designId: m.id }, w('line.swapped', { old: name, new: m.name })); } }} /></Swapping> : <Button small icon="compare" onClick={() => setSwap('model')}>{w('position.swap')}</Button>)}
     {own.data && own.data.may.includes('design.edit') && !reference && <div className="proposal"><p>{w('position.noPart')}</p><PartPicker label={w('position.link')} placeholder={w('part.find')} value={null} onPick={p => { if (p) void edits.run(w('position.linked', { name: p.name }), () => client.call('designParts', { id: own.data!.id, body: { version: own.data!.version, parts: [{ partId: p.id, role: 'primary' }] } }), r => () => client.call('designParts', { id: r.id, body: { version: r.version, parts: own.data!.parts } })); }} /></div>}
   </section>;
 }

@@ -7,6 +7,7 @@ import type { Static } from '@sinclair/typebox';
 import { canSee, demand, loadAccess } from '../access/actor.ts';
 import { goalOf, missingFor } from '../config/attributes.ts';
 import { guessClass } from '../config/naming.ts';
+import { isStandard, standardPatterns } from './standard.ts';
 import { readFile, readVisibleFile } from '../files/uploads.ts';
 import { enqueue, readJob } from '../jobs/runner.ts';
 import { revisionCode } from '../numbers.ts';
@@ -168,6 +169,11 @@ async function propose({ db, actor, job, input, file, converted }: Proposal): Pr
     const list = candidates.get(c.i) ?? candidates.set(c.i, []).get(c.i)!;
     if (!list.includes(c.part) && list.length < 5) list.push(c.part);
     if (c.named && c.free) named.set(c.i, named.has(c.i) ? -1 : c.part);
+  }
+  // Normteile heißen in jedem CAD anders: „DIN 912 - M8 x 35“ ist die vorhandene „Zylinderschraube ISO 4762 M8×35 – 8.8“
+  for (const name of [...new Set(lone.filter(l => models[l.i]!.children.length === 0 && !candidates.has(l.i) && isStandard(l.name)).map(l => l.name))].slice(0, 200)) {
+    const patterns = standardPatterns(name), hits = await db.query<{ id: number }>(`select p.id from part p join part_revision r on r.id = p.latest_revision_id where p.merged_into is null and ($1::bigint[] is null or p.area_id = any($1)) and ${patterns.map((_, n) => `r.name ~* $${n + 2}`).join(' and ')} order by (p.usage_state = 'blocked'), p.id limit 5`, [areas, ...patterns]);
+    for (const l of lone) if (l.name === name && hits.length) candidates.set(l.i, hits.map(h => h.id));
   }
   const taken = new Set([...olds.values()].flatMap(o => o.partId ?? [])), rows: StoredRow[] = [];
   const link = (i: number): number | null => {
