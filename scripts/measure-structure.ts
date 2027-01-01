@@ -18,6 +18,7 @@ const s = await startSystem({ checkOutput: false }, async db => {
     // 100 Baugruppen mit je 100 Einbauorten in einem Würfel, jede Zeile der EBOM mit Menge 1
     for (let g = 0; g < 100; g++) w.assembly(`g${g}`, { places: Array.from({ length: 100 }, (_, i) => ({ of: `t${(g * 37 + i) % 1000}`, at: [(i % 10) * 14, Math.floor(i / 10) * 14, 0] as [number, number, number] })), lines: Array.from({ length: 100 }, (_, i) => ({ part: `t${(g * 37 + i) % 1000}` })) });
     w.assembly('modell', { places: Array.from({ length: 100 }, (_, g) => ({ of: `g${g}`, at: [(g % 10) * 142, Math.floor(g / 10) * 142, (g % 7) * 8] as [number, number, number] })), lines: Array.from({ length: 100 }, (_, g) => ({ part: `g${g}` })) });
+    w.assembly('tausend', { places: Array.from({ length: 10 }, (_, g) => ({ of: `g${g}`, at: [(g % 5) * 142, Math.floor(g / 5) * 142, 0] as [number, number, number] })), lines: Array.from({ length: 10 }, (_, g) => ({ part: `g${g}` })) });
     // 50.000 Zeilen ohne 3D-Modell: 500 Baugruppen mit je 99 Positionen
     for (let g = 0; g < 500; g++) w.assembly(`e${g}`, { model: false, lines: Array.from({ length: 99 }, (_, i) => ({ part: `t${(g * 13 + i) % 1000}` })) });
     w.assembly('liste', { model: false, lines: Array.from({ length: 500 }, (_, g) => ({ part: `e${g}` })) });
@@ -49,6 +50,17 @@ try {
     all.push(await press('Alles aufklappen', true)); back.push(await press('Alles zuklappen', false));
   }
   show('EBOM mit 50.000 Zeilen öffnen, bis sie bedienbar ist', first); show('Alle 50.000 Zeilen aufklappen', all); show('Alles zuklappen', back);
+
+  // ----- 1.000 Einbauorte: vom Aufruf der Seite bis zum ersten Bild, auf dem alle Teile zu sehen sind. Jedes Mal ein neuer Browser ohne Zwischenspeicher, der Viewer wird also mitgeladen. -----
+  const image: number[] = [];
+  for (let i = 0; i < (process.argv[3] === 'klicks' ? 0 : 8); i++) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: await page.context().storageState() }), tab = await context.newPage();
+    await tab.goto(url); await tab.getByRole('heading', { name: 'Übersicht' }).waitFor();
+    image.push(await tab.evaluate(async path => { const w = globalThis as { plmViewer?: Viewer }, t = performance.now(); history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')); while (!w.plmViewer) await new Promise(r => setTimeout(r, 2)); const viewer = w.plmViewer; await new Promise<void>(done => { const off = viewer.on('progress', (loaded, total) => { if (total && loaded === total) { off(); done(); } }); if (viewer.stats().triangles > 20_000) done(); }); while (!viewer.stats().triangles) await new Promise(r => setTimeout(r, 2)); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - t; }, `/struktur/${b!.part['tausend']}`));
+    if (!i) { await tab.screenshot({ path: 'test-results/messung-tausend.png' }); console.log('1.000 Teile', JSON.stringify(await tab.evaluate(() => (globalThis as unknown as { plmViewer: Viewer }).plmViewer.stats()))); }
+    await context.close();
+  }
+  show('Erstes 3D-Bild bei 1.000 Teilen, Viewer mitgeladen', image);
 
   // ----- 10.000 Einbauorte -----
   await page.goto(`${url}/struktur/${b!.part['modell']}`);

@@ -49,13 +49,14 @@ async function submit(step: Step): Promise<void> {
 
 /** Gibt alles frei, ganz oder gar nicht: neue Revisionen, zurückgezogene Teile, auslaufende Teile und die Baseline. */
 async function approve(step: Step): Promise<void> {
-  const { ctx, c, items, body, comment } = step, { db, actor } = ctx, ids = idsOf(items), by = { changeId: c.id, byChange: true, proof: body.signature };
+  const { ctx, c, items, body, comment } = step, { db, actor } = ctx, ids = idsOf(items);
   demand(actor, 'change.approve', c.areaId);
   const own = await ownWork(ctx, actor.id, c, items);
   if (own) throw new ProblemError('forbidden', { text: { de: `Die Freigabe braucht eine zweite Person. An ${c.number} hast du selbst mitgearbeitet.`, en: `The release needs a second person. You have worked on ${c.number} yourself.` } });
   const missing = [...(await missingOf(ctx, items.filter(i => i.action === 'replace'))).values()].flat();
   if (missing.length) throw new ProblemError('checks_failed', { current: { missing } });
-  const signature = await sign(ctx, body.signature);
+  // Der Nachweis gilt genau einmal, hier für alles, was die Änderung freigibt und zurückzieht
+  const signature = await sign(ctx, body.signature), by = { changeId: c.id, byChange: true, signature };
   await moveRevisions(ctx, ids, 'released', { ...by, comment });
   const gone = items.filter(i => i.action === 'withdraw');
   if (gone.some(i => i.released === null || i.released !== i.fromId)) throw new ProblemError('conflict', { text: { de: 'Ein Teil, das zurückgezogen werden soll, hat inzwischen eine andere freigegebene Revision. Bitte die Änderung zurückgeben und prüfen.', en: 'A part to be withdrawn now has a different released revision. Please return the change and check it.' } });

@@ -12,6 +12,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `npm run bausteine` schreibt `docs/bausteine.md` neu, nötig nach jeder neuen oder geänderten Abhängigkeit, mit `-- --pruefen` sucht es Schwachstellen
 - `node scripts/abnahme-betrieb.ts 1000` prüft die Auslieferung in Docker: einrichten, Totalausfall, Zeitpunkt zurückholen, aktualisieren und zurück. Braucht rund drei Minuten
 - `node scripts/lasttest.ts` lässt viele Personen gleichzeitig arbeiten, Anleitung in `docs/lasttest.md`. Die CI prüft bei jeder Änderung die Zielwerte mit 100.000 Bauteilen und 100 Personen
+- `node scripts/measure-browser.ts --adresse https://… --zertifikatEgal` misst am laufenden Testsystem App-Start, Filter und Struktur im Browser, mit `--bremse 4 --netz 20` auf einem langsamen Rechner
 - Einzelner Test: `npx vitest run packages/db/test/regeln.test.ts`
 
 ## Grundsätze
@@ -109,6 +110,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Die Verwaltung (`features/admin`) ändert die Konfiguration nur über `store.edit(s => …)` aus `useDraft()`. Das speichert von selbst, führt gleichzeitige Änderungen zusammen (`config/merge.ts`) und liefert Rückgängig. Rechnen am Entwurf gehört ohne React nach `model.ts`, Texte nach `texts/admin.ts`. Ein neues Feld der Konfiguration braucht einen Namen in `changes.tsx` (`field.*`).
 - Angaben an Bauteil und Revision speichert `saveValues` aus `features/parts/edit.ts`, im Datenblatt über `useSaver`: führt gleichzeitige Änderungen zusammen, fragt bei derselben Angabe nach und bietet Rückgängig an. Nie `partPatch` oder `revisionPatch` von Hand.
 - `?teile=20000` in der Adresse der Vorschau füllt sie zum Messen.
+- `e2e/durchlauf.spec.ts` geht einen Auftrag mit zwei Personen und echter Anmeldung durch alle Ansichten. Ein neuer Schritt im Ablauf gehört dort hinein.
 - Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` (Struktur: `e2e/struktur.spec.ts`, Änderungen: `e2e/aenderungen.spec.ts`, Verwaltung: `e2e/verwaltung.spec.ts`, Helfer in `e2e/hilfe.ts`) und Bilder in hell und dunkel.
 
 ## Pull Requests

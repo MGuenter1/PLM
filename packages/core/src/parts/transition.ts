@@ -17,7 +17,7 @@ import { lockParts, notMerged, openRevision, readRevisions, type PartData, type 
 
 type State = RevisionData['state'];
 interface Item { part: PartData; revision: RevisionData }
-export interface Move { comment?: string | undefined; proof?: { token: string } | undefined; changeId?: number | undefined; /** Freigabe über eine Änderung: deren Entscheidung ersetzt die je Revision */ byChange?: boolean; /** Teile, die schon in Prüfung sind und deshalb nicht aufhalten */ waiting?: readonly number[] }
+export interface Move { comment?: string | undefined; proof?: { token: string } | undefined; /** schon geprüfter Nachweis der ganzen Änderung */ signature?: Signature; changeId?: number | undefined; /** Freigabe über eine Änderung: deren Entscheidung ersetzt die je Revision */ byChange?: boolean; /** Teile, die schon in Prüfung sind und deshalb nicht aufhalten */ waiting?: readonly number[] }
 
 const ACTION: Record<string, string> = { 'in_work>in_review': 'submitted', 'in_review>in_work': 'rejected', 'in_review>released': 'released', 'in_work>withdrawn': 'discarded', 'released>withdrawn': 'withdrawn' };
 
@@ -50,13 +50,13 @@ async function openDescendants(ctx: Ctx, revisionId: number, state: State): Prom
  * Wechselt den Status mehrerer Revisionen zusammen, alle oder keine. Unterteile, die mit dabei sind, gelten für die Prüfung schon als freigegeben.
  * Reihenfolge: prüfen, Stückliste einfrieren, Modellstände mitführen, Status setzen, Vorgängerin ablösen. Danach sperrt die Datenbank den Stand.
  */
-export async function moveRevisions(ctx: Ctx, revisionIds: readonly number[], to: State, { comment = '', proof, changeId, byChange = false, waiting = [] }: Move = {}): Promise<void> {
+export async function moveRevisions(ctx: Ctx, revisionIds: readonly number[], to: State, { comment = '', proof, signature: given, changeId, byChange = false, waiting = [] }: Move = {}): Promise<void> {
   const { db, actor, config } = ctx, note = comment.trim();
   const found = await readRevisions(db, revisionIds), parts = await lockParts(db, [...new Set([...found.values()].map(r => r.partId))]);
   // Nach dem Sperren noch einmal lesen: bis dahin kann sich der Status geändert haben
   const revisions = await readRevisions(db, revisionIds), items: Item[] = revisionIds.map(id => { const revision = revisions.get(id), part = revision && parts.get(revision.partId); if (!revision || !part || !canSee(actor, part.areaId)) throw new ProblemError('not_found'); return { part, revision }; });
   const alone = new Set<number>();
-  let signature: Signature | undefined;
+  let signature = given;
   for (const { part, revision } of items) {
     notMerged(part);
     const step = config.transitions.find(t => t.from === revision.state && t.to === to), label = config.states.find(s => s.key === revision.state)!.label;
