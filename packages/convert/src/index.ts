@@ -11,6 +11,7 @@ export { sha256, shapeHash } from './hash.ts';
 export { NEUTRAL, picture, type Drawn } from './picture.ts';
 export { finish, prepareGroup, type GroupShape, type Prepared, type PrepareGroup } from './prepare.ts';
 export { settle, baseName, type Loose, type LooseMesh } from './settle.ts';
+export { findTwins } from './twins.ts';
 export { facet, measureMesh } from './mesh.ts';
 export { scenePicture } from './scene-picture.ts';
 

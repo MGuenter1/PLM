@@ -6,7 +6,9 @@ export interface RawModel { name: string; /** Nummer des Produkts in der Datei, 
 export interface Lod { level: 0 | 1 | 2; sha256: string; at: number; triangles: number; bytes: number; deviation: number }
 /** Fertig aufbereitete Form. `ready` fehlt, wenn es sie schon gab: dann liegen Pakete und Bild bereits im Speicher. */
 export interface ShapeResult { hash: string; volume: number | null; area: number; centroid: number[]; bbox: number[]; exact: boolean; ready?: { lods: Lod[]; thumbnail: string; features: Features | null } }
-export interface Converted { root: number; models: RawModel[]; shapes: (ShapeResult | null)[]; hasStructure: boolean; notes: Label[] }
+/** Dieselbe Form wie eine frühere der Datei, nur anders gelegen. `at` legt die frühere auf diese, 12 Zahlen zeilenweise. */
+export interface Twin { shape: number; at: number[] }
+export interface Converted { root: number; models: RawModel[]; shapes: (ShapeResult | null)[]; /** zu jeder Form ihr Vorbild, null = keins */ twins?: (Twin | null)[]; hasStructure: boolean; notes: Label[] }
 
 export type Unit = 'mm' | 'cm' | 'm' | 'inch';
 export type Step = 'read' | 'mesh' | 'prepare' | 'save';

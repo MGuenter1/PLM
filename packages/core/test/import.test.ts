@@ -68,6 +68,31 @@ describe('3D-Datei einlesen', () => {
     expect([three.kept, three.added, (await latest(row(three, 'Spanner').designId!)).label]).toEqual([5, 1, 'A.2']);
   });
 
+  const wheels = (more: FakeChild[] = []) => () => ({ sizes: [10, 20], models: [model('Wagen', -1, [[1, 'Rahmen', at(0)], [2, 'Rad_VL', at(10)], [3, 'Rad_VR', at(20)], [4, 'Rad_HL', at(30)], ...more]), model('Rahmen', 0), model('Rad_VL', 1), model('Rad_VR', 1), model('Rad_HL', 1)] });
+  it('fasst gleiche Formen zu einem Bauteil mit mehreren Einbauorten zusammen und erkennt sie wieder', async () => {
+    files.set('wagen.step', wheels());
+    const job = await start('wagen.step'), r = await report(job);
+    expect(r.rows.map(x => [x.name, x.count, x.decision, x.members])).toEqual([['Wagen', 1, 'create', undefined], ['Rahmen', 1, 'create', undefined], ['Rad', 3, 'create', ['Rad_VL', 'Rad_VR', 'Rad_HL']]]);
+    expect(r.notes.at(-1)!.de).toBe('Gleiche Formen sind zu je einem Bauteil zusammengefasst: 3 × Rad.');
+    const done = await confirm(job), places = await positions(done.designRevisionId);
+    expect(places.map(p => [p.name, p.design === row(done, 'Rad').designId])).toEqual([['Rahmen', false], ['Rad_VL', true], ['Rad_VR', true], ['Rad_HL', true]]);
+    const again = await report(await start('wagen.step', { targetDesignId: done.designId }));
+    expect(again).toMatchObject({ kept: 4, added: 0, removed: 0, uncertain: 0 });
+    expect(again.rows.map(x => [x.name, x.change, x.members])).toEqual([['Wagen', 'changed', undefined], ['Rahmen', 'same', undefined], ['Rad', 'same', undefined]]);
+  });
+  it('trennt Zusammengefasstes auf Wunsch, und beim nächsten Einlesen bleibt es getrennt', async () => {
+    files.set('wagen.step', wheels([[2, 'Ersatzrad', at(40)]]));
+    const job = await start('wagen.step'), r = await report(job), wheel = row(r, 'Rad');
+    expect(await problem(confirm(job, [{ rowId: row(r, 'Rahmen').rowId, decision: 'create', split: true }]))).toMatchObject({ code: 'validation' });
+    expect(await problem(confirm(job, [{ rowId: wheel.rowId, decision: 'link', split: true }]))).toMatchObject({ code: 'validation' });
+    const done = await confirm(job, [{ rowId: wheel.rowId, decision: 'create', split: true }]), names = ['Rad_VL', 'Rad_VR', 'Rad_HL'];
+    expect(done.rows.map(x => [x.name, x.count])).toEqual([['Wagen', 1], ['Rahmen', 1], ['Rad_VL', 2], ['Rad_VR', 1], ['Rad_HL', 1]]);
+    expect(new Set(names.map(n => row(done, n).part!.id)).size).toBe(3);
+    expect((await positions(done.designRevisionId)).map(p => [p.design, p.fixed])).toEqual(['Rahmen', ...names, 'Rad_VL'].map(n => [row(done, n).designId, null]));
+    expect((await call('scene', { id: done.designRevisionId, body: {} })).nodes.partId.slice(1)).toEqual(['Rahmen', ...names, 'Rad_VL'].map(n => row(done, n).part!.id));
+    expect(await report(await start('wagen.step', { targetDesignId: done.designId }))).toMatchObject({ kept: 5, added: 0, removed: 0, uncertain: 0 });
+  });
+
   it('nimmt eine STEP-Datei in eine von Hand angelegte Design-BOM auf, ohne Zuordnungen zu verlieren', async () => {
     const make = async (name: string, kind: 'part' | 'assembly', partId?: number) => call('designCreate', { body: { name, kind, areaId: area, ...(partId && { partId }) } });
     const [klasse] = await s.db.query<{ id: number; number: string }>("select p.id, p.number from part p join part_revision r on r.id = p.latest_revision_id where r.state = 'in_work' and not exists (select 1 from part_design d where d.part_id = p.id) order by p.id limit 1");

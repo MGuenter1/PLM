@@ -77,6 +77,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `packages/convert` liest Netzformate und bereitet auf, im Server und im Browser gleich. STEP und IGES lesen `apps/converter/python/occt.py` (Server) und `read/simple-cad.ts` (Vorschau).
 - Fremde Dateien öffnet nur der abgeschottete Kindprozess aus `apps/converter`, nie der Server selbst. Erwartete Fehler sind `FileError` mit verständlichem Text.
 - Ein Import legt nur einen Vorschlag an, erst `importConfirm` ändert etwas. Neue Regeln zum Wiedererkennen gehören in `design/match.ts` mit Beispiel in `match.test.ts`.
+- Gleiche Formen in anderer Lage findet `packages/convert/src/twins.ts`, gespiegelte zählen nicht. Ob daraus ein Bauteil mit mehreren Einbauorten wird, entscheidet `design/combine.ts` am Namen: neue Regeln dort zuerst mit Beispiel in `gleiche-formen.test.ts`.
 - Tests mit OpenCASCADE brauchen `PLM_PYTHON`, ohne werden sie übersprungen. In der CI laufen sie immer.
 
 - Normteile unter alten Namen („DIN 912 - M8 x 35“) erkennt `design/standard.ts`, gleichwertige DIN- und ISO-Normen stehen in `index-store/fold.ts`. STEP mit Umlauten aus alten Programmen wandeln `as_utf8` (Server) und `asUtf8` (Vorschau) um.

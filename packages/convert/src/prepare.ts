@@ -3,6 +3,7 @@ import { buildPacks, type SourceShape } from '@plm/viewer/pack';
 import { weld } from '@plm/viewer/weld';
 import { shapeHash } from './hash.ts';
 import { NEUTRAL, picture } from './picture.ts';
+import { findTwins } from './twins.ts';
 import type { Converted, ConvertOptions, Lod, RawFile, RawShape, ShapeResult } from './types.ts';
 
 export interface PreparedPack { bytes: Uint8Array; level: 0 | 1 | 2; /** Nummern innerhalb der Gruppe */ shapes: number[] }
@@ -39,7 +40,7 @@ function groups(shapes: { at: number; triangles: number }[]): number[][] {
 }
 
 export async function finish(raw: RawFile, options: ConvertOptions, prepare: PrepareGroup = prepareGroup, parallel = 1): Promise<Converted> {
-  const color = new Map<number, string>();
+  const color = new Map<number, string>(), twins = findTwins(raw.shapes);
   for (const m of raw.models) if (m.shape >= 0 && m.color && !color.has(m.shape)) color.set(m.shape, m.color);
   for (const m of raw.models) for (const c of m.children) { const s = raw.models[c.model]!.shape; if (s >= 0 && c.color && !color.has(s)) color.set(s, c.color); }
   const hashes = await Promise.all(raw.shapes.map(s => s && shapeHash(s))), known = await options.known([...new Set(hashes.filter(h => h !== null))]);
@@ -62,5 +63,5 @@ export async function finish(raw: RawFile, options: ConvertOptions, prepare: Pre
   await Promise.all(Array.from({ length: Math.max(1, parallel) }, run));
   // Doppelte zeigen auf dasselbe Ergebnis
   results.forEach((r, i) => { if (r && !known.has(r.hash) && !r.ready) results[i] = results[first.get(r.hash)!]!; });
-  return { root: raw.root, models: raw.models, shapes: results, hasStructure: raw.hasStructure, notes: raw.notes };
+  return { root: raw.root, models: raw.models, shapes: results, ...(twins.some(Boolean) && { twins }), hasStructure: raw.hasStructure, notes: raw.notes };
 }

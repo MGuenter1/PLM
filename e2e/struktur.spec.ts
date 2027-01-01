@@ -180,3 +180,33 @@ test('Vom STEP bis zur bestätigten EBOM ohne Umweg', async ({ page }) => {
   await tab(page, /EBOM/);
   await expect(page.getByRole('treegrid', { name: 'Struktur' }).getByRole('row').nth(1)).toContainText('Stk');
 });
+
+/** Kleinste GLB-Datei: ein Netz, das unter zwei Namen an zwei Orten steht */
+function wheels(): Buffer {
+  const points = Buffer.from(new Float32Array([0, 0, 0, .03, 0, 0, 0, .02, 0, 0, 0, .01]).buffer), corners = Buffer.from(new Uint16Array([0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3]).buffer), bin = Buffer.concat([points, corners]);
+  const json = Buffer.from(JSON.stringify({
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: 'Karren', children: [1, 2] }, { name: 'Laufrad_L', mesh: 0 }, { name: 'Laufrad_R', mesh: 0, translation: [.1, 0, 0] }], meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }], buffers: [{ byteLength: bin.length }],
+    bufferViews: [{ buffer: 0, byteLength: 48 }, { buffer: 0, byteOffset: 48, byteLength: 24 }], accessors: [{ bufferView: 0, componentType: 5126, count: 4, type: 'VEC3', min: [0, 0, 0], max: [.03, .02, .01] }, { bufferView: 1, componentType: 5123, count: 12, type: 'SCALAR' }],
+  }));
+  const text = Buffer.concat([json, Buffer.alloc((4 - json.length % 4) % 4, ' ')]), head = (...v: number[]) => Buffer.from(new Uint32Array(v).buffer);
+  return Buffer.concat([head(0x46546c67, 2, 28 + text.length + bin.length, text.length, 0x4e4f534a), text, head(bin.length, 0x004e4942), bin]);
+}
+test('Gleiche Formen kommen als ein Bauteil, auf Wunsch getrennt', async ({ page }) => {
+  await open(page);
+  await page.locator('#upload').setInputFiles({ name: 'karren.glb', mimeType: 'model/gltf-binary', buffer: wheels() });
+  await expect(page.getByText('Gleiche Formen sind zu je einem Bauteil zusammengefasst: 2 × Laufrad.')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('link', { name: 'Einzeln prüfen' }).click();
+  const line = page.getByRole('row', { name: /2 × Laufrad/ });
+  await line.click();
+  const side = page.getByRole('complementary', { name: 'Entscheidung' });
+  await expect(side.getByText('Laufrad_R')).toBeVisible();
+  await shot(page, 'gleiche-formen');
+  await side.getByText('Getrennt lassen').click();
+  await expect(line).toContainText('Getrennt in 2');
+  await expect(side.getByText('Zuordnen')).toHaveCount(0);
+  await side.getByText('Ein Bauteil', { exact: true }).click();
+  await expect(line).toContainText('Neu anlegen');
+  await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+  // Zwei Einbauorte, ein Bauteil, ein Punkt im Abgleich
+  await expect(page.getByRole('tab', { name: /Abgleich 1$/ })).toBeVisible({ timeout: 30_000 });
+});
