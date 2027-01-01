@@ -27,7 +27,7 @@ test('Abmelden führt zur Anmeldung zurück', async ({ page }) => {
   await page.screenshot({ path: 'test-results/bilder/anmeldung.png' });
   await page.getByRole('button', { name: /Robin Maurer/ }).click();
   await page.getByRole('button', { name: /Person und Sprache/ }).click();
-  await page.getByRole('button', { name: 'Abmelden' }).click();
+  await page.getByRole('button', { name: 'Abmelden', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Wer bist du?' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Wer bist du?' })).toBeVisible();
