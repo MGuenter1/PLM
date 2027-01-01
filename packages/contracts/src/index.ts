@@ -28,7 +28,7 @@ export const AttrPatch = T.Record(T.String(), Null(AttrValue));
 /** Ansichtsregel: latest | released | as_released | date:2027-03-01 | baseline:17 */
 export const Rule = T.String({ pattern: '^(latest|released|as_released|date:\\d{4}-\\d{2}-\\d{2}|baseline:\\d+)$', default: 'latest' });
 
-export const ErrorCode = Enum('validation', 'conflict', 'locked', 'transition', 'checks_failed', 'cycle', 'duplicate', 'forbidden', 'unauthenticated', 'not_found', 'too_large', 'unavailable', 'internal');
+export const ErrorCode = Enum('validation', 'conflict', 'locked', 'transition', 'checks_failed', 'cycle', 'duplicate', 'forbidden', 'unauthenticated', 'not_found', 'too_large', 'too_many', 'unavailable', 'internal');
 export const FieldError = T.Object({ path: T.String(), code: T.String(), message: Label });
 /** Antwort bei jedem Fehler. conflict: current = aktueller Stand zum Zusammenführen. */
 export const Problem = T.Object({ code: ErrorCode, status: T.Integer(), message: Label, fields: T.Optional(T.Array(FieldError)), current: T.Optional(T.Unknown()), requestId: T.String() });
@@ -124,7 +124,7 @@ export const BulkChange = T.Object({ selection: T.Object({ revisionIds: T.Option
 const SkippedBy = T.Partial(T.Object({ unchanged: T.Integer(), locked: T.Integer(), in_review: T.Integer(), forbidden: T.Integer(), invalid: T.Integer() }));
 export const BulkPreview = T.Object({ token: T.String({ description: 'gilt nur, solange sich nichts geändert hat' }), total: T.Integer(), direct: T.Integer(), newRevisions: T.Integer(), skipped: T.Integer(), skippedBy: SkippedBy, errors: T.Array(T.Object({ partId: Id, fields: T.Array(FieldError) }), { description: 'die ersten 100 Teile, deren neue Werte nicht passen' }), samples: T.Array(T.Object({ part: PartRow, before: T.Record(T.String(), Null(AttrValue)), after: T.Record(T.String(), Null(AttrValue)) })) });
 export const BulkResult = T.Object({ changed: T.Integer(), newRevisions: T.Integer(), skipped: T.Optional(T.Integer({ description: 'nur beim Rückgängigmachen: inzwischen anders geändert und deshalb stehen gelassen' })), changeId: T.Optional(Id), undoToken: T.Optional(T.String()) });
-export const EventRow = T.Object({ id: Id, at: Instant, actorId: Null(Id), objectType: T.String(), objectId: T.String(), partId: T.Optional(Id), action: T.String(), before: T.Optional(T.Unknown()), after: T.Optional(T.Unknown()), changeId: T.Optional(Id), note: T.Optional(T.String()) });
+export const EventRow = T.Object({ id: Id, at: Instant, actorId: Null(Id), objectType: T.String(), objectId: T.String(), partId: T.Optional(Id), action: T.String(), before: T.Optional(T.Unknown()), after: T.Optional(T.Unknown()), changeId: T.Optional(Id), note: T.Optional(T.String()), hidden: T.Optional(T.Boolean({ description: 'betrifft einen gesperrten Bereich: nur Zeitpunkt, Person und Art' })) });
 export const RevisionCompare = T.Object({ attributes: T.Array(T.Object({ key: Key, left: Null(AttrValue), right: Null(AttrValue) })), ebom: T.Array(T.Unsafe<CompareRow>(T.Object({}, { additionalProperties: true }))), geometry: T.Object({ changed: T.Boolean(), leftDesignRevisionId: T.Optional(Id), rightDesignRevisionId: T.Optional(Id) }) });
 
 // ---------- EBOM ----------
@@ -458,13 +458,14 @@ export const routes = {
   userList: route('GET /api/admin/users', 'user.manage', { res: T.Array(User) }),
   userCreate: route('POST /api/admin/users', 'user.manage', { body: T.Object({ displayName: T.String(), email: T.String(), roles: T.Array(T.Object({ roleKey: Key, areaId: Null(Id) })) }), res: User }),
   userSave: route('PUT /api/admin/users/:id', 'user.manage', { params: IdP, body: T.Object({ active: T.Boolean(), roles: T.Array(T.Object({ roleKey: Key, areaId: Null(Id) })) }), res: User }),
+  userInvite: route('POST /api/admin/users/:id/invite', 'user.manage', { params: IdP, res: T.Object({ secret: T.String({ description: 'nur in dieser einen Antwort enthalten, gehört in die Adresse /einladung#<secret>' }), expiresAt: Instant }) }),
   roleSave: route('PUT /api/admin/roles/:key', 'user.manage', { params: T.Object({ key: Key }), body: Role, res: Role }),
   areaSave: route('POST /api/admin/areas', 'user.manage', { body: T.Composite([T.Partial(T.Pick(Area, ['id'])), T.Omit(Area, ['id'])]), res: Area }),
   tokenList: route('GET /api/admin/tokens', 'user.manage', { res: T.Array(ApiToken) }),
   tokenCreate: route('POST /api/admin/tokens', 'user.manage', { body: T.Object({ name: T.String(), userId: Id, expiresAt: T.Optional(Instant) }), res: T.Object({ token: ApiToken, secret: Secret }) }),
   tokenRevoke: route('DELETE /api/admin/tokens/:id', 'user.manage', { params: IdP }),
   auditList: route('GET /api/admin/audit', 'system.operate', { query: T.Composite([Page, T.Object({ actorId: T.Optional(Id), objectType: T.Optional(T.String()), from: T.Optional(Day), to: T.Optional(Day) })]), res: T.Array(EventRow) }),
-  auditCheck: route('POST /api/admin/audit/check', 'system.operate', { res: T.Object({ ok: T.Boolean(), checkedEvents: T.Integer(), firstBroken: Null(Id) }) }),
+  auditCheck: route('POST /api/admin/audit/check', 'system.operate', { res: T.Object({ ok: T.Boolean(), checkedEvents: T.Integer(), firstBroken: Null(T.Integer({ description: 'erster Eintrag des ersten Abschnitts, der nicht mehr stimmt' })), sealedAt: T.Optional(Instant), seal: T.Optional(T.String({ description: 'letztes Siegel, lässt sich außerhalb des Systems aufbewahren und vergleichen' })), unsealed: T.Optional(T.Integer({ description: 'Einträge seit dem letzten Siegel' })) }) }),
   // AP15 Betrieb
   systemStatus: route('GET /api/admin/status', 'system.operate', { res: SystemStatus }),
 };

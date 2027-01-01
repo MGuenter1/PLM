@@ -5,7 +5,7 @@ export type ErrorCode = Problem['code'];
 export type Field = Static<typeof FieldError>;
 export type Text = { de: string; en?: string };
 
-const STATUS: Record<ErrorCode, number> = { validation: 422, conflict: 409, locked: 423, transition: 409, checks_failed: 422, cycle: 422, duplicate: 409, forbidden: 403, unauthenticated: 401, not_found: 404, too_large: 413, unavailable: 503, internal: 500 };
+const STATUS: Record<ErrorCode, number> = { validation: 422, conflict: 409, locked: 423, transition: 409, checks_failed: 422, cycle: 422, duplicate: 409, forbidden: 403, unauthenticated: 401, not_found: 404, too_large: 413, too_many: 429, unavailable: 503, internal: 500 };
 const DEFAULT: Record<ErrorCode, Text> = {
   validation: { de: 'Einige Angaben passen nicht. Bitte die markierten Felder prüfen.', en: 'Some values are not valid. Please check the marked fields.' },
   conflict: { de: 'Jemand anderes hat das inzwischen geändert. Bitte die beiden Stände vergleichen.', en: 'Someone else has changed this in the meantime. Please compare both versions.' },
@@ -18,6 +18,7 @@ const DEFAULT: Record<ErrorCode, Text> = {
   unauthenticated: { de: 'Bitte zuerst anmelden.', en: 'Please sign in first.' },
   not_found: { de: 'Das wurde nicht gefunden. Vielleicht wurde es gelöscht, oder der Zugriff fehlt.', en: 'This was not found. It may have been deleted, or you may not have access.' },
   too_large: { de: 'Das ist zu groß.', en: 'This is too large.' },
+  too_many: { de: 'Das waren zu viele Versuche in kurzer Zeit. Bitte einen Moment warten.', en: 'Too many attempts in a short time. Please wait a moment.' },
   unavailable: { de: 'Das ist gerade nicht verfügbar. Bitte später erneut versuchen.', en: 'This is not available right now. Please try again later.' },
   internal: { de: 'Das hat nicht geklappt. Der Fehler ist protokolliert, bitte erneut versuchen.', en: 'Something went wrong. The error has been logged, please try again.' },
 };
