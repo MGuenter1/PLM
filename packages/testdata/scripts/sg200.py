@@ -5,13 +5,11 @@ Eingabe: <plan.json> mit Gruppen und Einbauorten aus sg200-data.ts. Ausgabe: <st
 """
 import json, math, sys
 from OCP.BRep import BRep_Builder, BRep_Tool
-from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire, BRepBuilderAPI_Transform
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
 from OCP.BRepGProp import BRepGProp
-from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol, BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus
 from OCP.GC import GC_MakeArcOfCircle
 from OCP.GProp import GProp_GProps
@@ -23,7 +21,7 @@ from OCP.STEPControl import STEPControl_Controller, STEPControl_StepModelType
 from OCP.TCollection import TCollection_ExtendedString
 from OCP.TDataStd import TDataStd_Name
 from OCP.TDocStd import TDocStd_Document
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED
+from OCP.TopAbs import TopAbs_EDGE
 from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Compound
@@ -174,58 +172,13 @@ SHAPES = {
 }
 
 # ---------- Vernetzen ----------
-COARSE = {'100210', '100211', '100217', '100311', '100413', '100512'}   # viele Rundungen und Kugeln
-def normal_at(surface, uv):
-    p, du, dv = gp_Pnt(), gp_Vec(), gp_Vec(); surface.D1(uv.X(), uv.Y(), p, du, dv); n = du.Crossed(dv)
-    return (n.X() / n.Magnitude(), n.Y() / n.Magnitude(), n.Z() / n.Magnitude()) if n.Magnitude() > 1e-9 else None
-def mesh(shape, size, angle):
-    BRepMesh_IncrementalMesh(shape, min(.15, max(.01, size / 2000)), False, angle, False)
-    P, N, I, lines, owners = [], [], [], [], {}
-    e = TopExp_Explorer(shape, TopAbs_FACE)
-    while e.More():
-        face, loc = TopoDS.Face(e.Current()), TopLoc_Location(); tri = BRep_Tool.Triangulation_s(face, loc); move = loc.Transformation(); surface = BRepAdaptor_Surface(face)
-        base, flip = len(P), face.Orientation() == TopAbs_REVERSED
-        for i in range(1, tri.NbNodes() + 1):
-            q = tri.Node(i).Transformed(move); P.append((q.X(), q.Y(), q.Z()))
-            n = normal_at(surface, tri.UVNode(i)); N.append(tuple(-v for v in n) if n and flip else n)
-        for i in range(1, tri.NbTriangles() + 1):
-            a, b, c = tri.Triangle(i).Get(); a, b, c = (a, c, b) if flip else (a, b, c); I += [base + a - 1, base + b - 1, base + c - 1]
-        k = TopExp_Explorer(face, TopAbs_EDGE)
-        while k.More():
-            edge = TopoDS.Edge(k.Current()); poly = None if BRep_Tool.Degenerated_s(edge) else BRep_Tool.PolygonOnTriangulation_s(edge, tri, loc)
-            if poly:
-                nodes = [base + poly.Node(i) - 1 for i in range(1, poly.NbNodes() + 1)]
-                known = next((o for o in owners.setdefault(hash(edge), []) if o[0].IsSame(edge)), None)
-                if known: known[1].append(nodes)
-                else: owners[hash(edge)].append((edge, [nodes]))
-            k.Next()
-        e.Next()
-    # An Polen einer Kugel gibt es keine Flächenrichtung: dort gilt der Mittelwert der Dreiecke
-    fill = {}
-    for t in range(0, len(I), 3):
-        a, b, c = (P[v] for v in I[t:t + 3]); u, w = [b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)]
-        n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
-        for v in I[t:t + 3]:
-            if N[v] is None: fill[v] = [x + y for x, y in zip(fill.get(v, (0, 0, 0)), n)]
-    for v, n in fill.items(): l = math.hypot(*n) or 1; N[v] = tuple(x / l for x in n)
-    # Sichtbar sind Kanten zwischen zwei Flächen mit deutlichem Knick, keine Nähte und keine weichen Übergänge
-    for group in owners.values():
-        for edge, sides in group:
-            if len(sides) != 2: continue
-            m = [N[s[len(s) // 2]] for s in sides]
-            if sum(a * b for a, b in zip(*m)) < math.cos(math.radians(15)): lines.append(sides[0])
-    r = lambda rows, d: [round(v, d) for row in rows for v in row]
-    return {'positions': r(P, 5), 'normals': r(N, 5), 'indices': I, 'lines': lines}
-
-def main(plan_file, step_file, mesh_file):
-    plan, shapes, out = json.load(open(plan_file)), {}, {}
+def main(plan_file, step_file, forms_file):
+    plan, shapes = json.load(open(plan_file)), {}
     for name, build in SHAPES.items():
         s = shapes[name] = build()
         if not BRepCheck_Analyzer(s).IsValid(): raise SystemExit(f'Form {name} ist fehlerhaft')
-        v, a = GProp_GProps(), GProp_GProps(); BRepGProp.VolumeProperties_s(s, v); BRepGProp.SurfaceProperties_s(s, a); c = v.CentreOfMass()
+        v = GProp_GProps(); BRepGProp.VolumeProperties_s(s, v)
         if v.Mass() <= 0: raise SystemExit(f'Form {name} hat kein Volumen')
-        out[name] = {'volume': round(v.Mass(), 3), 'area': round(a.Mass(), 3), 'centroid': [round(c.X(), 4) + 0., round(c.Y(), 4) + 0., round(c.Z(), 4) + 0.], **mesh(s, max(1, a.Mass() ** .5 / 2), .45 if name in COARSE else .28)}
-    json.dump(out, open(mesh_file, 'w'))
 
     doc = TDocStd_Document(TCollection_ExtendedString('sg200')); tool, colors = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()), XCAFDoc_DocumentTool.ColorTool_s(doc.Main()); tool.SetAutoNaming_s(False)
     named = lambda label, text: TDataStd_Name.Set_s(label, TCollection_ExtendedString(text, True))
@@ -241,6 +194,9 @@ def main(plan_file, step_file, mesh_file):
     STEPControl_Controller.Init_s()
     for key_, value in (('write.step.schema', 'AP242DIS'), ('write.step.product.name', 'sg200')): Interface_Static.SetCVal_s(key_, value)
     Interface_Static.SetIVal_s('write.surfacecurve.mode', 0)
-    w = STEPCAFControl_Writer(); w.SetNameMode(True); w.SetColorMode(True); w.Transfer(doc, STEPControl_StepModelType.STEPControl_AsIs); w.Write(step_file)
+    # Zweite Datei mit allen Formen, auch den früheren Fassungen: daraus entstehen Anzeigepakete und Merkmale
+    every = TDocStd_Document(TCollection_ExtendedString('formen')); free = XCAFDoc_DocumentTool.ShapeTool_s(every.Main()); free.SetAutoNaming_s(False)
+    for name, s in shapes.items(): named(free.AddShape(s, False), name)
+    for d, file in ((doc, step_file), (every, forms_file)): w = STEPCAFControl_Writer(); w.SetNameMode(True); w.SetColorMode(True); w.Transfer(d, STEPControl_StepModelType.STEPControl_AsIs); w.Write(file)
 
 main(*sys.argv[1:4])

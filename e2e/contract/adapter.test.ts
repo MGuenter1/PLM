@@ -76,9 +76,10 @@ describe.each(adapters)('Zugang %s', (_, open) => {
     const linked = await client.call('designParts', { id: top.id, body: { version: top.version, parts: [{ partId: s.system.part['100110']!, role: 'primary' }] } });
     expect(linked).toEqual(await client.call('designGet', { id: top.id, body: {} }));
     expect(linked.parts).toEqual([{ partId: s.system.part['100110'], role: 'primary' }]);
-    // Ohne exakte Merkmale kommt ein Fehler, dann misst der Viewer am Netz
     const { shapes } = await client.call('scene', { id: screw.latestRevisionId, body: {} });
-    expect(await problem(client.call('features', { id: shapes[0]!.geometryId, body: {} }))).toMatchObject({ code: 'not_found' });
+    expect((await client.call('features', { id: shapes[0]!.geometryId, body: {} })).edges.length).toBeGreaterThan(2);
+    // Ohne exakte Merkmale kommt ein Fehler, dann misst der Viewer am Netz
+    expect(await problem(client.call('features', { id: 999_999, body: {} }))).toMatchObject({ code: 'not_found' });
   });
   it('liest eine 3D-Datei ein: Auftrag, Bericht, Bestätigung, exakte Merkmale', async () => {
     const { client } = s, bytes = new Uint8Array([1, 2, 3]), file = await client.upload(new Blob([bytes]), 'halter.step'), [area] = (await client.call('configGet', { body: {} })).areas;

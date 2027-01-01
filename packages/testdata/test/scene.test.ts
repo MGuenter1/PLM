@@ -23,7 +23,7 @@ describe('3D-Dateien des Getriebes', () => {
   it('halten je Stufe Dreiecke, Hüllquader und Abweichung ein', async () => {
     await MeshoptDecoder.ready;
     for (const pack of assets.index.packs) {
-      const nodes = (await io.readBinary(await assets.read(pack.file))).getRoot().listNodes(), name = (n: number) => nodes.find(x => x.getName() === `${n}:${pack.level}`)!;
+      const nodes = (await io.readBinary(await assets.read(pack.file))).getRoot().listNodes(), name = (n: number) => nodes.find(x => x.getMesh()?.getName() === `${n}:${pack.level}`)!;
       for (const [i, s] of assets.index.shapes.entries()) {
         const mesh = name(i).getMesh()!.listPrimitives()[0]!, spots = mesh.getAttribute('POSITION')!, m = name(i).getWorldMatrix(), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], at = [0, 0, 0];
         expect(mesh.getIndices()!.getCount() / 3).toBe(s.triangles[pack.level]);
@@ -31,7 +31,7 @@ describe('3D-Dateien des Getriebes', () => {
         const slack = s.deviation[pack.level]! + .01;
         for (let a = 0; a < 3; a++) { expect(Math.abs(lo[a]! - s.bbox[a]!), `${s.key} Stufe ${pack.level}`).toBeLessThanOrEqual(slack); expect(Math.abs(hi[a]! - s.bbox[a + 3]!), `${s.key} Stufe ${pack.level}`).toBeLessThanOrEqual(slack); }
       }
-      expect(nodes.filter(n => n.getName().endsWith(':edges')).length > 0).toBe(pack.level === 0);
+      expect(nodes.filter(n => n.getMesh()?.getName().endsWith(':edges')).length > 0).toBe(pack.level === 0);
     }
     for (const s of assets.index.shapes) { expect(s.triangles[0]).toBeGreaterThanOrEqual(s.triangles[1]!); expect(s.triangles[1]).toBeGreaterThanOrEqual(s.triangles[2]!); expect(s.deviation[0]).toBe(0); }
   });

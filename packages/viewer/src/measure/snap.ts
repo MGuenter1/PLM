@@ -34,6 +34,9 @@ export function snap(stage: Stage, geometry: ShapeGeometry, hit: Hit, probe: Pro
   const deepest = hit.distance + 36 * hit.distance / probe.pixels;
   const pixelsOf = (p: Vec3): number => { const e = sub(p, o), t = dot(e, d) / dot(d, d); return t <= 0 || t > deepest ? Infinity : length(sub(e, scale(d, t))) * grow * probe.pixels / t; };
 
+  // Auch in Blickrichtung nahe Kanten sind verdeckt, wenn sie spürbar unter der getroffenen Fläche liegen, etwa die Laufbahn im Kugellager.
+  const facing = Math.sign(dot(hit.normal, D)) || 1, buried = 12 * hit.distance / probe.pixels, covered = (p: Vec3): boolean => dot(sub(add(place(p), shift), hit.point), hit.normal) * facing > buried;
+
   const edgeElement = (e: Edge, near: Vec3): Element => {
     const exact = e.exact && rigid, path = geometry.path(e).map(place), at = place(near), radius = e.radius === undefined ? undefined : e.radius * grow, base = { ...common, exact, path, length: e.length * grow };
     if (e.kind === 'line') { const a = place(e.start), u = normalize(sub(place(e.end), a)); return { ...base, kind: 'line', point: a, direction: u, at: add(a, scale(u, dot(sub(at, a), u))) }; }
@@ -43,7 +46,7 @@ export function snap(stage: Stage, geometry: ShapeGeometry, hit: Hit, probe: Pro
   if (geometry.mesh) {
     if (mode === 'distance') {
       let best = VERTEX, corner: { p: Vec3; exact: boolean } | null = null;
-      for (const e of geometry.edges) if (!e.closed) for (const p of [e.start, e.end]) { const x = pixelsOf(p) + (e.kind === 'line' && e.exact ? 0 : 0.5); if (x < best) { best = x; corner = { p, exact: e.exact && e.kind === 'line' }; } }
+      for (const e of geometry.edges) if (!e.closed) for (const p of [e.start, e.end]) { const x = pixelsOf(p) + (e.kind === 'line' && e.exact ? 0 : 0.5); if (x < best && !covered(p)) { best = x; corner = { p, exact: e.exact && e.kind === 'line' }; } }
       if (corner) { const p = place(corner.p); return { ...common, kind: 'point', point: p, at: p, exact: corner.exact && rigid, path: [] }; }
     }
     const { positions: P, indices: I } = geometry.mesh, A = dot(d, d), reach = mode === 'length' ? EDGE * 2 : EDGE, found: { s: number; px: number; near: Vec3 }[] = [];
@@ -55,7 +58,7 @@ export function snap(stage: Stage, geometry: ShapeGeometry, hit: Hit, probe: Pro
       if (px < reach) found.push({ s, px, near: [ax + vx * k, ay + vy * k, az + vz * k] });
     }
     found.sort((a, b) => a.px - b.px);
-    for (const f of found) { const e = geometry.edgeOf(f.s); if (!e) continue; const x = edgeElement(e, f.near); if (suits(mode, x) && !(mode === 'angle' && x.kind === 'circle')) return x; }
+    for (const f of found) { const e = geometry.edgeOf(f.s); if (!e || covered(f.near)) continue; const x = edgeElement(e, f.near); if (suits(mode, x) && !(mode === 'angle' && x.kind === 'circle')) return x; }
   }
   if (mode === 'length') return null;
 

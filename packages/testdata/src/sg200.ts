@@ -53,8 +53,9 @@ export async function installSg200(db: Db, { assets, files }: { assets?: Assets;
         if (files) { const saved = await files.put(await assets.read(f.file)); if (saved.sha256 !== f.sha256) throw new Error(`Beispieldatei ${f.file} ist beschädigt`); }
         load.insert('blob', { sha256: f.sha256, size: f.bytes, media_type: f.media, created_at: '2026-01-05T08:00:00Z' });
       }
+      const features = JSON.parse(new TextDecoder().decode(await assets.read('merkmale.json'))) as Record<string, unknown>;
       for (const [at, s] of assets.index.shapes.entries()) geometry.set(s.key, load.insert('geometry', {
-        shape_hash: s.hash, thumbnail_sha256: s.thumbnail, bbox: `{${s.bbox.join(',')}}`, volume: s.volume, area: s.area, centroid: `{${s.centroid.join(',')}}`, exact: s.exact, features: null,
+        shape_hash: s.hash, thumbnail_sha256: s.thumbnail, bbox: `{${s.bbox.join(',')}}`, volume: s.volume, area: s.area, centroid: `{${s.centroid.join(',')}}`, exact: s.exact, features: features[s.key],
         lods: assets.index.packs.map(p => ({ level: p.level, sha256: p.sha256, at, triangles: s.triangles[p.level], bytes: p.bytes, deviation: s.deviation[p.level] })),
       }));
     }

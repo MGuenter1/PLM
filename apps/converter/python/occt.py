@@ -51,6 +51,10 @@ def read(path, kind):
     else:
         from OCP.IGESCAFControl import IGESCAFControl_Reader
         reader = IGESCAFControl_Reader()
+    if kind == 'iges':
+        # Jede Zeile trägt in Spalte 73 ihren Abschnitt, die erste ist der Vorspann
+        with open(path, 'rb') as f: head = f.read(73)
+        if len(head) < 73 or head[72:73] not in (b'S', b'C', b'B'): raise Unreadable('unreadable')
     reader.SetNameMode(True); reader.SetColorMode(True)
     if reader.ReadFile(path) != IFSelect_ReturnStatus.IFSelect_RetDone: raise Unreadable('unreadable')
     say(progress=.25, step='read')
@@ -66,7 +70,7 @@ class Tree:
         self.tool, self.colors, self.kinds = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()), XCAFDoc_DocumentTool.ColorTool_s(doc.Main()), (XCAFDoc_ColorType.XCAFDoc_ColorSurf, XCAFDoc_ColorType.XCAFDoc_ColorGen)
         self.Label, self.Sequence = TDF_Label, Sequence_TDF_Label
         self.names, self.uses = products(path) if kind == 'step' else ({}, {})
-        self.models, self.shapes, self.known = [], [], {}
+        self.models, self.shapes, self.known, self.loose = [], [], {}, kind == 'iges'
         free = Sequence_TDF_Label(); self.tool.GetFreeShapes(free); roots = [free.Value(i) for i in range(1, free.Length() + 1)]
         if not roots: raise Unreadable('empty')
         used = {c for list_ in self.uses.values() for _, _, c in list_}; tops = [d for d in self.names if d not in used]
@@ -111,7 +115,17 @@ class Tree:
                 model['children'].append(entry)
         else:
             shape = self.tool.GetShape_s(label)
-            if not shape.IsNull():
+            pieces = bodies(shape) if self.loose and not shape.IsNull() else []
+            if len(pieces) > 1:
+                # IGES kennt meist nur Gruppen von Flächen. Jeder Körper wird ein eigenes Teil, Namen dafür stehen nicht in der Datei.
+                color = self.color(label, shape)
+                for n, piece in enumerate(pieces, 1):
+                    title = f"{model['name']} Körper {n}"
+                    model['children'].append({'model': len(self.models), 'name': title, 'id': '', 'transform': [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]})
+                    part = {'name': title, 'id': '', 'shape': len(self.shapes), 'children': []}; self.models.append(part); self.shapes.append(piece)
+                    shade = self.color(label, piece) or self.face_color(label, piece) or color
+                    if shade: part['color'] = shade
+            elif not shape.IsNull():
                 model['shape'] = len(self.shapes); self.shapes.append(shape)
                 color = self.color(label, shape) or self.face_color(label, shape)
                 if color: model['color'] = color
@@ -135,6 +149,23 @@ class Tree:
             if count: return max(count, key=count.get)
 
 # ---------- Eine Form: exakte Maße, Merkmale, Netz ----------
+def bodies(shape):
+    """Zerlegt eine Form aus IGES in ihre Körper: nach den Gruppen der Datei, sonst nach geschlossenen Hüllen"""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Sewing
+    from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS, TopoDS_Iterator
+    if shape.ShapeType() != TopAbs_COMPOUND: return [shape]
+    parts, it = [], TopoDS_Iterator(shape)
+    while it.More():
+        if TopExp_Explorer(it.Value(), TopAbs_FACE).More(): parts.append(it.Value())
+        it.Next()
+    if len(parts) == 1: return bodies(parts[0])
+    if parts and all(p.ShapeType() in (TopAbs_COMPOUND, TopAbs_SOLID) for p in parts): return [b for p in parts for b in bodies(p)]
+    sewing = BRepBuilderAPI_Sewing(1e-3); sewing.Add(shape); sewing.Perform(); shells, e = [], TopExp_Explorer(sewing.SewedShape(), TopAbs_SHELL)
+    while e.More(): shells.append(TopoDS.Shell(e.Current())); e.Next()
+    return shells if len(shells) > 1 and all(BRep_Tool.IsClosed_s(x) for x in shells) else [shape]
 SMOOTH = math.cos(math.radians(15))
 def finish(shape):
     """Lose Flächen, wie sie IGES liefert, zu einem Körper zusammennähen"""
@@ -187,7 +218,7 @@ def geometry(shape):
             a, b, c3 = tri.Triangle(i).Get(); I.extend((base + a - 1, base + c3 - 1, base + b - 1) if flip else (base + a - 1, base + b - 1, base + c3 - 1))
         g = GProp_GProps(); BRepGProp.SurfaceProperties_s(face, g); part, m = abs(g.Mass()), g.CentreOfMass(); x, y, z = m.X(), m.Y(), m.Z()
         for k, v in enumerate((part * part, part * x * y * z, part * x * x * y, part * y * y * z, part * z * z * x)): sums[k] += v
-        surface = BRepAdaptor_Surface(face); kind = kinds.get(surface.GetType(), 'other'); f = {'kind': kind, 'triangles': [first, len(I) // 3], 'area': round(part, 4)}
+        surface = BRepAdaptor_Surface(face); kind = kinds.get(surface.GetType(), 'other'); f = {'kind': kind, 'triangles': [first, len(I) // 3 - first], 'area': round(part, 4)}
         point = lambda p: rounded((p.X(), p.Y(), p.Z()), 6)
         if kind == 'plane':
             pl = surface.Plane(); d = pl.Axis().Direction(); s = (-1 if flip else 1) * (1 if pl.Direct() else -1)
@@ -218,7 +249,7 @@ def geometry(shape):
             first = len(lines) // 2
             for i in range(1, len(sides[0])): lines.extend((sides[0][i - 1], sides[0][i]))
             curve = BRepAdaptor_Curve(edge); kind = {Curve.GeomAbs_Line: 'line', Curve.GeomAbs_Circle: 'circle'}.get(curve.GetType(), 'other')
-            f = {'kind': kind, 'segments': [first, len(lines) // 2], 'start': point(curve.Value(curve.FirstParameter())), 'end': point(curve.Value(curve.LastParameter())), 'length': round(GCPnts_AbscissaPoint.Length_s(curve), 6)}
+            f = {'kind': kind, 'segments': [first, len(lines) // 2 - first], 'start': point(curve.Value(curve.FirstParameter())), 'end': point(curve.Value(curve.LastParameter())), 'length': round(GCPnts_AbscissaPoint.Length_s(curve), 6)}
             if kind == 'circle': f['center'] = point(curve.Circle().Location()); f['radius'] = round(curve.Circle().Radius(), 6)
             edges.append(f)
     J = body.MatrixOfInertia()

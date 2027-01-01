@@ -234,7 +234,7 @@ export const Scene = T.Object({
 });
 export type Scene = Static<typeof Scene>;
 const Vec3 = T.Array(T.Number(), { minItems: 3, maxItems: 3 });
-/** Exakte Merkmale zum Messen, Bereiche beziehen sich auf Stufe 0. */
+/** Exakte Merkmale zum Messen. `triangles` und `segments` sind [Beginn, Anzahl] in Stufe 0. */
 export const Features = T.Object({
   faces: T.Array(T.Object({ kind: Enum('plane', 'cylinder', 'cone', 'sphere', 'torus', 'other'), triangles: T.Tuple([T.Integer(), T.Integer()]), origin: T.Optional(Vec3), axis: T.Optional(Vec3), radius: T.Optional(T.Number()), area: T.Number() })),
   edges: T.Array(T.Object({ kind: Enum('line', 'circle', 'other'), segments: T.Tuple([T.Integer(), T.Integer()]), start: T.Optional(Vec3), end: T.Optional(Vec3), center: T.Optional(Vec3), radius: T.Optional(T.Number()), length: T.Number() })),

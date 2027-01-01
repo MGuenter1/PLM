@@ -6,85 +6,64 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Document, NodeIO, type Primitive } from '@gltf-transform/core';
-import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
+import { Document, NodeIO } from '@gltf-transform/core';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { buildLevels, simplifierReady } from '../../viewer/src/mesh/levels.ts';
 import { weld, type Mesh } from '../../viewer/src/mesh/weld.ts';
 import type { AssetIndex, ShapeInfo } from '../src/assets.ts';
 import { colorOf, ENVIRONMENT, GROUPS, matrix, PARTS, PLACES } from '../src/sg200.ts';
-import { picture, type Solid } from './picture.ts';
+import { finish, fromExact, type ExactModel } from '../../convert/src/index.ts';
 
-type Raw = Solid & { volume: number; area: number; centroid: number[] };
 const python = process.argv[2] ?? 'python3', target = new URL('../assets/', import.meta.url).pathname, work = mkdtempSync(join(tmpdir(), 'sg200-'));
 rmSync(target, { recursive: true, force: true }); mkdirSync(target, { recursive: true });
 await Promise.all([MeshoptEncoder.ready, simplifierReady()]);
 
-// ---------- Exakte Körper, STEP und Vernetzung ----------
+// ---------- Exakte Körper und STEP ----------
 const nameOf = (nr: string) => { const p = PARTS.find(d => d.nr === nr); return nr === ENVIRONMENT.nr ? ENVIRONMENT.name : p?.name ?? { '100212': 'Zylinderschraube ISO 4762 M10×40 – 8.8', '100215': 'Zylinderschraube ISO 4762 M5×16 – 8.8', '100312': 'Radialwellendichtring 25×40×7 – NBR', '100513': 'Radialwellendichtring 40×62×7 – NBR' }[nr]!; };
-const label = (nr: string) => `${nr} ${nameOf(nr)}`, used = [...new Set(PLACES.map(p => p.nr))];
-const groupLabel = (g: (typeof GROUPS)[number]) => 'part' in g ? label(g.part) : g.name;
+const used = [...new Set(PLACES.map(p => p.nr))], groupName = (g: (typeof GROUPS)[number]) => 'part' in g ? nameOf(g.part) : g.name;
 writeFileSync(join(work, 'plan.json'), JSON.stringify({
-  parts: used.map(nr => ({ nr, name: label(nr), color: colorOf(nr) })),
-  groups: [{ key: '100100', name: label('100100') }, ...GROUPS.map(g => ({ key: g.key, name: groupLabel(g) }))],
+  parts: used.map(nr => ({ nr, name: `${nr}|${nameOf(nr)}`, color: colorOf(nr) })),
+  groups: [{ key: '100100', name: `100100|${nameOf('100100')}` }, ...GROUPS.map(g => ({ key: g.key, name: `${'part' in g ? g.part : ''}|${groupName(g)}` }))],
   components: [
-    ...GROUPS.map(g => ({ parent: 'parent' in g ? g.parent : '100100', child: g.key, name: `${groupLabel(g)}:1`, matrix: matrix(g.at) })),
-    ...PLACES.map(p => ({ parent: p.group, child: p.nr, name: `${label(p.nr)}:${p.n}`, matrix: matrix(p.at, p.turn) })),
+    ...GROUPS.map(g => ({ parent: 'parent' in g ? g.parent : '100100', child: g.key, name: `${groupName(g)}:1`, matrix: matrix(g.at) })),
+    ...PLACES.map(p => ({ parent: p.group, child: p.nr, name: `${nameOf(p.nr)}:${p.n}`, matrix: matrix(p.at, p.turn) })),
   ],
 }));
-execFileSync(python, [new URL('sg200.py', import.meta.url).pathname, join(work, 'plan.json'), join(target, 'sg200.step'), join(work, 'netze.json')], { stdio: 'inherit' });
-// Fester Zeitpunkt im Kopf. Nur die Reihenfolge der Farben in der STEP-Datei schwankt von Lauf zu Lauf, alle anderen Dateien bleiben gleich.
-writeFileSync(join(target, 'sg200.step'), readFileSync(join(target, 'sg200.step'), 'utf8').replace(/(FILE_NAME\('[^']*',')[^']*/, '$12026-01-05T08:00:00').replace(/FILE_NAME\('[^']*'/, "FILE_NAME('sg200.step'"));
-const raw = JSON.parse(readFileSync(join(work, 'netze.json'), 'utf8')) as Record<string, Raw>, keys = Object.keys(raw);
+execFileSync(python, [new URL('sg200.py', import.meta.url).pathname, join(work, 'plan.json'), join(target, 'sg200.step'), join(work, 'formen.step')], { stdio: 'inherit' });
+// Nummer und Name stehen wie bei einem CAD-System getrennt. Fester Zeitpunkt im Kopf. Nur die Reihenfolge der Farben schwankt von Lauf zu Lauf.
+writeFileSync(join(target, 'sg200.step'), readFileSync(join(target, 'sg200.step'), 'utf8')
+  .replace(/PRODUCT\('([^']*)',\s*'([^']*)'/g, (_, full: string) => { const [nr, name] = full.replace(/\r?\n/g, '').split('|'); return `PRODUCT('${nr || name}','${name}'`; })
+  .replace(/(FILE_NAME\('[^']*',')[^']*/, '$12026-01-05T08:00:00').replace(/FILE_NAME\('[^']*'/, "FILE_NAME('sg200.step'"));
 
-// ---------- Drei Stufen je Form und ein Paket je Stufe ----------
+// ---------- Aufbereiten wie beim Einlesen: dieselben Kennungen, Stufen, Bilder und exakten Merkmale ----------
+execFileSync(python, ['-I', new URL('../../../apps/converter/python/occt.py', import.meta.url).pathname, join(work, 'formen.step'), work, 'step', '4'], { stdio: 'inherit' });
+const raw = fromExact(JSON.parse(readFileSync(join(work, 'modell.json'), 'utf8')) as ExactModel, readFileSync(join(work, 'netze.bin')));
+const meshes3d = raw.shapes.slice();   // nach dem Aufbereiten sind die Netze dort weg
+for (const m of raw.models) if (m.shape >= 0) m.color = colorOf(m.name.slice(0, 6));
 const sha = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex'), round = (v: number, d = 4) => Math.round(v * 10 ** d) / 10 ** d + 0;
-const io = new NodeIO().registerExtensions([KHRMeshQuantization, EXTMeshoptCompression]).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
-const levels = keys.map(k => buildLevels(weld(raw[k]!.positions, raw[k]!.normals, raw[k]!.indices)));
-/** Rahmen einer Form. Alle Stufen und die Kanten benutzen denselben, damit sie genau aufeinander liegen. */
-const frames = levels.map(l => { const p = l.meshes[0].positions, lo = [0, 1, 2].map(a => p.reduce((m, v, i) => i % 3 === a ? Math.min(m, v) : m, Infinity)), hi = [0, 1, 2].map(a => p.reduce((m, v, i) => i % 3 === a ? Math.max(m, v) : m, -Infinity)); return { lo, hi, size: Math.max(...hi.map((h, a) => h - lo[a]!)) }; });
-
-function addMesh(doc: Document, name: string, frame: (typeof frames)[number], positions: ArrayLike<number>, normals: ArrayLike<number> | null, indices: ArrayLike<number>, lines = false): void {
-  const buffer = doc.getRoot().listBuffers()[0]!, count = positions.length / 3, grid = new Uint16Array(count * 3);
-  for (let i = 0; i < grid.length; i++) grid[i] = Math.round((positions[i]! - frame.lo[i % 3]!) / frame.size * 65535);
-  const small = count < 65536 ? Uint16Array.from(indices) : Uint32Array.from(indices);
-  const primitive: Primitive = doc.createPrimitive().setMode(lines ? 1 : 4).setIndices(doc.createAccessor().setType('SCALAR').setArray(small).setBuffer(buffer)).setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(grid).setNormalized(true).setBuffer(buffer));
-  if (normals) primitive.setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(Int8Array.from(normals, v => Math.round(v * 127))).setNormalized(true).setBuffer(buffer));
-  // Der Knoten rechnet das Raster zurück in Millimeter
-  doc.getRoot().getDefaultScene()!.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(primitive)).setTranslation(frame.lo as [number, number, number]).setScale([frame.size, frame.size, frame.size]));
+const blobs = new Map<string, Uint8Array>(), packs: AssetIndex['packs'] = [], files: AssetIndex['files'] = [];
+const save = (file: string, data: Uint8Array, media: string) => { writeFileSync(join(target, file), data); const entry = { file, sha256: sha(data), bytes: data.byteLength, media }; files.push(entry); return entry; };
+const result = await finish(raw, { known: async () => new Set(), save: async bytes => { const id = sha(bytes); blobs.set(id, bytes); return id; }, progress: () => {} });
+const forms = raw.models.filter(m => m.shape >= 0).map(m => ({ key: m.name, shape: m.shape, ...result.shapes[m.shape]! })).sort((a, b) => a.ready!.lods[0]!.at - b.ready!.lods[0]!.at), keys = forms.map(f => f.key);
+for (const level of [0, 1, 2] as const) {
+  const used = new Set(forms.map(f => f.ready!.lods[level]!.sha256));
+  if (used.size !== 1 || forms.some((f, i) => f.ready!.lods[level]!.at !== i)) throw new Error('Das Getriebe passt nicht mehr in ein Paket je Stufe');
+  const { file, sha256, bytes } = save(`sg200-${level}.glb`, blobs.get([...used][0]!)!, 'model/gltf-binary');
+  packs.push({ level, file, sha256, bytes });
 }
+const shapes: ShapeInfo[] = forms.map(f => ({
+  key: f.key, hash: f.hash, volume: round(f.volume!, 3), area: round(f.area, 3), centroid: f.centroid.map(v => round(v)), exact: true, bbox: f.bbox.map(v => round(v, 5)),
+  triangles: f.ready!.lods.map(l => l.triangles), deviation: f.ready!.lods.map(l => round(l.deviation)), thumbnail: save(`${f.key}.png`, blobs.get(f.ready!.thumbnail)!, 'image/png').sha256,
+}));
+writeFileSync(join(target, 'merkmale.json'), JSON.stringify(Object.fromEntries(forms.map(f => [f.key, f.ready!.features]))));
+await simplifierReady();
+const levels = forms.map(f => { const r = meshes3d[f.shape]!; return buildLevels(weld(r.positions, r.normals, r.indices)); });
 /** Reihenfolge der Dreiecke und Ecken so, dass Grafikkarte und Kompression gut damit zurechtkommen */
 function ordered(mesh: Mesh): Mesh {
   const indices = Uint32Array.from(mesh.indices), [map, count] = MeshoptEncoder.reorderMesh(indices, true, true), positions = new Float32Array(count * 3), normals = new Float32Array(count * 3);
   map.forEach((to, from) => { if (to !== 0xffffffff) for (let a = 0; a < 3; a++) { positions[to * 3 + a] = mesh.positions[from * 3 + a]!; normals[to * 3 + a] = mesh.normals[from * 3 + a]!; } });
   return { positions, normals, indices };
 }
-const packs: AssetIndex['packs'] = [], files: AssetIndex['files'] = [];
-const save = (file: string, data: Uint8Array, media: string) => { writeFileSync(join(target, file), data); const entry = { file, sha256: sha(data), bytes: data.byteLength, media }; files.push(entry); return entry; };
-for (const level of [0, 1, 2] as const) {
-  const doc = new Document(); doc.createBuffer(); doc.getRoot().setDefaultScene(doc.createScene('Formen'));
-  doc.createExtension(KHRMeshQuantization).setRequired(true);
-  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
-  keys.forEach((key, i) => {
-    const mesh = ordered(levels[i]!.meshes[level]);
-    addMesh(doc, `${i}:${level}`, frames[i]!, mesh.positions, mesh.normals, mesh.indices);
-    if (level > 0) return;
-    const spots = new Map<number, number>(), points: number[] = [], pairs: number[] = [], at = (v: number) => { if (!spots.has(v)) { spots.set(v, points.length / 3); points.push(...[0, 1, 2].map(a => raw[key]!.positions[v * 3 + a]!)); } return spots.get(v)!; };
-    for (const line of raw[key]!.lines) for (let k = 1; k < line.length; k++) pairs.push(at(line[k - 1]!), at(line[k]!));
-    if (pairs.length) addMesh(doc, `${i}:edges`, frames[i]!, points, null, pairs, true);
-  });
-  const { file, sha256, bytes } = save(`sg200-${level}.glb`, await io.writeBinary(doc), 'model/gltf-binary');
-  packs.push({ level, file, sha256, bytes });
-}
-
-const shapes: ShapeInfo[] = keys.map((key, i) => {
-  const r = raw[key]!, l = levels[i]!, f = frames[i]!, nr = key.slice(0, 6);
-  return {
-    key, hash: sha(JSON.stringify([r.positions, r.indices])), volume: r.volume, area: r.area, centroid: r.centroid, exact: true,
-    bbox: [...f.lo, ...f.hi].map(v => round(v)), triangles: l.meshes.map(m => m.indices.length / 3), deviation: l.deviation.map(v => round(v)),
-    thumbnail: save(`${key}.png`, picture(r, colorOf(nr)), 'image/png').sha256,
-  };
-});
 
 // ---------- Eine Datei, wie Blender sie ausgibt: Meter, Y nach oben, eigene Felder an den Objekten ----------
 {

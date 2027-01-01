@@ -25,7 +25,18 @@ const PLAIN = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 export function settle(tops: Loose[], meshes: LooseMesh[], title: string, notes: Label[] = []): RawFile {
   const models: RawModel[] = [], shapes: (RawShape | null)[] = [], byKey = new Map<string, number>(), shapeOf = new Map<string, number>();
   let nodes = 0;
-  const shape = (mesh: number, rest: number[]): number => {
+  // Manche Programme schreiben ein Netz für jede Kopie neu. Gleicher Inhalt zählt als dasselbe Netz.
+  const twins = new Map<string, number[]>(), equal = (a: ArrayLike<number>, b: ArrayLike<number>) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+  const same = meshes.map((m, i) => {
+    let sum = 0;
+    for (const v of m.positions) sum += v;
+    const key = `${m.positions.length}|${m.indices.length}|${sum}`, list = twins.get(key) ?? twins.set(key, []).get(key)!, twin = list.find(t => equal(meshes[t]!.positions, m.positions) && equal(meshes[t]!.indices, m.indices));
+    if (twin !== undefined) return twin;
+    list.push(i);
+    return i;
+  });
+  const shape = (own: number, rest: number[]): number => {
+    const mesh = same[own]!;
     const key = `${mesh}|${rest.join()}`, known = shapeOf.get(key);
     if (known !== undefined) return known;
     const m = meshes[mesh]!, plain = rest.every((v, i) => v === PLAIN[i]);
