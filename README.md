@@ -46,5 +46,22 @@ npm run dev
 | `PLM_DEV_LOGIN` | Mit `1` ist die Anmeldung ohne Kennwort auch bei `NODE_ENV=production` erlaubt. Nur in einem geschützten Netz. | aus |
 | `PLM_SESSION_SECRET` | Schlüssel für Sitzungen. Ohne Angabe gelten sie nur bis zum Neustart. | zufällig |
 | `HOST`, `PORT` | Adresse des Servers | `127.0.0.1`, `3000` |
+| `PLM_CONVERTER` | Mit `extern` wandelt der Server keine 3D-Dateien um, das übernimmt der eigene Dienst | leer |
+| `PLM_PYTHON` | Python mit `cadquery-ocp` für STEP und IGES | `python3` |
+
+## 3D-Dateien
+
+STL, 3MF und GLB liest Node selbst. STEP und IGES lesen zusätzlich Python ab 3.10 und OpenCASCADE, unter Linux abgeschottet ohne Netz und mit begrenztem Speicher:
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install cadquery-ocp==8.0.1.2.0
+export PLM_PYTHON=$PWD/.venv/bin/python
+```
+
+Im Betrieb läuft die Umwandlung besser als eigener Dienst mit derselben `PLM_DATABASE_URL` und demselben `PLM_DATA_DIR`. Den Server dann mit `PLM_CONVERTER=extern` starten.
+
+```sh
+npm run converter
+```
 
 Alle Daten in diesem Repository sind künstlich erzeugt.

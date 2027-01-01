@@ -1,0 +1,63 @@
+{
+ "halter": {
+  "name": "Halter",
+  "volumes": {
+   "Grundplatte": 37738.0533,
+   "Bolzen Ø12": 4963.7164
+  },
+  "places": [
+   [
+    "Grundplatte",
+    0,
+    0,
+    0
+   ],
+   [
+    "Bolzen Ø12",
+    15,
+    25,
+    -20
+   ],
+   [
+    "Bolzen Ø12",
+    65,
+    25,
+    -20
+   ]
+  ]
+ },
+ "rolle": {
+  "name": "Rolle",
+  "volumes": {
+   "Achse": 18095.5737,
+   "Rad": 96509.7263,
+   "Scheibe": 1244.0707
+  },
+  "places": [
+   [
+    "Achse",
+    0,
+    0,
+    -35
+   ],
+   [
+    "Rad",
+    0,
+    0,
+    0
+   ],
+   [
+    "Scheibe",
+    0,
+    0,
+    21
+   ],
+   [
+    "Scheibe",
+    0,
+    0,
+    -4
+   ]
+  ]
+ }
+}

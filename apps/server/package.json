@@ -11,6 +11,7 @@
   "dependencies": {
     "@electric-sql/pglite": "0.6.4",
     "@plm/contracts": "0.1.0",
+    "@plm/converter": "0.1.0",
     "@plm/core": "0.1.0",
     "@plm/db": "0.1.0",
     "@plm/testdata": "0.1.0",

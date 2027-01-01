@@ -11,6 +11,7 @@
     "./disk-assets": "./src/disk-assets.ts",
     "./testing": "./src/testing.ts",
     "./generator": "./src/generator.ts",
+    "./fake-converter": "./src/fake-converter.ts",
     "./workbench": "./src/workbench.ts"
   },
   "dependencies": {

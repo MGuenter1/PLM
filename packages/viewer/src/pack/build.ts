@@ -60,7 +60,7 @@ export function writeGlb(items: readonly Item[]): Uint8Array<ArrayBuffer> {
     views.push({ buffer: 1, byteOffset: plain, byteLength: Math.max(1, count * stride), ...(mode === 'ATTRIBUTES' && { byteStride: stride }), extensions: { EXT_meshopt_compression: { buffer: 0, byteOffset: compressed, byteLength: bytes.length, byteStride: stride, count, mode } } });
     buffers.push(bytes); plain += count * stride; compressed += (bytes.length + 3) & ~3;
   };
-  add(position, vertices, 8, 'ATTRIBUTES'); add(normal, vertices, 4, 'ATTRIBUTES'); add(triangles, triangles.length, 4, 'TRIANGLES'); add(lines, lines.length, 4, 'INDICES');
+  add(position, vertices, 8, 'ATTRIBUTES'); add(normal, vertices, 4, 'ATTRIBUTES'); add(triangles, triangles.length, 4, 'TRIANGLES'); if (lines.length) add(lines, lines.length, 4, 'INDICES');   // einen leeren Puffer lehnen andere Programme ab
   const used = ['KHR_mesh_quantization', 'EXT_meshopt_compression'];
   const json = new TextEncoder().encode(JSON.stringify({ asset: { version: '2.0', generator: 'PLM' }, extensionsUsed: used, extensionsRequired: used, scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }], nodes, meshes, accessors, bufferViews: views, buffers: [{ byteLength: compressed }, { byteLength: plain, extensions: { EXT_meshopt_compression: { fallback: true } } }] }));
   const jsonSize = (json.length + 3) & ~3, out = new Uint8Array(28 + jsonSize + compressed), head = new DataView(out.buffer);

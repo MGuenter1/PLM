@@ -4,6 +4,7 @@ import { demand } from '../access/actor.ts';
 import { ProblemError, type Text } from '../problem.ts';
 import { record, recordAll } from '../record.ts';
 import type { Ctx, Db } from '../runtime.ts';
+import { askThumbnails } from './thumbnail.ts';
 import { designNumbersFor } from './number.ts';
 import { designHead, readDesign, type DesignHead } from './read.ts';
 
@@ -149,6 +150,7 @@ export async function editDesign(ctx: Ctx, { id, body }: Input<'designEdit'>): P
     await checkCycle(db, changed.map(s => s.design.id));
     if (body.dryRun) throw new DryRun();
     await recordAll(db, changed.map(s => ({ actorId: ctx.actor.id, requestId: ctx.requestId, objectType: 'design_revision', objectId: s.id, ...(s.design.partId !== null && { partId: s.design.partId }), action: 'edited', after: counts.get(s) })));
+    await askThumbnails(db, changed.map(s => s.id), ctx.actor.id, false);
   };
   try { await ctx.db.tx(write); } catch (error) { if (!(error instanceof DryRun)) throw error; }
   return { version: own.version + (body.dryRun || !own.changed ? 0 : 1), undo: undo.reverse() };

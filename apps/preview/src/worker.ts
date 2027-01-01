@@ -16,7 +16,7 @@ import { browserFiles, memoryUploads } from './stores.ts';
 const FILES = 'plm-dateien', DATABASE = 'plm-vorschau', PARTS = 2000;
 const migrations: Migration[] = Object.entries(import.meta.glob<string>('../../../packages/db/migrations/*.sql', { query: '?raw', import: 'default', eager: true })).map(([path, sql]) => ({ id: path.split('/').at(-1)!.slice(0, -4), sql }));
 /** 3D-Dateien des Getriebes liegen neben der Seite und werden erst geholt, wenn jemand sie ansieht. Die STEP-Datei bleibt draußen, sie wäre das Größte an der Vorschau. */
-const urls = Object.fromEntries(Object.entries(import.meta.glob<string>('../../../packages/testdata/assets/*.{png,glb}', { query: '?url', import: 'default', eager: true })).map(([path, url]) => [path.split('/').at(-1)!, url]));
+const urls = Object.fromEntries(Object.entries(import.meta.glob<string>('../../../packages/testdata/assets/{*.png,*.glb,merkmale.json}', { query: '?url', import: 'default', eager: true })).map(([path, url]) => [path.split('/').at(-1)!, url]));
 const index: AssetIndex = { ...assetList as unknown as AssetIndex, files: (assetList as unknown as AssetIndex).files.filter(f => urls[f.file]) };
 const say = (step: string) => postMessage({ step });
 const bytes = (text: string) => Uint8Array.from(atob(text), c => c.charCodeAt(0));
