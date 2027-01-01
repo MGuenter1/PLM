@@ -2,8 +2,14 @@
 import type { NoticePayload } from '@plm/contracts';
 import type { Handlers } from '../runtime.ts';
 import { createComment, listComments, resolveComment } from './comments.ts';
+import { newChange, patchChange } from './edit.ts';
+import { moveChange } from './flow.ts';
+import { listChanges, readChange, readImpact } from './read.ts';
+import { subscribe, workList } from './work.ts';
 
 export const handlers: Handlers = {
+  changeList: listChanges, changeCreate: newChange, changeGet: (ctx, { id }) => readChange(ctx, id), changePatch: patchChange, changeTransition: moveChange, changeImpact: readImpact,
+  workList, subscribe,
   commentList: listComments, commentCreate: createComment, commentResolve: resolveComment,
   notificationList: async ({ db, actor }, { before, limit }) => (await db.query<{ id: number; kind: string; payload: NoticePayload; created_at: string; read_at: string | null }>(
     'select id, kind, payload, created_at, read_at from notification where user_id = $1 and ($2::bigint is null or id < $2) order by id desc limit $3', [actor.id, before ?? null, limit ?? 50]))

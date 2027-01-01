@@ -4,6 +4,7 @@ import type { Config } from '@plm/contracts';
 import { Button, Popover, Segments, type IconName } from '@plm/ui';
 import { Bell } from './bell.tsx';
 import { useCommands, type Command } from './commands.ts';
+import { changeAreas } from './features/changes/common.tsx';
 import { Search } from './search.tsx';
 import { editAreas, Link, usePlace, useSession, type Person } from './session.tsx';
 import type { TextKey } from './texts/de.ts';
@@ -37,11 +38,13 @@ function UserPanel({ close }: { close: () => void }) {
 
 export function Frame({ children }: { children: ReactNode }) {
   const { config, router, t } = useSession(), { path } = usePlace(router), [area] = path, address = path.join('/'), before = useRef(address), { setTheme, setLocale } = usePreferences();
-  // Auf einer neuen Seite beginnt der Fokus beim Inhalt, damit Tastatur und Vorlesen nicht oben in der Navigation bleiben
-  useEffect(() => { if (before.current !== address) { before.current = address; const main = document.getElementById('inhalt'); main?.focus({ preventScroll: true }); main?.scrollTo(0, 0); } }, [address]);
+  // Auf einer neuen Seite beginnt der Fokus beim Inhalt, damit Tastatur und Vorlesen nicht oben in der Navigation bleiben.
+  // Hat die Seite selbst schon ein Feld gewählt, etwa die fehlende Angabe aus einer Änderung, bleibt es dabei.
+  useEffect(() => { if (before.current !== address) { before.current = address; const main = document.getElementById('inhalt'), at = document.activeElement; if (at !== main && main?.contains(at)) return; main?.focus({ preventScroll: true }); main?.scrollTo(0, 0); } }, [address]);
   useCommands(useMemo((): Command[] => [
     ...AREAS.map(([key, text, icon]) => ({ key: text, label: t(text), icon, words: t('command.go'), run: () => router.go({ path: target(key), query: {} }) })),
     ...(editAreas({ config }).length ? [{ key: 'neu', label: t('new.title'), icon: 'plus' as const, words: t('new.words'), run: () => router.go({ path: ['bauteile', 'neu'], query: {} }) }] : []),
+    ...(changeAreas({ config }).length ? [{ key: 'aenderung', label: t('changes.new'), icon: 'compare' as const, run: () => router.go({ path: ['aenderungen'], query: { neu: '1' } }) }] : []),
     { key: 'light', label: `${t('user.theme')}: ${t('theme.light')}`, icon: 'sun', run: () => void setTheme('light') }, { key: 'dark', label: `${t('user.theme')}: ${t('theme.dark')}`, icon: 'moon', run: () => void setTheme('dark') }, { key: 'auto', label: `${t('user.theme')}: ${t('theme.auto')}`, icon: 'eye', run: () => void setTheme('auto') },
     config.me.locale === 'de' ? { key: 'en', label: 'Switch to English', words: 'Sprache Englisch language', run: () => void setLocale('en') } : { key: 'de', label: 'Auf Deutsch umstellen', words: 'language German Sprache', run: () => void setLocale('de') },
   ], [config, router, setLocale, setTheme, t]));

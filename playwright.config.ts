@@ -11,7 +11,7 @@ export default defineConfig({
   snapshotPathTemplate: 'e2e/vergleich/{arg}{ext}', expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01, threshold: 0.2 } },
   use: { locale: 'de-DE', viewport: { width: 1440, height: 900 }, launchOptions: existsSync(installed) ? { executablePath: installed } : {} },
   projects: [
-    { name: 'vorschau', testMatch: ['preview.spec.ts', 'struktur.spec.ts', 'bausteine.spec.ts'], use: { baseURL: previewUrl } },
+    { name: 'vorschau', testMatch: ['preview.spec.ts', 'aenderungen.spec.ts', 'struktur.spec.ts', 'bausteine.spec.ts'], use: { baseURL: previewUrl } },
     { name: 'server', testMatch: 'server.spec.ts', use: { baseURL: serverUrl } },
     { name: 'viewer', testMatch: 'viewer.spec.ts', use: { baseURL: demoUrl, viewport: { width: 1100, height: 700 } } },
     { name: 'tempo', testMatch: 'tempo.spec.ts', use: { baseURL: previewUrl }, dependencies: ['vorschau', 'server', 'viewer'] },

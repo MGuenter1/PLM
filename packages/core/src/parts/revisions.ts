@@ -2,7 +2,7 @@
 import type { Attrs, Input, Output } from '@plm/contracts';
 import { canSee, demand } from '../access/actor.ts';
 import { lookup, normalizeAttrs } from '../config/attributes.ts';
-import { openModelStates } from '../design/states.ts';
+import { dropModelStates, openModelStates } from '../design/states.ts';
 import { revisionCode } from '../numbers.ts';
 import { ProblemError } from '../problem.ts';
 import { recordAll } from '../record.ts';
@@ -80,4 +80,15 @@ export async function createRevision(ctx: Ctx, { id, body }: Input<'revisionCrea
   if (!body.reason.trim()) throw new ProblemError('validation', { fields: [{ path: 'reason', code: 'required', message: { de: 'Bitte den Grund der neuen Revision angeben.', en: 'Please give the reason for the new revision.' } }] });
   const [made] = await createRevisions(ctx, [body]);
   return readPartDetail(ctx, id, { revision: made!.toRevisionId });
+}
+
+/** Löscht neue Revisionen in Arbeit wieder, an denen noch niemand gearbeitet hat. Ob das so ist, prüft der Aufrufer. */
+export async function dropRevisions(ctx: Ctx, revisions: readonly RevisionData[], note: string): Promise<void> {
+  const { db, actor, requestId } = ctx, ids = revisions.map(r => r.id), partIds = revisions.map(r => r.partId);
+  await dropModelStates(ctx, ids);
+  await db.query('delete from change_item where to_revision_id = any($1::bigint[])', [ids]);
+  await db.query("update part p set latest_revision_id = (select id from part_revision r where r.part_id = p.id and r.id <> all($2::bigint[]) order by (r.state = 'withdrawn' and r.released_at is null), r.seq desc limit 1) where id = any($1::bigint[])", [partIds, ids]);
+  await db.query('delete from part_revision where id = any($1::bigint[])', [ids]);
+  await refreshPointers(db, partIds);
+  await recordAll(db, revisions.map(r => ({ actorId: actor.id, requestId, objectType: 'revision', objectId: r.id, partId: r.partId, action: 'deleted', before: { code: r.code }, note })));
 }

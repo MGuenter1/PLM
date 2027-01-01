@@ -38,8 +38,9 @@ if (converting && !python) log('Kein Python mit cadquery-ocp gefunden: STEP und 
 const app = await createApp({ db, files, ...(converting && { jobs: designJobs(createConverter({ files, python, log })) }), uploads: diskUploads(dataDir), checkOutput: !production, parallelJobs: Number(env.PLM_JOBS ?? 2), log: (level, text, detail) => log(`${level === 'error' ? 'FEHLER ' : ''}${text}`, detail) });
 const server = await buildServer({ app, db, files, auth: devAuth(db, env.PLM_SESSION_SECRET), web: env.PLM_WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url)) });
 log(`Bereit unter ${await server.listen({ port: Number(env.PORT ?? 3000), host: env.HOST ?? '127.0.0.1' })}`);
-// Aufräumen einmal am Tag. Laufen mehrere Server, erledigt es der erste, der den Auftrag holt.
-const daily = setInterval(() => { app.enqueue('system.cleanup', {}).catch(e => log('FEHLER Aufräumen', e)); }, 86_400_000);
+// Aufräumen und Erinnern einmal am Tag. Laufen mehrere Server, erledigt es der erste, der den Auftrag holt. Erinnert wird auch gleich nach dem Start.
+const daily = setInterval(() => { for (const kind of ['system.cleanup', 'system.reminders']) app.enqueue(kind, {}).catch(e => log(`FEHLER ${kind}`, e)); }, 86_400_000);
+app.enqueue('system.reminders', {}).catch(e => log('FEHLER Erinnern', e));
 daily.unref();
 // Nachts vergleicht jeder Prozess seine Indizes mit der Datenbank. Der Versatz sorgt dafür, dass nicht alle zugleich lesen.
 const compareAtNight = () => {

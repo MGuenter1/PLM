@@ -19,7 +19,7 @@ export async function workbench(db: Db, describe: (b: Builder) => void, prefix =
     const load = createLoader(tx);
     await load.prepare();
     const areas = Object.fromEntries((await tx.query<{ key: string; id: number }>('select key, id from area')).map(a => [a.key, a.id])), author = (await tx.query<{ id: number }>("select id from app_user where subject = 'dev:konstruktion'"))[0]!.id;
-    const at = '2027-01-04T08:00:00Z', bench: Pick<Bench, 'part' | 'revision' | 'design' | 'model'> = { part: {}, revision: {}, design: {}, model: {} };
+    const at = '2026-01-05T08:00:00Z', bench: Pick<Bench, 'part' | 'revision' | 'design' | 'model'> = { part: {}, revision: {}, design: {}, model: {} };
     const placeUid = (inside: string, name: string) => uid(`${prefix}|${inside}|${name}`), lineUid = (inside: string, part: string, n: number) => uid(`${prefix}|zeile|${inside}|${part}|${n}`);
     const path = (from: string, places: string) => places.split('/').map((name, i, all) => placeUid(i ? all[i - 1]!.split('#')[0]! : from, name));
 

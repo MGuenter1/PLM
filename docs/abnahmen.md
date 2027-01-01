@@ -150,3 +150,16 @@ Gemessen in der Vorschau im Chromium ohne Grafikkarte, 4 Kerne.
 Gemessen mit `scripts/measure-structure.ts` im Chromium des Containers gegen den Server mit eingebetteter Datenbank. Dort zeichnet der Prozessor statt einer Grafikkarte, mit dem Zeichnen dauert ein Klick deshalb rund 320 ms. Der Viewer zeichnet die 10.000 Teile mit 8 Aufrufen. Wie schnell das auf einer echten Grafikkarte geht, zeigt erst die Messung auf dem Rechner des Auftraggebers.
 
 Bilder in hell und dunkel, jedes auf Barrierefreiheit geprüft: `struktur`, `einfuegen`, `design-bom`, `abgleich`, `vorschlaege`, `filter-farben`, `vergleich`, `einlesen` (in der CI unter „bilder“).
+## AP12 Änderungen und Freigabe, 01.01.2027
+
+| Abnahme | Beleg |
+| --- | --- |
+| Freigabe einer Baugruppe mit 200 Teilen ganz oder gar nicht | `packages/core/test/changes.test.ts`: Störung beim letzten der 200 Teile und eine fehlende Angabe bei einem einzigen Teil. Beide Male bleiben alle 200 Revisionen in Prüfung, ohne Eintrag im Protokoll und ohne Entscheidung. Danach gehen alle 200 gemeinsam, mit Baseline der Baugruppe: 0,12 s auf PostgreSQL 19, 0,16 s auf PGlite |
+| Niemand kann die eigene Arbeit freigeben, solange das Vier-Augen-Prinzip gilt | Abgelehnt wird, wer die Änderung angelegt, bearbeitet, eingereicht oder verantwortet hat, und wer an irgendeiner der Revisionen gearbeitet hat. Der Umweg über die einzelne Revision ist zu, solange sie in einer offenen Änderung steht. Geprüft in `changes.test.ts`, `revisions.test.ts` und über beide Zugänge in `e2e/contract/aenderungen.test.ts`. Verzichtet ein Bereich auf die zweite Person, steht das im Protokoll |
+| Jede fehlende Angabe ist mit einem Klick erreichbar | `e2e/aenderungen.spec.ts` klickt in der Änderung jeden Punkt an: bei einer Angabe steht der Cursor danach im richtigen Feld, bei Abweichungen öffnet sich die Struktur. Jeder Punkt nennt Teil, Revision und Attribut (`changes.test.ts`) |
+
+Im Browser geprüft sind außerdem der Weg aus der Bauteilliste in eine Änderung, Prüfung, Freigabe durch eine zweite Person, Benachrichtigung, das Ablösen durch einen Nachfolger und ein Kommentar an einer Stelle im 3D-Modell, den man vom Datenblatt aus wiederfindet. Die Bestätigung mit erneuter Anmeldung ist bis AP14 ein Häkchen mit dem Namen der angemeldeten Person.
+
+![Änderung mit offenen Punkten](bilder/ap12-aenderung.png)
+![Gemeinsam freigeben](bilder/ap12-freigeben.png)
+![Kommentar am 3D-Modell](bilder/ap12-kommentar.png)

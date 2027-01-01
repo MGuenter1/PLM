@@ -68,11 +68,8 @@ test('Datenblatt: ändern, zurücknehmen, kommentieren, Dokument anhängen, verg
   await expect(main.getByText('Keine Dokumente.')).toBeVisible();
   await page.getByRole('button', { name: 'Rückgängig' }).last().click();
   await expect(main.getByRole('link', { name: 'Zahnrad.pdf' })).toBeVisible();
-  await page.getByRole('button', { name: 'Zur Prüfung geben' }).click();   // es fehlt noch die Härte
-  await page.getByRole('dialog').getByRole('button', { name: 'Zur Prüfung geben' }).click();
-  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Härte');
-  await shot(page, 'pruefung');
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Zur Prüfung geben' })).toHaveCount(0);   // geprüft wird gemeinsam in der Änderung
+  await expect(main.getByText('Diese Revision gehört zur Änderung Ä-0001')).toBeVisible();
   await page.getByRole('button', { name: 'Vergleichen' }).click();
   await expect(page.getByRole('row', { name: /Masse 1,62 kg 1,75 kg/ })).toBeVisible();
   await shot(page, 'vergleich');
@@ -100,6 +97,12 @@ test('Datenblatt: ersetzen mit Vorschau, neue Revision, Baugruppe mit Stücklist
   await page.getByRole('dialog').getByRole('textbox').fill('Andere Dichtung');
   await page.getByRole('dialog').getByRole('button', { name: 'Anlegen' }).click();
   await expect(page.getByRole('link', { name: /Rev\. B In Arbeit/ })).toBeVisible();
+  // Ein einzelnes Teil, dem noch etwas fehlt, kommt nicht in die Prüfung
+  await find(page, '100410 ', '100410 Zwischenwelle');
+  await page.getByRole('button', { name: 'Zur Prüfung geben' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Zur Prüfung geben' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('fehl');
+  await shot(page, 'pruefung');
 });
 
 /** Tempo eines Menschen: 130 ms je Taste, vor jedem Schritt 0,6 s zum Hinsehen */

@@ -20,16 +20,16 @@ export function Trouble({ error }: { error: unknown }) {
   const { label, t } = useSession(), problem = problemOf(error);
   if (!error) return null;
   const missing = (problem?.current as { missing?: Missing } | undefined)?.missing ?? [];
-  return <Notice kind="bad">{problem ? label(problem.message) : t('error.title')}{problem?.fields?.map((f, i) => <div key={i}>{label(f.message)}</div>)}{missing.slice(0, 8).map((m, i) => <div key={i}>{m.partId ? <Link to={['bauteile', String(m.partId)]}>{label(m.message)}</Link> : label(m.message)}</div>)}{missing.length > 8 && <div>{t('parts.more', { n: missing.length - 8 })}</div>}</Notice>;
+  return <Notice kind="bad">{problem ? label(problem.message) : t('error.title')}{problem?.fields?.map((f, i) => <div key={i}>{label(f.message)}</div>)}{missing.slice(0, 8).map((m, i) => <div key={i}>{m.partId ? <Link to={['bauteile', String(m.partId)]} query={m.attributeKey ? { feld: m.attributeKey } : {}}>{label(m.message)}</Link> : label(m.message)}</div>)}{missing.length > 8 && <div>{t('parts.more', { n: missing.length - 8 })}</div>}</Notice>;
 }
 export function AffectedList({ rows }: { rows: PartRow[] }) {
   const { locale, t } = useSession();
   return rows.length ? <><p className="strong">{t('action.affected', { n: showCount(rows.length, locale) })}</p><ul className="links affected">{rows.slice(0, 50).map(r => <li key={r.revisionId}><Link to={['bauteile', String(r.id)]}><span className="num dim">{r.number}</span><span className="cut grow">{r.name}</span><span className="dim">{t('sheet.revision', { code: r.revision })}</span></Link></li>)}</ul></> : <p>{t('action.affectedNone')}</p>;
 }
 
-export function Actions({ detail, saver, extra }: { detail: Detail; saver: Saver; extra?: ReactNode }) {
+export function Actions({ detail, saver, bundled, extra }: { detail: Detail; saver: Saver; /** gehört zu einer offenen Änderung, dann wird nur dort geprüft und freigegeben */ bundled: boolean; extra?: ReactNode }) {
   const { config, label, router, t } = useSession(), [open, setOpen] = useState<Open | null>(null), { part, revision } = detail, can = editable(config, detail), latest = revision.id === part.latestRevisionId;
-  const steps = config.transitions.filter(s => s.from === revision.state && s.permission !== 'system' && part.may.includes(s.permission as 'read') && part.mergedInto === undefined), forward = steps.filter(s => s.to === 'in_review' || s.to === 'released'), back = steps.filter(s => !forward.includes(s));
+  const steps = config.transitions.filter(s => s.from === revision.state && s.permission !== 'system' && part.may.includes(s.permission as 'read') && part.mergedInto === undefined && (!bundled || s.to === 'withdrawn')), forward = steps.filter(s => s.to === 'in_review' || s.to === 'released'), back = steps.filter(s => !forward.includes(s));
   const state = config.states.find(s => s.key === part.revisions.find(r => r.id === part.latestRevisionId)?.state), revise = can.part && !!state && !state.editable && state.key !== 'in_review';
   const items: (MenuItem | null)[] = [
     ...(part.may.includes('part.edit') ? [{ key: 'kopie', label: t('action.copy'), icon: 'copy' as const, run: () => router.go({ path: ['bauteile', 'neu'], query: { kopie: String(revision.id), von: String(part.id) } }) }] : []),
@@ -42,7 +42,7 @@ export function Actions({ detail, saver, extra }: { detail: Detail; saver: Saver
   useCommands(useMemo((): Command[] => [
     ...forward.map(step => ({ key: `step-${step.to}`, label: label(step.label), icon: 'check' as const, run: () => setOpen({ kind: 'step', step }) })),
     ...(revise ? [{ key: 'revise', label: t('action.revise'), icon: 'plus' as const, run: () => setOpen({ kind: 'revision' }) }] : []),
-  ], [revision.id, revision.state, revise, part.may, label, t]));
+  ], [revision.id, revision.state, bundled, revise, part.may, label, t]));
   const close = () => setOpen(null);
   return <div className="row actions">{extra}
     {revise && <Button icon="plus" onClick={() => setOpen({ kind: 'revision' })}>{t('action.revise')}</Button>}
