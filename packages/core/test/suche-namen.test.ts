@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Snapshot } from '@plm/core';
 import { buildName, guessClass } from '../src/config/naming.ts';
+import { isStandard, standardPatterns } from '../src/design/standard.ts';
 import { fold, searchWords } from '../src/index-store/fold.ts';
 
 const finds = (text: string, name: string) => searchWords(text).every(words => words.some(w => fold(name).includes(w)));
@@ -25,4 +26,11 @@ describe('Namen', () => {
     expect(['Zylinderschraube ISO 4762 M5x16', 'Rillenkugellager_6004', 'Lagerbock', 'Passfeder DIN 6885', 'Welle'].map(n => guessClass(c, n, 'part'))).toEqual(['zylinderschraube', 'lager', 'fertigungsteil', 'normteil', 'fertigungsteil']);
     expect(guessClass(c, 'Lager komplett', 'assembly')).toBe('baugruppe');
   });
+});
+describe('Normteile aus dem CAD', () => {
+  const fits = (cad: string, name: string) => isStandard(cad) && standardPatterns(cad).every(p => new RegExp(p, 'i').test(name));
+  it.each([
+    ['DIN 912 - M8 x 35', 'Zylinderschraube ISO 4762 M8×35 – 8.8', true], ['DIN 912 - M8 x 35', 'Zylinderschraube ISO 4762 M8×350 – 8.8', false], ['DIN 912 - M8 x 35', 'Zylinderschraube ISO 4762 M18×35', false],
+    ['Scheibe ISO 7089 8', 'Scheibe ISO 7089 M8', true], ['Scheibe ISO 7089 8', 'Scheibe ISO 7089 M18', false], ['Zylinderstift 10x40', 'Zylinderstift ISO 8734 10×40', true], ['Spannhebel_V3', 'Spannhebel_V3', false], ['Scheibe_ISO_7089_8', 'Scheibe ISO 7089 M8', true],
+  ])('„%s“ und „%s“: %s', (cad, name, hit) => { expect(fits(cad, name)).toBe(hit); });
 });

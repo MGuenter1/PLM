@@ -69,6 +69,10 @@ test('Aus der Liste in eine Änderung, prüfen lassen, mit zweiter Person gemein
   await shot(page, 'aenderung-bearbeiten');
   await page.getByRole('dialog').getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByText('Der O-Ring sitzt tiefer.')).toBeVisible();
+  // Was sich geändert hat, ist von hier aus einen Klick entfernt
+  await page.getByRole('link', { name: /mit der vorigen Revision vergleichen/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'Vergleich', level: 1 })).toBeVisible();
+  await page.goBack();
 
   await page.getByRole('button', { name: 'Zur Prüfung geben' }).click();
   await shot(page, 'aenderung-einreichen');

@@ -82,7 +82,7 @@ test('Gesamtbedarf mit Lieferant und Bestellnummer ausgeben, Gesperrtes fällt a
   await page.getByRole('button', { name: 'Stückliste öffnen' }).click();
   await page.locator('.paneltools').getByRole('button', { name: 'Weitere Aktionen' }).click();
   await page.getByRole('menuitem', { name: 'Gesamtbedarf und Masse' }).click();
-  await expect(page.locator('dialog strong', { hasText: /^Masse gesamt: .* kg$/ })).toBeVisible();
+  await expect(page.locator('dialog strong', { hasText: /^Masse gesamt: ≈ .* kg$/ })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Mit Lieferant und Bestellnummer ausgeben' }).click();
   const dialog = page.getByRole('dialog', { name: /Gesamtbedarf ausgeben/ });
   await dialog.getByRole('button', { name: 'Ausgeben' }).click();

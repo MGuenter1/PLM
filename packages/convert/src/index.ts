@@ -5,7 +5,7 @@ import { readThreeMf } from './read/threemf.ts';
 import { fileErrors, type RawFile, type SourceFile, type Unit } from './types.ts';
 
 export * from './types.ts';
-export { readSimpleCad, type SimpleResult } from './read/simple-cad.ts';
+export { asUtf8, readSimpleCad, type SimpleResult } from './read/simple-cad.ts';
 export { fromExact, type ExactModel } from './exact.ts';
 export { sha256, shapeHash } from './hash.ts';
 export { NEUTRAL, picture, type Drawn } from './picture.ts';

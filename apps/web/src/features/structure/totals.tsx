@@ -17,7 +17,7 @@ export function TotalsDialog({ close }: { close: () => void }) {
   ], [t, w, config, locale]);
   if (exporting) return <Suspense fallback={null}><ComingExport kind="ebom" name={detail.revision.name} what={{ kind: 'ebom', revisionId: detail.revision.id, rule, totals: true }} close={() => setExporting(false)} /></Suspense>;
   return <Dialog open size="wide" onClose={close} title={w('totals.title')} footer={<><Button onClick={close}>{t('close')}</Button><Button icon="download" disabled={!rows.length} onClick={() => setExporting(true)}>{w('totals.export')}</Button></>}>{!found.data ? <Waiting error={found.error} retry={found.refetch} /> : <>
-    <p className="row">{found.data.massKg !== null && <strong>{w('totals.sum', { n: `${found.data.massEstimated ? '≈ ' : ''}${n(found.data.massKg)}` })}</strong>}<span className="dim">{w('totals.parts', { n: rows.length })}</span></p>
+    <p className="row">{found.data.massKg !== null && <strong>{w('totals.sum', { n: `${found.data.massEstimated || found.data.massMissing ? '≈ ' : ''}${n(found.data.massKg)}` })}</strong>}<span className="dim">{w('totals.parts', { n: rows.length })}</span></p>
     {found.data.massMissing > 0 && <Notice>{w('totals.missing', { n: found.data.massMissing })}</Notice>}
     <div className="dialogtable"><Table label={w('totals.title')} count={rows.length} row={i => rows[i]} columns={columns} /></div></>}</Dialog>;
 }

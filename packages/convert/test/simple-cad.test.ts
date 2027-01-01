@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
-import { FileError, readSimpleCad, type RawFile, type SimpleResult } from '../src/index.ts';
+import { asUtf8, FileError, readSimpleCad, type RawFile, type SimpleResult } from '../src/index.ts';
 
 const load = createRequire(import.meta.url)('occt-import-js') as (o: object) => Promise<{ ReadStepFile(b: Uint8Array, o: object): SimpleResult; ReadIgesFile(b: Uint8Array, o: object): SimpleResult }>;
 const occt = await load({ print: () => {}, printErr: () => {} }), root = new URL('../../../', import.meta.url), soll = JSON.parse(readFileSync(new URL('apps/converter/test/dateien/soll.json', root), 'utf8')) as Record<string, { name: string; volumes: Record<string, number>; places: [string, number, number, number][] }>;
@@ -15,6 +15,10 @@ it.each(['halter.step', 'rolle.step', 'rolle.iges'])('%s: Anzahl, Namen und Volu
   expect(children.map(c => raw.models[c.model]!.name)).toEqual(file === 'rolle.iges' ? ['Achse 1', 'Rad 1', 'Scheibe 1', 'Scheibe 2'] : want.places.map(p => p[0]));
   for (const [i, c] of children.entries()) { const s = raw.shapes[raw.models[c.model]!.shape]!, v = want.volumes[want.places[i]![0]]!; expect(Math.abs(s.volume! / v - 1), raw.models[c.model]!.name).toBeLessThan(.005); }
   expect(raw.shapes).toHaveLength(Object.keys(want.volumes).length);
+});
+it('liest Umlaute auch nach der Codepage von Windows', () => {
+  const old = asUtf8(new Uint8Array(Buffer.from(readFileSync(new URL('apps/converter/test/dateien/halter.step', root), 'utf8'), 'latin1'))), raw = readSimpleCad(occt.ReadStepFile(old, {}), old, 'step', 'halter');
+  expect(raw.models.map(m => m.name)).toContain('Bolzen Ø12');
 });
 it('IGES mit mehreren Körpern in einer Gruppe bleibt ein Teil mit dem richtigen Volumen', () => {
   const raw = read('apps/converter/test/dateien/halter.iges'), m = raw.models[raw.root]!, v = soll['halter']!.volumes;

@@ -165,6 +165,13 @@ test('Personen, Rollen und Bereiche ändern', async ({ page }) => {
   await expect(page.getByText('pruefstand')).toBeVisible();
 });
 
+test('Die Umschaltung über den Attributen ist nicht abgeschnitten', async ({ page }) => {
+  await open(page, '#verwaltung/attribute');
+  const show = page.locator('.row > .segments').first();
+  await expect(show).toBeVisible();
+  expect(await show.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
 test('Zugang für ein Programm anlegen und sperren', async ({ page }) => {
   await open(page, '#verwaltung/personen/zugaenge');
   await page.getByRole('button', { name: 'Zugang anlegen' }).click();

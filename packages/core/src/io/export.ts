@@ -121,7 +121,7 @@ async function totalsTable(ctx: Ctx, body: StartExport): Promise<{ table: OutTab
   await ctx.parts.prepare([...keys, 'masse', 'masse_berechnet', 'dichte']);
   const { rows, massKg, massEstimated, massMissing } = await readTotals(ctx, body.revisionId!, id, rule), values = new Map(ctx.parts.rows(rows.map(r => r.part.revisionId), keys, actor).map(r => [r.revisionId, r.attrs])), names = await loadNames(ctx, defs, [...values.values()]);
   const fixed: Column[] = [{ title: part.get('$number')! }, { title: part.get('$revision')! }, { title: words.state }, { title: part.get('$name')! }, { title: part.get('$class')! }, { title: heads('ebom', locale).get('$quantity')!, end: true }, { title: part.get('$unit')! }, { title: words.mass, end: true }], number = (v: number) => v.toLocaleString(locale, { maximumFractionDigits: 3 });
-  const mass = massKg === null ? '' : ` ${words.sum}: ${number(massKg)} kg${massEstimated ? ` (${words.estimated})` : ''}${massMissing ? `, ${massMissing} ${words.noMass}` : ''}.`;
+  const mass = massKg === null ? '' : ` ${words.sum}: ${number(massKg)} kg${massEstimated || massMissing ? ` (${words.estimated})` : ''}${massMissing ? `, ${massMissing} ${words.noMass}` : ''}.`;
   return { name: `${FILE[locale].totals}_${root.number}_${root.code}`, table: {
     title: `${words.totals} ${root.number} ${root.code}`, note: `${root.name}. ${words.rule}: ${ruleText(rule, locale)}.${mass}`, columns: [...fixed, ...attributeColumns(defs, headersOf(defs, locale, fixed.map(c => c.title)))],
     rows: rows.map(({ part: p, quantity, unit, asRequired, mass: kg }) => p.hidden ? [HIDDEN[locale], null, null, null, null, quantity, unit, kg ?? null, ...defs.map(() => null)]

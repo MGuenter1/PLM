@@ -130,3 +130,5 @@ export function readSimpleCad(result: SimpleResult, bytes: Uint8Array, format: '
   }
   return settle(tops, meshes, title, [{ de: 'In der Vorschau werden STEP und IGES vereinfacht gelesen: Maße stammen aus dem Netz und sind nicht exakt, mehrere Körper in einer IGES-Gruppe bleiben ein Teil.', en: 'The preview reads STEP and IGES in a simplified way: dimensions come from the mesh and are not exact, several bodies in one IGES group stay one part.' }]);
 }
+/** Ältere Programme schreiben Umlaute nach der Codepage von Windows statt nach der Norm. Vor dem Lesen wird daraus UTF-8. */
+export function asUtf8(bytes: Uint8Array): Uint8Array { try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); return bytes; } catch { return new TextEncoder().encode(new TextDecoder('windows-1252').decode(bytes)); } }
