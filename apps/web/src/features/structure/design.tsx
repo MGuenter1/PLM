@@ -24,7 +24,7 @@ export function DesignPane({ rows, tree: folding }: { rows: Rows | undefined; tr
   const design = useDesign(target === undefined ? undefined : N!.designId[target]), top = useDesign(N?.designId[0]), lock = design.data ? lockOf(design.data) : '…', references = useMemo(() => new Set(N?.reference), [N]);
   const columns = useMemo((): Column<number>[] => !N ? [] : [
     { key: 'name', title: t('parts.name'), width: 210, grow: 1, render: n => <span className={N.name[n] ? 'strong' : 'dim'}>{N.name[n] || t('parts.hidden')}</span> },
-    { key: 'reference', title: '', width: 76, end: true, render: n => references.has(n) ? <Badge>{w('design.reference')}</Badge> : N.partId[n] == null && N.name[n] && <Badge tone="info">{w('design.noPart')}</Badge> },
+    { key: 'reference', title: w('design.note'), width: 86, end: true, render: n => references.has(n) ? <Badge>{w('design.reference')}</Badge> : N.partId[n] == null && N.name[n] && <Badge tone="info">{w('design.noPart')}</Badge> },
   ], [N, references, t, w]);
 
   const parentState = async (n: number) => { const d = await client.call('designGet', { id: N!.designId[N!.parent[n]!]!, body: {} }); return { id: d.latestRevisionId, version: stateOf(d).version }; };

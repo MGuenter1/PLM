@@ -30,7 +30,7 @@ export function Details() {
     {root && <Summary />}
     {!entry && tab !== 'design' && selection.ebom >= 0 && <LineForm node={selection.ebom} />}
     {!entry && tab === 'design' && place !== undefined && place > 0 && <PositionForm node={place} />}
-    {!root && selection.scene.length > 0 && <Places />}
+    {!root && selection.scene.length > 0 ? <Places /> : !root && !entry && scene && <p className="dim">{w('places.none')}</p>}
     {partId !== undefined && p && !root && <Usage partId={partId} />}
     {values.length > 0 && <section><h3>{w('detail.values')}</h3><dl className="facts">{values.map(({ def }) => <div key={def.key}><dt>{label(def.label)}</dt><dd>{showValue(config, def, attrs[def.key]!, locale)}</dd></div>)}</dl></section>}
     {p && r && <p className="row"><Link to={['bauteile', String(p.id)]} query={r.id === p.latestRevisionId ? {} : { rev: String(r.id) }}>{w('detail.sheet')}</Link>{!root && N.parent.length > 0 && scene && p.id !== detail.part.id && slot >= 0 && N.parent[selection.ebom + 1] === selection.ebom && <Link to={['struktur', String(p.id)]}>{w('detail.openHere')}</Link>}</p>}
