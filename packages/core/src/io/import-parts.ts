@@ -3,6 +3,7 @@ import type { Attrs, AttrValue, TableImport, TableImportReport, TableNote } from
 import { canSee } from '../access/actor.ts';
 import { isEmpty, lookup, type AttrPatch } from '../config/attributes.ts';
 import type { Field, Text } from '../problem.ts';
+import { fold } from '../index-store/fold.ts';
 import type { Ctx } from '../runtime.ts';
 import { createParts, planParts, type NewPart } from '../parts/create.ts';
 import { findDuplicates } from '../parts/duplicates.ts';
@@ -130,6 +131,13 @@ export async function planPartsImport(ctx: Ctx, sheet: Sheet, body: TableImport,
     if (hit) notes.warn(f.row, say(`Dieses Teil gibt es wohl schon: ${hit.part.number} ${hit.part.name}.`, `This part probably exists already: ${hit.part.number} ${hit.part.name}.`));
   }
 
+  // Zweimal dieselbe Zeile, oft ein Versehen beim Kopieren
+  const same = new Map<string, number>();
+  for (const f of goodFresh) {
+    const p = plans.get(f.row)!, key = JSON.stringify([f.input.classKey, fold(p.name).replace(/\s+/g, ''), Object.entries(p.attrs).sort(([a], [b]) => a < b ? -1 : 1)]), first = same.get(key);
+    if (first === undefined) same.set(key, f.row); else notes.warn(f.row, say(`Dieselben Angaben stehen schon in Zeile ${first}. So entstehen zwei gleiche Bauteile.`, `Row ${first} already has the same values. This creates two identical parts.`));
+  }
+
   const samples: Sample[] = [...goodUpdates.slice(0, 200).map((u): Sample => ({ row: u.row, action: 'updated', number: u.part.number, name: u.values.name ?? u.revision.name, before: u.before, after: u.after })),
     ...goodFresh.slice(0, 200).map((f): Sample => ({ row: f.row, action: 'created', number: f.input.number ?? '', name: plans.get(f.row)!.name, before: {}, after: { $class: classLabel(config, f.input.classKey, locale), ...plans.get(f.row)!.attrs } }))].sort((a, b) => a.row - b.row).slice(0, 200)
     .map(s => ({ ...s, before: visible(s.before), after: visible(s.after) }));
@@ -145,7 +153,10 @@ export async function planPartsImport(ctx: Ctx, sheet: Sheet, body: TableImport,
       await writeRevisions(ctx, goodUpdates.map((u): RevisionEdit => ({ row: u.revision, next: u.values })), options);
       await writeParts(ctx, goodUpdates.map((u): PartEdit => ({ row: u.part, next: u.next })), options);
       if (goodFresh.length) {
-        const made = await createParts(ctx, goodFresh.map(f => f.input)), marked = goodFresh.flatMap((f, i) => f.usage && f.usage !== 'active' ? [{ id: made[i]!.partId, usage: f.usage }] : []), rows = await readParts(db, marked.map(m => m.id));
+        const made = await createParts(ctx, goodFresh.map(f => f.input)), given = await readParts(db, made.map(m => m.partId)), marked = goodFresh.flatMap((f, i) => f.usage && f.usage !== 'active' ? [{ id: made[i]!.partId, usage: f.usage }] : []), rows = await readParts(db, marked.map(m => m.id));
+        // Das Ergebnis nennt die vergebenen Nummern
+        const numberOf = new Map(goodFresh.map((f, i) => [f.row, given.get(made[i]!.partId)!.number]));
+        for (const s of samples) if (s.action === 'created') s.number = numberOf.get(s.row) ?? s.number;
         await writeParts(ctx, marked.map((m): PartEdit => ({ row: rows.get(m.id)!, next: { usage: m.usage } })), options);
         return {};
       }

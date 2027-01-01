@@ -85,7 +85,7 @@ export const mergeParts = (ctx: Ctx, { id, body }: Input<'partMerge'>): Promise<
 
 /**
  * Ersetzt ein Teil in Baugruppen. Was in Arbeit ist, ändert sich sofort, freigegebene Baugruppen bekommen neue Revisionen, gebündelt in einer Änderung.
- * Ohne `parentPartIds` gilt es für jede Baugruppe, die diese Person sehen darf.
+ * Ohne `parentPartIds` gilt es für jede Baugruppe, die diese Person sehen darf. Was gerade geprüft wird oder gesperrt ist, hält den Rest nicht auf und steht in `skipped`.
  */
 export const replacePart = (ctx: Ctx, { id, body }: Input<'partReplace'>): Promise<Output<'partReplace'>> => preview(ctx, body.dryRun, async ctx => {
   const { db, actor, requestId } = ctx, first = await usesOf(ctx, id, false), locked = await lockParts(db, [...new Set([id, body.withPartId, ...first.map(u => u.partId)])]), part = locked.get(id);
@@ -95,10 +95,12 @@ export const replacePart = (ctx: Ctx, { id, body }: Input<'partReplace'>): Promi
   if (other.usage === 'blocked') throw invalid('withPartId', 'blocked', `${other.number} ist für neue Stücklisten gesperrt.`, `${other.number} is blocked for new use.`);
   const stray = [...wanted ?? []].findIndex(p => !all.some(u => u.partId === p));
   if (stray >= 0) throw invalid(`parentPartIds.${stray}`, 'not_used', `In dieser Baugruppe steht ${part.number} nicht.`, `${part.number} is not used in this assembly.`);
-  const uses = wanted ? all.filter(u => wanted.has(u.partId)) : all, barred = uses.filter(u => !actor.can('ebom.edit', u.area)), review = uses.filter(u => u.state === 'in_review');
-  if (barred.length) { const n = list(barred); throw new ProblemError('forbidden', { text: { de: `Diese Stücklisten darfst du nicht ändern: ${n.de}. Bitte einzelne Baugruppen auswählen.`, en: `You are not allowed to change these BOMs: ${n.en}. Please select individual assemblies.` } }); }
-  if (review.length) throw new ProblemError('locked', { text: waitFor(review) });
-  if (!uses.length) return { affected: [] };
+  const asked = wanted ? all.filter(u => wanted.has(u.partId)) : all, barred = asked.filter(u => !actor.can('ebom.edit', u.area)), review = asked.filter(u => u.state === 'in_review' && !barred.includes(u));
+  const uses = asked.filter(u => !barred.includes(u) && !review.includes(u)), skip = [...barred.map(u => [u, 'not_allowed'] as const), ...review.map(u => [u, 'in_review'] as const)], reasons = new Map(skip.map(([u, reason]) => [u.partId, reason]));
+  const skipped = !wanted && skip.length > 0 && { skipped: affectedRows(ctx, skip.map(([u]) => u)).map(row => ({ part: row, reason: reasons.get(row.id)! })) };
+  if (wanted && barred.length) { const n = list(barred); throw new ProblemError('forbidden', { text: { de: `Diese Stücklisten darfst du nicht ändern: ${n.de}. Bitte einzelne Baugruppen auswählen.`, en: `You are not allowed to change these BOMs: ${n.en}. Please select individual assemblies.` } }); }
+  if (wanted && review.length) throw new ProblemError('locked', { text: waitFor(review) });
+  if (!uses.length) return { affected: [], ...skipped };
 
   const affected = affectedRows(ctx, uses), note = `${nameFor(ctx, part)} durch ${nameFor(ctx, other)} ersetzt`, closed = [...new Map(uses.filter(u => u.state !== 'in_work').map(u => [u.revisionId, u])).values()], next = new Map<number, number>();
   let changeId: number | undefined;
@@ -109,5 +111,5 @@ export const replacePart = (ctx: Ctx, { id, body }: Input<'partReplace'>): Promi
   const given = changeId !== undefined && { changeId };
   await editSheets(ctx, stepsOf(uses.map(u => ({ ...u, substitutes: [] })), id, other.id, u => next.get(u.revisionId) ?? u.revisionId), { note, ...given });
   await recordAll(db, [{ actorId: actor.id, requestId, objectType: 'part', objectId: id, partId: id, action: 'replaced', after: { withPartId: other.id, number: other.number, assemblies: affected.length }, ...given }]);
-  return { affected, ...given };
+  return { affected, ...given, ...skipped };
 });

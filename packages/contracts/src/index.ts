@@ -323,7 +323,7 @@ export type TableImportReport = Static<typeof TableImportReport>;
  * `parts` braucht `query` oder `revisionIds`, `ebom` braucht `revisionId`, `compare` die beiden Seiten. `columns` nennt Attribute, bei `parts` zusätzlich zu Nummer, Benennung, Klasse und Status.
  * Der Auftrag liefert als `result` ein `ExportResult`.
  */
-export const StartExport = T.Object({ kind: Enum('parts', 'ebom', 'compare'), format: Enum('xlsx', 'csv', 'pdf'), query: T.Optional(PartsQuery), revisionIds: T.Optional(T.Array(Id, { maxItems: 100000 })), columns: T.Optional(T.Array(Key)), revisionId: T.Optional(Id), rule: T.Optional(Rule), multiLevel: T.Optional(T.Boolean()), compare: T.Optional(T.Object({ left: CompareSide, right: CompareSide })) });
+export const StartExport = T.Object({ kind: Enum('parts', 'ebom', 'compare'), format: Enum('xlsx', 'csv', 'pdf'), query: T.Optional(PartsQuery), revisionIds: T.Optional(T.Array(Id, { maxItems: 100000 })), columns: T.Optional(T.Array(Key)), revisionId: T.Optional(Id), rule: T.Optional(Rule), multiLevel: T.Optional(T.Boolean()), totals: T.Optional(T.Boolean({ description: 'nur `ebom`: jedes Teil einmal, Mengen über alle Ebenen summiert, mit Masse' })), compare: T.Optional(T.Object({ left: CompareSide, right: CompareSide })) });
 export type StartExport = Static<typeof StartExport>;
 export const ExportResult = T.Object({ fileId: Id, sha256: Sha256, name: T.String(), size: T.Integer(), rows: T.Integer() });
 export type ExportResult = Static<typeof ExportResult>;
@@ -390,7 +390,7 @@ export const routes = {
   partPatch: route('PATCH /api/parts/:id', 'part.edit', { params: IdP, body: PatchPart, res: PartDetail }),
   partDelete: route('DELETE /api/parts/:id', 'part.edit', { params: IdP }),
   partMerge: route('POST /api/parts/:id/merge', 'part.edit', { params: IdP, body: T.Object({ intoPartId: Id, dryRun: T.Optional(T.Boolean()) }), res: T.Object({ affected: T.Array(PartRow) }) }),
-  partReplace: route('POST /api/parts/:id/replace', 'ebom.edit', { params: IdP, body: T.Object({ withPartId: Id, parentPartIds: T.Optional(T.Array(Id)), dryRun: T.Optional(T.Boolean()) }), res: T.Object({ affected: T.Array(PartRow), changeId: T.Optional(Id) }) }),
+  partReplace: route('POST /api/parts/:id/replace', 'ebom.edit', { params: IdP, body: T.Object({ withPartId: Id, parentPartIds: T.Optional(T.Array(Id)), dryRun: T.Optional(T.Boolean()) }), res: T.Object({ affected: T.Array(PartRow), changeId: T.Optional(Id), skipped: T.Optional(T.Array(T.Object({ part: PartRow, reason: Enum('in_review', 'not_allowed') }), { description: 'Ohne `parentPartIds`: diese Baugruppen behalten das alte Teil' })) }) }),
   partHistory: route('GET /api/parts/:id/history', 'read', { params: IdP, query: Page, res: T.Array(EventRow) }),
   duplicates: route('POST /api/parts/duplicates', 'read', { body: DuplicateQuery, res: T.Array(DuplicateHit) }),
   namePreview: route('POST /api/parts/name-preview', 'read', { body: T.Object({ classKey: Key, attrs: Attrs }), res: T.Object({ name: T.String() }) }),
