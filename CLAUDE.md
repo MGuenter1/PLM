@@ -48,6 +48,13 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `workbench()` aus `@plm/testdata/workbench` beschreibt kleine Produkte mit EBOM, Design-BOM und Zuordnung in wenigen Zeilen.
 - Tests: `startSystem()` aus `@plm/testdata/testing` liefert ein laufendes System mit dem Getriebe SG-200 auf beiden Datenbanken.
 
+## 3D-Dateien
+
+- `packages/convert` liest Netzformate und bereitet auf, im Server und im Browser gleich. STEP und IGES lesen `apps/converter/python/occt.py` (Server) und `read/simple-cad.ts` (Vorschau).
+- Fremde Dateien öffnet nur der abgeschottete Kindprozess aus `apps/converter`, nie der Server selbst. Erwartete Fehler sind `FileError` mit verständlichem Text.
+- Ein Import legt nur einen Vorschlag an, erst `importConfirm` ändert etwas. Neue Regeln zum Wiedererkennen gehören in `design/match.ts` mit Beispiel in `match.test.ts`.
+- Tests mit OpenCASCADE brauchen `PLM_PYTHON`, ohne werden sie übersprungen. In der CI laufen sie immer.
+
 ## Indizes
 
 - Filter- und Strukturindex teilen sich einen Speicher (`packages/core/src/index-store`). Neue Angaben je Teil: Spalte in `kinds.ts`, Abfrage in `load.ts`, Auslöser für `plm_part` in einer Migration, Vergleich in `index-sql.test.ts`.

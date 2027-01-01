@@ -7,11 +7,7 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | `uploadStart` sagt mit der Prüfsumme, ob ein Inhalt schon da ist. Wer die Prüfsumme kennt, kann das auch bei Dateien erfahren, die er nicht öffnen darf. | AP1 | AP14 |
 | Live-Meldungen nennen geänderte Teile nur mit ihrer Nummer im System und gehen an alle Angemeldeten, auch bei gesperrten Bereichen. | AP1 | AP14 |
 | In einem Artifact lässt sich nichts herunterladen. Ausgaben brauchen dort einen anderen Weg, zum Beispiel Kopieren oder eine Ansicht zum Drucken. | AP1 | AP13 |
-| Die Vorschau hält Teile einer laufenden Übertragung nur im Arbeitsspeicher. Nach dem Neuladen beginnt das Hochladen von vorn. | AP1 | AP7 |
 | Ob der Viewer auf dem Rechner des Auftraggebers mit 10.000 Teilen 60 Bilder je Sekunde erreicht, zeigt erst dessen Messung auf der 3D-Testseite. Im Container fehlt die Grafikkarte. | AP8 | AP8 |
-| `scene` baut die Szene bei jedem Aufruf neu, je Ebene mit wenigen Abfragen. Für Baugruppen mit Zehntausenden Teilen braucht es einen Zwischenspeicher. | AP1 | AP7 |
-| Baugruppen haben noch kein eigenes Vorschaubild, nur einzelne Teile. `scripts/picture.ts` in `packages/testdata` zeichnet Bilder ohne Grafikkarte und taugt als Vorlage. | AP1 | AP7 |
-| Exaktes Messen ist mit Beispielkörpern bekannter Maße geprüft. Merkmale aus echten STEP-Dateien liefert erst der Umwandler, dann gehört eine Messung am Getriebe SG-200 dazu. Dreiecke einer Fläche müssen im Paket der Stufe 0 beieinander bleiben, siehe `packages/viewer/README.md`. | AP8 | AP7 |
 | Der Viewer ist noch auf keiner Seite der App eingebaut. `@plm/viewer/react` ist die Hülle dafür. | AP8 | AP10 |
 | Nach dem Veröffentlichen baut jeder Server den Filterindex neu auf, bei 100.000 Teilen rund 3 s. So lange wartet, wer gerade speichert. | AP3 | AP5 |
 | Nach einem Typwechsel können Werte stehen bleiben, die nicht zum neuen Typ passen, zum Beispiel „Halle 3“ in einer Zahl. Der Filterindex muss sie wie leere Werte behandeln, Masken müssen sie anzeigen. | AP3 | AP5, AP9 |
@@ -28,3 +24,7 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | 10.000 neue Revisionen mit zusammen 190.000 Positionen brauchen rund 9 s in einem Aufruf. Große Mengen gehören in einen Auftrag mit Fortschritt. | AP4 | AP12 |
 | Verweist ein Attribut auf ein Teil, das später zusammengeführt wird, zeigt es weiter auf die alte Nummer. Die Oberfläche sollte über `mergedInto` zum verbliebenen Teil führen. | AP4 | AP9 |
 | Beim Ersetzen bleiben Baugruppen in Bereichen, die man nicht sehen darf, unverändert und werden nicht genannt. | AP4 | AP9 |
+| Der Bericht eines Imports steht kurz auf der Startseite und wird dort nur im Ganzen übernommen. Einzelne Zeilen entscheiden (`importConfirm` mit `decisions`), unsichere Treffer und Referenzen brauchen eine Seite im Arbeitsplatz. | AP7 | AP10 |
+| Die Vorschau liest STEP und IGES vereinfacht: kein exaktes Messen, mehrere Körper in einer IGES-Gruppe bleiben ein Teil, höchstens 50 MB. | AP7 | AP17 |
+| Die Abschottung des Umwandlers sperrt Netz und fremde Prozesse und begrenzt Speicher und Zeit, aber nicht das Lesen anderer Dateien. Sie gilt nur unter Linux mit Python. Im Betrieb gehört der Dienst in einen eigenen Container mit eigenem Benutzer. | AP7 | AP16 |
+| Nur mit selbst erzeugten Dateien geprüft. Eine echte Baugruppe aus einem CAD-System des Auftraggebers fehlt noch. | AP7 | AP17 |

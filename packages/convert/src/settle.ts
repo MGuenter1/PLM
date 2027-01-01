@@ -3,7 +3,7 @@ import type { Label } from '@plm/contracts';
 import { facet, measureMesh } from './mesh.ts';
 import { fileErrors, LIMITS, type RawFile, type RawModel, type RawShape } from './types.ts';
 
-export interface LooseMesh { name?: string; positions: Float32Array; normals: Float32Array | null; indices: Uint32Array }
+export interface LooseMesh { name?: string; positions: Float32Array; normals: Float32Array | null; indices: Uint32Array; /** umschließt einen Körper, auch wenn die Ecken der Flächen nicht genau aufeinanderliegen */ tight?: boolean }
 /** Knoten der Datei. `matrix` ist zeilenweise 3×4, schon in mm und mit Z nach oben. */
 export interface Loose { name: string; /** Name des Modells, wenn er vom Einbauort abweicht */ model?: string; id?: string; number?: string; partNumber?: string; matrix: readonly number[]; mesh?: number; color?: string; children: Loose[] }
 
@@ -54,7 +54,7 @@ export function settle(tops: Loose[], meshes: LooseMesh[], title: string, notes:
       if (det < 0) { indices = m.indices.slice(); for (let t = 0; t < indices.length; t += 3) { const q = indices[t + 1]!; indices[t + 1] = indices[t + 2]!; indices[t + 2] = q; } }
     }
     const f = facet(positions, normals, indices);
-    shapes.push(f.indices.length ? { ...measureMesh(f.positions, f.indices, f.closed), positions: f.positions, normals: f.normals, indices: f.indices, lines: f.lines, exact: false, features: null } : null);
+    shapes.push(f.indices.length ? { ...measureMesh(f.positions, f.indices, f.closed || m.tight === true), positions: f.positions, normals: f.normals, indices: f.indices, lines: f.lines, exact: false, features: null } : null);
     shapeOf.set(key, shapes.length - 1);
     return shapes.length - 1;
   };

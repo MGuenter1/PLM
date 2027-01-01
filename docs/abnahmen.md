@@ -96,3 +96,23 @@ Gemessen mit `scripts/measure-parts.ts` an einem PostgreSQL 19 mit 100.038 Teile
 | Weitere Zahlen | Wert |
 | --- | --- |
 | 10.000 neue Revisionen auf einmal, fast alle Baugruppen mit zusammen 189.747 Positionen | 9,1 s, Rückgängig 7,9 s. Das Ziel von 2 s gilt nur für direkte Änderungen |
+
+## AP7 Design-BOM und 3D-Aufbereitung, 01.01.2027
+
+Gemessen mit `apps/converter` auf 4 Kernen mit OpenCASCADE 8.0.1. Alle Beispieldateien sind selbst erzeugt (`apps/converter/test/beispiele.py`, `docs/messungen/mkstep.py`), eine Baugruppe aus einem fremden CAD-System war nicht dabei.
+
+| Abnahme | Beleg |
+| --- | --- |
+| Je Format zwei Dateien, Volumen auf 0,5 %, Anzahl und Namen exakt | `apps/converter/test/umwandler.test.ts` mit `halter` und `rolle` als STEP, IGES, GLB, STL und 3MF. STEP und IGES weichen weniger als 0,0001 % ab, Netzformate weniger als 0,5 %. STL kennt keine Namen, IGES nur, wenn sie in der Datei stehen |
+| 1.000 verbaute Teile in höchstens 5 s | 4,1 s bei 100 Formen |
+| 1.000 verschiedene Formen in höchstens 40 s | 20,1 s |
+| Zweiter Import mit 5 % geänderten Positionen | `packages/core/test/match.test.ts`: alle unveränderten Zuordnungen bleiben, nichts Falsches gilt als sicher, je Art von Kennung und Name, zusätzlich mit 150 Zufallsfolgen. Getriebe SG-200 noch einmal eingelesen: 76 von 76 wiedererkannt, 0 unsicher |
+| Design-BOM von Hand nimmt später STEP auf | `packages/core/test/import.test.ts`, „ohne Zuordnungen zu verlieren“ |
+| Kaputte, leere und übergroße Datei | Klare Meldung je Fall, auch bei Zeitüberschreitung. Im Lauf über HTTP mit eigenem Dienst lief der nächste Import danach normal |
+| Abschottung | Test in `umwandler.test.ts`: kein Netz, Speicher begrenzt, eigener Prozess je Datei |
+| Ersatz in der Vorschau | `e2e/preview.spec.ts` liest alle fünf Formate im Browser und übernimmt eine Design-BOM, `packages/convert/test/simple-cad.test.ts` prüft Namen, Anzahl und Volumen auf 0,5 % |
+| Exaktes Messen mit echten STEP-Merkmalen | `apps/converter/test/messen.test.ts`: Zylinderstift 8 × 30 und Lager 6205 aus dem SG-200 auf 0,001 mm. Dabei fiel auf, dass der Viewer verdeckte Kanten fing, das ist behoben |
+
+![Einlesen in der Vorschau](bilder/ap7-einlesen.png)
+
+Die Szene einer Baugruppe mit 50.501 Knoten baut der Server in rund 0,2 s aus PostgreSQL auf (8 Läufe, 176 bis 296 ms, 20 Formen). Ein Zwischenspeicher lohnt sich dafür nicht.

@@ -2,7 +2,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import initdbUrl from '@electric-sql/pglite/initdb.wasm?url';
 import pgliteUrl from '@electric-sql/pglite/pglite.wasm?url';
-import { createApp } from '@plm/core';
+import { createApp, designJobs } from '@plm/core';
 import { migrate, type Migration } from '@plm/db';
 import { installCatalog } from '@plm/db/catalog';
 import { wrapPglite } from '@plm/db/pglite';
@@ -10,6 +10,7 @@ import { generateParts } from '@plm/testdata/generator';
 import type { AssetIndex } from '@plm/testdata/assets';
 import assetList from '@plm/testdata/assets.json';
 import { installSg200 } from '@plm/testdata/sg200';
+import { browserConverter } from './convert.ts';
 import { serve, type Person, type Port } from './rpc.ts';
 import { browserFiles, memoryUploads } from './stores.ts';
 
@@ -63,7 +64,7 @@ async function start({ port, person, fresh }: Start): Promise<void> {
   const files = await browserFiles(kept ? FILES : null, Object.fromEntries(index.files.map(f => [f.sha256, new URL(urls[f.file]!, import.meta.url).href]))), uploads = memoryUploads();
   // Beides in einem Schritt: ein Abbruch mittendrin hinterlässt keinen halben Bestand
   if (!(await db.query('select 1 as ok from part limit 1')).length) await db.tx(async tx => { await installSg200(tx, { assets: { index, read: async file => new Uint8Array(await (await fetch(urls[file]!)).arrayBuffer()) } }); await generateParts(tx, { parts: PARTS }); });
-  const app = await createApp({ db, files, uploads, checkOutput: true, log: (level, text, detail) => { if (level === 'error') console.error(text, detail); } });
+  const app = await createApp({ db, files, jobs: designJobs(browserConverter(files)), uploads, checkOutput: true, log: (level, text, detail) => { if (level === 'error') console.error(text, detail); } });
   const users = await db.query<Person>(`select u.id, u.display_name as name, array_agg(distinct a.role_key) as roles from app_user u join role_assignment a on a.user_id = u.id where u.active group by u.id order by u.id`);
   const userId = users.find(u => u.id === person)?.id ?? users[0]!.id;
   serve({ app, port: port as Port, userId, users, kept, files: files.urls, onFile: files.onNew });

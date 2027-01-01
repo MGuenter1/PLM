@@ -40,7 +40,7 @@ export function createConverter({ files, python, maxBytes = 2 * 1024 ** 3, timeo
         await pipeline(Readable.fromWeb(await files.get(file.sha256) as never), createWriteStream(source));
         const task: Task = { file: source, folder, name: file.name, format: file.format, cores, python: python ?? '', script: here('../python/occt.py'), ...(options.unit && { unit: options.unit }) };
         const node = [process.execPath, '--max-old-space-size=4096', '--disable-warning=ExperimentalWarning', here('./child.ts'), JSON.stringify(task)];
-        const guarded = python ? [python, '-I', here('../python/sandbox.py'), String(Math.ceil(timeoutMs / 1000) * cores), String(memoryMb), String(Math.ceil(maxBytes / 2 ** 20) * 4), ...node] : node;
+        const guarded = python && process.platform === 'linux' ? [python, '-I', here('../python/sandbox.py'), String(Math.ceil(timeoutMs / 1000) * cores), String(memoryMb), String(Math.ceil(maxBytes / 2 ** 20) * 4), ...node] : node;
         // Nur das Nötigste an Umgebung: keine Zugangsdaten des Dienstes
         const child = spawn(guarded[0]!, guarded.slice(1), { cwd: folder, detached: true, stdio: ['pipe', 'pipe', 'pipe'], env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: folder, TMPDIR: folder, LANG: 'C.UTF-8' } });
         let expired = false, problem: ProblemError | null = null, noise = '', done = false, chain: Promise<void> = Promise.resolve();

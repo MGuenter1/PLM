@@ -143,3 +143,21 @@ test('Glocke zeigt Neues, Farben bleiben nach dem Neuladen, falsche Adressen hel
   await page.getByRole('link', { name: 'Zur Übersicht' }).click();
   await expect(page.getByRole('heading', { name: 'Übersicht' })).toBeVisible();
 });
+
+test('3D-Dateien werden im Browser eingelesen und als Design-BOM übernommen', async ({ page }) => {
+  await open(page);
+  const folder = 'apps/converter/test/dateien', box = page.locator('.sent > li');
+  await page.locator('#upload').setInputFiles({ name: 'kaputt.step', mimeType: 'model/step', buffer: Buffer.from('ISO-10303-21; HEADER;') });
+  await expect(page.getByText('Die Datei ließ sich nicht als STEP lesen.')).toBeVisible({ timeout: 30_000 });
+  for (const name of ['rolle.iges', 'halter.stl', 'rolle.glb', 'halter.3mf', 'halter.step']) {
+    await page.locator('#upload').setInputFiles(`${folder}/${name}`);
+    await expect(box.first().getByText(name)).toBeVisible();
+    await expect(box.first().getByText(/Gefunden: \d+ neu/)).toBeVisible({ timeout: 30_000 });
+  }
+  await expect(box.first().getByText('Gefunden: 3 neu')).toBeVisible();
+  await shot(page, 'einlesen');
+  await box.first().getByRole('button', { name: 'Als Design-BOM übernehmen' }).click();
+  await expect(box.first().getByText('Übernommen.')).toBeVisible();
+  await find(page, 'Grundplatte', 'Grundplatte');
+  await expect(page.getByRole('heading', { level: 1, name: /Grundplatte/ })).toBeVisible();
+});

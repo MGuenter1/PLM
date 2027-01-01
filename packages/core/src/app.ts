@@ -16,7 +16,7 @@ import { handlers as io } from './io/index.ts';
 import { createRunner, enqueue, handlers as jobs } from './jobs/runner.ts';
 import { createHub, watchDatabase } from './live.ts';
 import { handlers as parts } from './parts/index.ts';
-import { StaleConfig, toProblemError } from './problem.ts';
+import { ProblemError, StaleConfig, toProblemError } from './problem.ts';
 import type { Ctx, Db, FileStore, Handlers, JobHandlers, UploadStore } from './runtime.ts';
 import { handlers as views } from './views/index.ts';
 
@@ -77,7 +77,10 @@ export async function createApp({ db, files, uploads, jobs = {}, parallelJobs = 
 
   const hub = createHub(), fail = (what: string) => (error: unknown) => log('error', what, error);
   const indexes = createIndexes({ db, config: () => bare, onError: fail('Index') }), { parts, structure, refresh } = indexes;
-  const runner = createRunner({ db, files, uploads, jobs: { ...coreJobs, ...jobs }, parallel: parallelJobs, onError: (error, job) => log('error', `Auftrag ${job.kind} ${job.id}`, error) });
+  const runner = createRunner({ db, files, uploads, jobs: { ...coreJobs, ...jobs }, parallel: parallelJobs, onError: (error, job) => {
+    // Eine unlesbare Datei ist kein Fehler des Systems, die Meldung steht am Auftrag
+    if (error instanceof ProblemError && error.code !== 'internal' && error.code !== 'unavailable') log('info', `Auftrag ${job.kind} ${job.id}: ${error.message}`); else log('error', `Auftrag ${job.kind} ${job.id}`, error);
+  } });
 
   // Erst zuhören, dann einlesen: so geht keine Änderung dazwischen verloren
   const unwatch = await watchDatabase({
