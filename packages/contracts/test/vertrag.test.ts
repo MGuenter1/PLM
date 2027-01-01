@@ -33,7 +33,7 @@ describe('Vertrag', () => {
   });
   it('enthält jede Route nur einmal', () => {
     const all = Object.values(routes).map(r => `${r.method} ${r.path}`);
-    expect(all).toHaveLength(92);
+    expect(all).toHaveLength(93);
     expect(new Set(all).size).toBe(all.length);
   });
   it('verlangt für schreibende Routen mehr als Leserecht, bis auf geprüfte Ausnahmen', () => {
