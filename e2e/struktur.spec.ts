@@ -1,10 +1,13 @@
 // Arbeitsplatz Struktur in der gebauten Vorschau: Auswahl, Bearbeiten, Abgleich, Ansichten und der Weg vom STEP zur EBOM
-import { expect, test, type Page } from '@playwright/test';
+import { expect as check, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
 import type { Viewer } from '@plm/core/runtime';
 import { find, open, shot, watchErrors } from './hilfe.ts';
 
 watchErrors();
+// Ohne Grafikkarte zeichnet der Prozessor das 3D-Modell und bremst dabei alles andere. In der CI dauert ein Schritt deshalb ein Mehrfaches.
+test.describe.configure({ timeout: 180_000 });
+const expect = check.configure({ timeout: 15_000 });
 const row = (page: Page, name: RegExp | string) => page.getByRole('row', { name }).first(), tab = (page: Page, name: RegExp) => page.getByRole('tab', { name }).click(), details = (page: Page) => page.getByRole('complementary', { name: 'Angaben' });
 /** Das Getriebe SG-200 öffnen und warten, bis das 3D-Modell steht */
 const gear = async (page: Page) => {

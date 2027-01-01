@@ -34,6 +34,7 @@ test('Abmelden führt zur Anmeldung zurück', async ({ page }) => {
 });
 
 test('Vom STEP des SG-200 bis zur bestätigten EBOM ohne Umweg', async ({ page }) => {
+  test.setTimeout(180_000);   // zeichnet das 3D-Modell ohne Grafikkarte
   test.skip(!process.env['PLM_PYTHON'], 'braucht OpenCASCADE, siehe PLM_PYTHON');
   await page.goto('/');
   await page.getByRole('button', { name: /Alex Berger/ }).click();
