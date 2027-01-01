@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.tsx",
     "./style.css": "./src/style.css",
-    "./gallery": "./src/gallery/index.tsx"
+    "./gallery": "./src/gallery/index.tsx",
+    "./number": "./src/number.ts"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "6.0.1",

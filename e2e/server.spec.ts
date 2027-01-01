@@ -1,5 +1,6 @@
 // Dieselbe Oberfläche am Server. Was die Vorschau schon prüft, steht dort.
 import { expect, test } from '@playwright/test';
+import { join } from 'node:path';
 
 const errors: string[] = [];
 test.beforeEach(({ page }) => { errors.length = 0; page.on('pageerror', e => errors.push(String(e))); });
@@ -30,6 +31,30 @@ test('Abmelden führt zur Anmeldung zurück', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Wer bist du?' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Wer bist du?' })).toBeVisible();
+});
+
+test('Vom STEP des SG-200 bis zur bestätigten EBOM ohne Umweg', async ({ page }) => {
+  test.setTimeout(180_000);   // zeichnet das 3D-Modell ohne Grafikkarte
+  test.skip(!process.env['PLM_PYTHON'], 'braucht OpenCASCADE, siehe PLM_PYTHON');
+  await page.goto('/');
+  await page.getByRole('button', { name: /Alex Berger/ }).click();
+  await page.locator('#upload').setInputFiles(join(import.meta.dirname, '../packages/testdata/assets/sg200.step'));
+  await page.getByRole('link', { name: 'Einzeln prüfen' }).click({ timeout: 45_000 });
+  await expect(page.getByText(/71 wiedererkannt, 0 unsicher/)).toBeVisible();   // die Teile des Getriebes gibt es schon, neu ist nur das Produkt
+  await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+  // Der Abgleich öffnet sich von selbst: alle Vorschläge ansehen, übernehmen, fertig
+  await page.getByRole('button', { name: /^Alle \d+ prüfen/ }).click({ timeout: 30_000 });
+  await page.getByRole('dialog').getByRole('button', { name: /^\d+ übernehmen/ }).click();
+  await expect(page.getByText('Design-BOM und EBOM stimmen überein')).toBeVisible();
+  await page.screenshot({ path: 'test-results/bilder/step-bis-ebom.png' });
+  await page.getByRole('tab', { name: 'EBOM' }).click();
+  // Das offene Lager aus dem 3D-Modell steht jetzt in der EBOM
+  const search = page.getByRole('searchbox', { name: 'In der Struktur suchen' });
+  await search.fill('kugellager 6306');
+  await expect(page.getByRole('row', { name: /Rillenkugellager 6306/ }).first()).toContainText('2 Stk');
+  await search.fill('zahnrad z57');
+  await page.getByRole('row', { name: /Zahnrad z57/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Angaben' }).getByRole('heading', { name: 'Zahnrad z57' })).toBeVisible();
 });
 
 test('Zwei Personen ändern dieselbe Angabe: die zweite sieht beide Werte und entscheidet', async ({ browser }) => {

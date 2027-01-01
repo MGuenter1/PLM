@@ -131,3 +131,22 @@ Gemessen in der Vorschau im Chromium ohne Grafikkarte, 4 Kerne.
 ![Gleichzeitiges Ändern](bilder/ap9-konflikt.png)
 ![Liste mit Filtern](bilder/ap9-liste.png)
 ![Massenänderung](bilder/ap9-massenaenderung.png)
+
+## AP10 Ansicht Struktur
+
+| Abnahme | Nachweis |
+| --- | --- |
+| Klick im Baum bis zur Markierung in 3D unter 100 ms bei 10.000 Teilen | 4 ms, bis zum nächsten Bild höchstens 19 ms. Ohne das Zeichnen selbst, siehe unten |
+| Umgekehrt: Klick in 3D bis zur markierten Zeile | Mitte 13 ms, 95 % unter 20 ms. Ohne das Zeichnen selbst, siehe unten |
+| Stückliste mit 50.000 Zeilen in unter 1 s bedienbar | Mitte 371 ms, höchstens 410 ms vom Klick bis zur bedienbaren Liste. Alles aufklappen rund 10 ms |
+| Vom STEP bis zur bestätigten EBOM des SG-200 ohne Umweg | `e2e/server.spec.ts`: Datei ablegen, Ergebnis prüfen, übernehmen, der Abgleich öffnet sich, alle Vorschläge ansehen und übernehmen, „stimmen überein“. Derselbe Weg in der Vorschau mit `rolle.step` in `e2e/struktur.spec.ts` |
+| Baum, 3D und Angaben mit einer Auswahl | `e2e/struktur.spec.ts`, „Eine Auswahl gilt …“, in beide Richtungen und nach dem Neuladen |
+| EBOM in der Zeile, per Ziehen, mit der Tastatur und aus Excel | `e2e/struktur.spec.ts`, „EBOM in der Zeile …“. Lesen der eingefügten Zeilen: `apps/web/test/lines.test.ts` |
+| Design-BOM von Hand, Referenz | `e2e/struktur.spec.ts`, „Design-BOM von Hand …“ |
+| Abgleich mit Übernehmen, Begründen und Rückgängig | `e2e/struktur.spec.ts`, „Abgleich: …“, an den fünf eingebauten Abweichungen des SG-200 |
+| Ansichtsregel, Vergleich, Einfärben, Filter in 3D | `e2e/struktur.spec.ts`, „Ansichtsregel …“ |
+| Hochladen mit Fortschritt, unsichere Treffer | Seite „3D-Datei einlesen“, einzeln oder alle auf einmal |
+
+Gemessen mit `scripts/measure-structure.ts` im Chromium des Containers gegen den Server mit eingebetteter Datenbank. Dort zeichnet der Prozessor statt einer Grafikkarte, mit dem Zeichnen dauert ein Klick deshalb rund 320 ms. Der Viewer zeichnet die 10.000 Teile mit 8 Aufrufen. Wie schnell das auf einer echten Grafikkarte geht, zeigt erst die Messung auf dem Rechner des Auftraggebers.
+
+Bilder in hell und dunkel, jedes auf Barrierefreiheit geprüft: `struktur`, `einfuegen`, `design-bom`, `abgleich`, `vorschlaege`, `filter-farben`, `vergleich`, `einlesen` (in der CI unter „bilder“).

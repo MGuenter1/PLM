@@ -7,6 +7,7 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - `npm ci`, `npm run typecheck`, `npm test` (PGlite, ohne Docker), `npm run test:pg` (PostgreSQL 19 in Docker, vorher `dockerd` starten)
 - `npm run dev` startet den Server mit eingebetteter Datenbank und Beispielgetriebe, `npm run seed -- 100000` füllt eine PostgreSQL-Datenbank, `npm run licenses` prüft Lizenzen
 - `npm run build && npm run build:preview && npm run build:demo && npm run test:ui` prüft Server, Vorschau und 3D-Viewer im echten Browser, `npm run size` die Größe beim Start (höchstens 250 kB gepackt)
+- `node scripts/measure-structure.ts` misst nach `npm run build` den Arbeitsplatz mit 10.000 Einbauorten und 50.000 Zeilen im Browser
 - `npm run bench:index` misst Filter- und Strukturindex an der Datenbank aus `PLM_DATABASE_URL` gegen die Zielwerte
 - Einzelner Test: `npx vitest run packages/db/test/regeln.test.ts`
 
@@ -68,14 +69,15 @@ Ausführlich in `docs/technische-vorgaben.md`, Aufteilung der Arbeit in `docs/ar
 - Farben nur über die Variablen aus `style.css`, dort gibt es hell und dunkel zugleich.
 - Seiten liegen in `apps/web/src/features/<Bereich>`, eingetragen in `app.tsx`. Große Pakete wie den 3D-Viewer erst beim Öffnen der Seite nachladen (`lazy`).
 - Daten holen mit `useCall(thema, route, eingabe)`. Das Thema (`part`, `config`, `job`, `notification`) sagt, welche Live-Meldung die Daten auffrischt.
-- Jeder Text steht in `src/texts/de.ts` und `en.ts`. Attribute, Klassen und Listen bringen ihre Namen aus der Konfiguration mit.
+- Der Arbeitsplatz Struktur (`features/structure`) hat eine Auswahl für Baum, 3D-Modell und Angaben (`useWorkspace`). Jede Änderung läuft über `edits`, dort stehen Rückmeldung, Rückgängig und Fehler. Rechnen mit großen Bäumen gehört ohne React nach `forest.ts`. Zeilen zieht man mit `move` an `Table`, daneben braucht es immer einen Weg mit der Tastatur.
+- Jeder Text steht in `src/texts/de.ts` und `en.ts`, die des Arbeitsplatzes in `structure.ts`, damit sie erst mit ihm laden. Attribute, Klassen und Listen bringen ihre Namen aus der Konfiguration mit.
 - Verweise nur mit `Link` und `router.go`. In einem Artifact kommen in der Adresse nur Buchstaben, Ziffern und Bindestriche durch, das regelt `hashRouter`.
 - In der Vorschau gehen Herunterladen, `alert` und `confirm` nicht. Rückfragen stehen in der Seite.
 - Jede Seite setzt ihren Titel mit `useTitle` und hat genau eine `h1`. Befehle für Strg+K meldet sie mit `useCommands` an, die Liste mit `useMemo`. Hell und dunkel schaltet `theme.ts` über `data-theme`.
 - Benachrichtigungen legen ihren Text als `payload: { text: { de, en }, partId? }` ab, siehe `bell.tsx`.
 - Angaben an Bauteil und Revision speichert `saveValues` aus `features/parts/edit.ts`, im Datenblatt über `useSaver`: führt gleichzeitige Änderungen zusammen, fragt bei derselben Angabe nach und bietet Rückgängig an. Nie `partPatch` oder `revisionPatch` von Hand.
 - `?teile=20000` in der Adresse der Vorschau füllt sie zum Messen.
-- Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` und Bilder in hell und dunkel.
+- Eine neue Seite bekommt einen Test in `e2e/preview.spec.ts` (Struktur: `e2e/struktur.spec.ts`, Helfer in `e2e/hilfe.ts`) und Bilder in hell und dunkel.
 
 ## Pull Requests
 

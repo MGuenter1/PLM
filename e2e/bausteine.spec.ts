@@ -144,6 +144,15 @@ test('Baum: aufklappen, zuklappen und zur Oberzeile, alles per Tastatur', async 
   await expect(tree).toHaveAttribute('aria-rowcount', String(rows));
 });
 
+test('Zeilen lassen sich mit der Maus und mit der Tastatur verschieben', async ({ page }) => {
+  const table = part(page, 'baum').getByRole('grid', { name: 'Arbeitsschritte' }), row = (name: string) => table.getByRole('row', { name }), names = async () => (await table.getByRole('gridcell').allInnerTexts()).map(x => x.split(' ')[0]);
+  await row('Gehäuse reinigen').dragTo(row('Welle einsetzen'), { targetPosition: { x: 100, y: 30 } });
+  expect(await names()).toEqual(['Lager', 'Welle', 'Gehäuse', 'Deckel']);
+  await row('Deckel verschrauben').click();
+  await table.press('Alt+ArrowUp');
+  await expect.poll(names).toEqual(['Lager', 'Welle', 'Deckel', 'Gehäuse']);
+});
+
 test('Fenster halten den Fokus, Menü, Reiter und Grenzen gehen per Tastatur', async ({ page }) => {
   const box = part(page, 'fenster'), opener = box.getByRole('button', { name: 'Dialog öffnen' });
   await opener.press('Enter');
