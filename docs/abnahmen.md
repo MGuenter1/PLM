@@ -168,8 +168,8 @@ Im Browser geprüft sind außerdem der Weg aus der Bauteilliste in eine Änderun
 
 | Abnahme | Beleg |
 | --- | --- |
-| Attribut mit Liste, Pflicht ab Freigabe und Bedingung in unter 2 Minuten | `e2e/verwaltung.spec.ts`, erste Abnahme: 12 Schritte auf einer Seite, ohne Wechsel zur Werteliste. Der Browsertest braucht dafür 3,5 s ohne Denkpausen. Mit einer Person, die das System nicht kennt, ist es noch nicht gemessen |
-| Ohne Hilfe zu lesen | Jede Art hat eine Erklärung mit Beispiel, Bedingungen sind Auswahlfelder statt Formeln, die Vorschau zeigt das Formular sofort. Auch das bestätigt erst eine echte Person |
+| Attribut mit Liste, Pflicht ab Freigabe und Bedingung in unter 2 Minuten | `e2e/verwaltung.spec.ts`, erste Abnahme: 12 Schritte auf einer Seite, ohne Wechsel zur Werteliste. Der Browsertest braucht dafür 3,5 s ohne Denkpausen. Von Hand in der Vorschau brauchte der Auftraggeber 20 s (01.01.2027) |
+| Ohne Hilfe zu lesen | Jede Art hat eine Erklärung mit Beispiel, Bedingungen sind Auswahlfelder statt Formeln, die Vorschau zeigt das Formular sofort. Der Auftraggeber kam in der Vorschau ohne Rückfrage zurecht |
 | Gefährliche Änderungen sind vor dem Veröffentlichen unübersehbar | Zweite Abnahme: Modul von Zahl auf Ganze Zahl. Der Probelauf startet von selbst, zeigt die Zahl der betroffenen Teile groß, jeden Wert vorher und nachher und Beispielteile. Der Knopf ist rot und gesperrt, bis das Häkchen sitzt |
 | Fehler verhindern das Veröffentlichen | „Fehler im Entwurf …“, mit Sprung zur Stelle |
 | Wertelisten aus Excel, CSV und Zwischenablage | „Werteliste: …“ und `apps/web/test/verwaltung.test.ts`, mit Vorschau und Rückgängig |

@@ -16,7 +16,6 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Wer den Prüfauftrag bekommt, wird gesucht, aber die Auswahl zeigt alle Personen. Wer nicht freigeben darf oder selbst mitgearbeitet hat, wird erst beim Absenden mit Begründung abgelehnt. | AP12 | AP17 |
 | Status und Übergänge lassen sich in der Verwaltung nicht ändern, nur über das Einlesen einer Konfiguration. Ein Fehler dort hielte jede Freigabe auf, deshalb braucht es erst eigene Prüfungen in `lint.ts`. | AP11 | AP17 |
 | Der Verlauf nennt je Stand Datum, Person und Notiz. Was sich zwischen zwei Ständen geändert hat, zeigt erst der Entwurf nach dem Zurückholen. | AP11 | AP17 |
-| Ob jemand ohne Vorkenntnisse ein Attribut mit Liste, Pflicht und Bedingung in unter 2 Minuten anlegt, ist noch nicht mit einer echten Person gemessen. | AP11 | AP17 |
 | PDF kennt nur westeuropäische Zeichen, andere werden ersetzt. | AP13 | später |
 | Ein Import, der neue Teile anlegt, lässt sich nicht als Ganzes zurücknehmen. | AP13 | AP17 |
 | Aus einer Excel-Datei wird nur das erste Blatt gelesen, das alte Format .xls gar nicht. | AP13 | später |
