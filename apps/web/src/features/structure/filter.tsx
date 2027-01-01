@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Output, PartsQuery } from '@plm/contracts';
 import { Button, Popover, TextInput } from '@plm/ui';
 import { useCall, usePlace, useSession } from '../../session.tsx';
-import { FacetBox, filterText, readFilters } from '../parts/list.tsx';
+import { FacetBox, filterText, readFilters } from '../parts/filters.tsx';
 import { useWords } from './words.ts';
 
 const FACETS = ['$state', '$class', 'werkstoff', 'beschaffung', 'lieferant', 'norm', 'masse'];
@@ -25,5 +25,5 @@ export function FilterBar({ filter, hits }: { filter: Use; hits: number | undefi
 }
 function Facets({ filter }: { filter: Use }) {
   const body: PartsQuery = { ...filter.base, sort: [], columns: [], facets: filter.facets, offset: 0, limit: 0 }, found = useCall('part', 'partsQuery', { body }, { placeholderData: (old: Output<'partsQuery'> | undefined) => old });
-  return <div className="facets">{Object.entries(found.data?.facets ?? {}).map(([key, facet]) => <FacetBox key={key} name={key} facet={facet} filter={filter.filters.find(f => f.key === key)} onChange={next => filter.change({ filter: filterText([...filter.filters.filter(f => f.key !== key), ...(next ? [next] : [])]) })} />)}</div>;
+  return <div className="facets">{Object.entries(found.data?.facets ?? {}).map(([key, facet]) => <FacetBox key={key} name={key} facet={facet} filters={filter.filters.filter(f => f.key === key)} onChange={next => filter.change({ filter: filterText([...filter.filters.filter(f => f.key !== key), ...next]) })} />)}</div>;
 }

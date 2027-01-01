@@ -2,7 +2,7 @@
 import type { Attrs, AttrValue, ConfigSnapshot } from '@plm/contracts';
 import type { Static } from '@sinclair/typebox';
 import { canSee } from '../access/actor.ts';
-import { applyPatch, checkPatch, computeAttrs, entriesOf, isEmpty, lookup, normalizeAttrs, validateAttrs, type AttrPatch } from '../config/attributes.ts';
+import { applyPatch, checkPatch, computeAttrs, entriesOf, isEmpty, isPartValue, lookup, normalizeAttrs, validateAttrs, type AttrPatch } from '../config/attributes.ts';
 import { compile, references } from '../config/expression.ts';
 import { buildName, nameRuleOf } from '../config/naming.ts';
 import type { Field } from '../problem.ts';
@@ -14,11 +14,6 @@ type State = RevisionData['state'];
 const own = (attrs: Attrs, key: string): AttrValue | undefined => Object.hasOwn(attrs, key) ? attrs[key] : undefined;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Gehört das Attribut zum Bauteil statt zur Revision? Gilt es für beide, entscheidet, wo der Wert schon steht. */
-export const isPartValue = (config: Snapshot, key: string, partAttrs: Attrs = {}): boolean => {
-  const scope = lookup(config).defs.get(key)?.scope ?? [];
-  return scope.includes('part') && !scope.includes('revision') || (scope.includes('part') || !scope.includes('revision')) && Object.hasOwn(partAttrs, key);
-};
 export function splitAttrs(config: Snapshot, all: Attrs, partAttrs: Attrs = {}): { part: Attrs; revision: Attrs } {
   const out = { part: {} as Attrs, revision: {} as Attrs };
   for (const [key, value] of Object.entries(all)) out[isPartValue(config, key, partAttrs) ? 'part' : 'revision'][key] = value;

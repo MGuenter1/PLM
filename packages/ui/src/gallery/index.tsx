@@ -77,7 +77,7 @@ function Trees() {
   const data = useMemo(() => bigTree(SIZE), []), [closed, setClosed] = useState<ReadonlySet<number>>(new Set());
   const rows = useMemo(() => { const out: number[] = []; let below = 0; for (let n = 0; n < SIZE; n++) { if (below && data.level[n]! > below) continue; below = closed.has(n) ? data.level[n]! : 0; out.push(n); } return out; }, [data, closed]);
   const toggle = (i: number) => setClosed(old => { const next = new Set(old), n = rows[i]!; if (!next.delete(n)) next.add(n); return next; });
-  return <Part id="baum" title="Baum mit 50.000 Zeilen"><div className="stage" style={{ height: 420 }}><Table label="Stückliste" count={rows.length} row={i => rows[i]} rowKey={i => rows[i]} columns={TREE_COLUMNS} tree={{ column: 'name', level: i => data.level[rows[i]!]!, open: i => data.children[rows[i]!] ? !closed.has(rows[i]!) : undefined, toggle }} /></div></Part>;
+  return <Part id="baum" title="Baum mit 50.000 Zeilen"><div className="stage" style={{ height: 420 }}><Table label="Stückliste" count={rows.length} row={i => rows[i]} rowKey={i => rows[i]} columns={TREE_COLUMNS} tree={{ column: 'name', level: i => data.level[rows[i]!]!, open: i => data.children[rows[i]!] ? !closed.has(rows[i]!) : undefined, toggle }} /></div><h3>Zeilen verschieben, mit der Maus oder Alt und Pfeiltasten</h3><Sortable /></Part>;
 }
 
 function Layers() {
@@ -97,4 +97,11 @@ export default function Gallery() {
     <Part id="farben" title="Farben und Zeichen"><div className="colors">{COLORS.map(c => <div key={c}><i style={{ background: `var(--${c})` }} />{c}</div>)}</div><h3>Zeichen</h3><div className="icons">{ui.ICON_NAMES.map(n => <span key={n}><Icon name={n} />{n}</span>)}</div></Part>
     <Buttons /><Marks /><Types /><Inputs /><Tables /><Trees /><Layers />
   </div>;
+}
+
+const STEP_COLUMNS: ui.Column<string>[] = [{ key: 'step', title: 'Arbeitsschritt', width: 200, grow: 1, render: r => <span className="strong">{r}</span> }];
+function Sortable() {
+  const [rows, setRows] = useState(['Gehäuse reinigen', 'Lager aufpressen', 'Welle einsetzen', 'Deckel verschrauben']), [active, setActive] = useState(0);
+  const put = (from: number, to: number) => { if (to < 0 || to >= rows.length || from === to) return; const next = [...rows]; next.splice(to, 0, ...next.splice(from, 1)); setRows(next); setActive(to); };
+  return <div className="stage" style={{ height: 180 }} onKeyDown={e => { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); put(active, active + (e.key === 'ArrowUp' ? -1 : 1)); } }}><Table label="Arbeitsschritte" count={rows.length} row={i => rows[i]} rowKey={i => rows[i]} columns={STEP_COLUMNS} active={active} onActive={setActive} move={{ can: () => true, over: (_a, _b, zone) => zone !== 'into', drop: (a, b, zone) => { const to = zone === 'after' ? b + 1 : b; put(a, to > a ? to - 1 : to); } }} /></div>;
 }

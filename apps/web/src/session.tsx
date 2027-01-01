@@ -33,6 +33,9 @@ export function useCall<N extends RouteName>(topic: 'part' | 'config' | 'job' | 
 }
 export const problemOf = (error: unknown): Problem | null => error instanceof ClientError ? error.problem : null;
 
+/** Bereiche, in denen diese Person Bauteile ändern darf */
+export const editAreas = ({ config }: Pick<Session, 'config'>) => config.areas.filter(a => a.active && config.me.grants.some(g => (g.areaId === null || g.areaId === a.id) && g.permissions.includes('part.edit')));
+
 export function Link({ to, query = {}, onClick, ...rest }: { to: string[]; query?: Record<string, string> } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
   const { router } = useSession(), place: Place = { path: to, query };
   return <a {...rest} href={router.href(place)} onClick={event => {

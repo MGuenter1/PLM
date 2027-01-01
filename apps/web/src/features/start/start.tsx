@@ -1,20 +1,31 @@
 import { useState, type DragEvent } from 'react';
-import type { Output, PartsQuery } from '@plm/contracts';
+import type { Output, PartRow, PartsQuery } from '@plm/contracts';
 import { Badge, Icon, Meter, Notice, State } from '@plm/ui';
 import { showCount, showSize } from '../../format.ts';
-import { Link, problemOf, useCall, useSession, useTitle } from '../../session.tsx';
+import { editAreas, Link, problemOf, useCall, useSession, useTitle } from '../../session.tsx';
 import type { TextKey } from '../../texts/de.ts';
-import { filterText } from '../parts/list.tsx';
+import { filterText } from '../parts/filters.tsx';
+import { useRecent } from '../parts/recent.ts';
 import { ImportCard, READABLE } from './import.tsx';
 import { Waiting } from '../problem.tsx';
 
+const Rows = ({ rows }: { rows: PartRow[] }) => {
+  const { label, look, t } = useSession();
+  return <ul className="links">{rows.map(r => <li key={r.id}><Link to={['bauteile', String(r.id)]}><span className="num dim">{r.number}</span><span className="grow cut strong">{r.name}</span><span className="dim cut">{label(look.classes.get(r.classKey)?.label)}</span>{r.missing > 0 && <Badge tone="warn">{t('parts.missing', { n: r.missing })}</Badge>}</Link></li>)}</ul>;
+};
 function PartsBox({ title, none, filters }: { title: TextKey; none: TextKey; filters: PartsQuery['filters'] }) {
-  const { label, locale, look, t } = useSession(), found = useCall('part', 'partsQuery', { body: { filters, sort: [{ key: '$updated_at', dir: 'desc' }], columns: [], facets: [], offset: 0, limit: 7 } });
+  const { locale, t } = useSession(), found = useCall('part', 'partsQuery', { body: { filters, sort: [{ key: '$updated_at', dir: 'desc' }], columns: [], facets: [], offset: 0, limit: 7 } });
   return <section className="box"><h2>{t(title)}{found.data && <span className="count">{showCount(found.data.total, locale)}</span>}</h2>
     {!found.data ? <Waiting error={found.error} retry={found.refetch} /> : found.data.total === 0 ? <p className="dim">{t(none)}</p> : <>
-      <ul className="links">{found.data.rows.map(r => <li key={r.id}><Link to={['bauteile', String(r.id)]}><span className="num dim">{r.number}</span><span className="grow cut strong">{r.name}</span><span className="dim cut">{label(look.classes.get(r.classKey)?.label)}</span>{r.missing > 0 && <Badge tone="warn">{t('parts.missing', { n: r.missing })}</Badge>}</Link></li>)}</ul>
+      <Rows rows={found.data.rows} />
       {found.data.total > 7 && <Link to={['bauteile']} query={{ filter: filterText(filters) }}>{t('start.all', { n: showCount(found.data.total, locale) })}</Link>}</>}
   </section>;
+}
+/** Zuletzt geöffnete Teile aus diesem Browser. Was es nicht mehr gibt oder nicht mehr einsehbar ist, fehlt. */
+function RecentBox() {
+  const { t } = useSession(), recent = useRecent().slice(0, 7), found = useCall('part', 'partsRows', { body: { revisionIds: recent.map(r => r.revisionId), columns: [] } }, { enabled: recent.length > 0 }), order = new Map(recent.map((r, i) => [r.id, i]));
+  const rows = (found.data ?? []).filter(r => !r.hidden && order.has(r.id)).sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+  return <section className="box"><h2>{t('start.recent')}</h2>{recent.length > 0 && !found.data ? <Waiting error={found.error} retry={found.refetch} /> : rows.length ? <Rows rows={rows} /> : <p className="dim">{t('start.recentNone')}</p>}</section>;
 }
 
 type Sending = { id: string; name: string; share: number; file?: Output<'uploadFinish'>; error?: string };
@@ -42,10 +53,10 @@ export function StartPage() {
   useTitle(t('start.title'));
   return (
     <div className="start">
-      <div className="top"><h1>{t('start.title')}</h1>{preview && <p className="dim">{t(preview.kept ? 'preview.kept' : 'preview.lost')}</p>}</div>
+      <div className="top"><h1>{t('start.title')}</h1>{preview && <p className="dim">{t(preview.kept ? 'preview.kept' : 'preview.lost')}</p>}<span className="grow" />{editAreas({ config }).length > 0 && <Link className="button main" to={['bauteile', 'neu']}><Icon name="plus" />{t('new.title')}</Link>}</div>
       <ul className="tiles"><li><Link to={['bauteile']}><strong className="num">{all.data ? showCount(all.data.total, locale) : '…'}</strong><span>{t('start.parts')}</span></Link></li>
         {config.states.filter(s => counts.has(s.key)).sort((a, b) => a.sort - b.sort).map(s => <li key={s.key}><Link to={['bauteile']} query={{ filter: filterText([{ key: '$state', op: 'in', values: [s.key] }]) }}><strong className="num">{showCount(counts.get(s.key)!, locale)}</strong><State state={s.key}>{label(s.label)}</State></Link></li>)}</ul>
-      <div className="boxes"><PartsBox title="start.missing" none="start.missingNone" filters={[{ key: '$missing', op: 'range', min: 1 }]} /><PartsBox title="start.review" none="start.reviewNone" filters={[{ key: '$state', op: 'in', values: ['in_review'] }]} /><UploadBox /></div>
+      <div className="boxes"><PartsBox title="start.mine" none="start.mineNone" filters={[{ key: '$created_by', op: 'in', values: [config.me.id] }, { key: '$state', op: 'in', values: ['in_work'] }]} /><RecentBox /><PartsBox title="start.missing" none="start.missingNone" filters={[{ key: '$missing', op: 'range', min: 1 }]} /><PartsBox title="start.review" none="start.reviewNone" filters={[{ key: '$state', op: 'in', values: ['in_review'] }]} /><UploadBox /></div>
     </div>
   );
 }

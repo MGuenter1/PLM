@@ -53,9 +53,9 @@ function saveInPauses(lite: PGlite): void {
   };
 }
 
-interface Start { port: MessagePort; person: number | null; /** alles Gespeicherte verwerfen */ fresh: boolean }
-async function start({ port, person, fresh }: Start): Promise<void> {
-  const kept = await mayKeep();
+interface Start { port: MessagePort; person: number | null; /** alles Gespeicherte verwerfen */ fresh: boolean; /** andere Menge an Beispielteilen, nur zum Messen und ohne Speichern */ parts?: number }
+async function start({ port, person, fresh, parts }: Start): Promise<void> {
+  const kept = !parts && await mayKeep();
   if (kept && fresh) for (const name of [FILES, `/pglite/${DATABASE}`]) await new Promise((done, fail) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = () => done(null); r.onerror = r.onblocked = () => fail(new Error('Die alten Beispieldaten ließen sich nicht löschen')); });
   const lite = await openDatabase(kept ? `idb://${DATABASE}` : undefined), db = await wrapPglite(lite);
   if (kept) saveInPauses(lite);
@@ -63,7 +63,7 @@ async function start({ port, person, fresh }: Start): Promise<void> {
   if (await installCatalog(db)) say('Beispieldaten werden angelegt');
   const files = await browserFiles(kept ? FILES : null, Object.fromEntries(index.files.map(f => [f.sha256, new URL(urls[f.file]!, import.meta.url).href]))), uploads = memoryUploads();
   // Beides in einem Schritt: ein Abbruch mittendrin hinterlässt keinen halben Bestand
-  if (!(await db.query('select 1 as ok from part limit 1')).length) await db.tx(async tx => { await installSg200(tx, { assets: { index, read: async file => new Uint8Array(await (await fetch(urls[file]!)).arrayBuffer()) } }); await generateParts(tx, { parts: PARTS }); });
+  if (!(await db.query('select 1 as ok from part limit 1')).length) await db.tx(async tx => { await installSg200(tx, { assets: { index, read: async file => new Uint8Array(await (await fetch(urls[file]!)).arrayBuffer()) } }); await generateParts(tx, { parts: parts ?? PARTS }); });
   const app = await createApp({ db, files, jobs: designJobs(browserConverter(files)), uploads, checkOutput: true, log: (level, text, detail) => { if (level === 'error') console.error(text, detail); } });
   const users = await db.query<Person>(`select u.id, u.display_name as name, array_agg(distinct a.role_key) as roles from app_user u join role_assignment a on a.user_id = u.id where u.active group by u.id order by u.id`);
   const userId = users.find(u => u.id === person)?.id ?? users[0]!.id;

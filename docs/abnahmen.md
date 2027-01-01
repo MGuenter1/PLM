@@ -116,3 +116,37 @@ Gemessen mit `apps/converter` auf 4 Kernen mit OpenCASCADE 8.0.1. Alle Beispield
 ![Einlesen in der Vorschau](bilder/ap7-einlesen.png)
 
 Die Szene einer Baugruppe mit 50.501 Knoten baut der Server in rund 0,2 s aus PostgreSQL auf (8 Läufe, 176 bis 296 ms, 20 Formen). Ein Zwischenspeicher lohnt sich dafür nicht.
+
+## AP9 Ansicht Bauteile, 01.01.2027
+
+Gemessen in der Vorschau im Chromium ohne Grafikkarte, 4 Kerne.
+
+| Abnahme | Beleg |
+| --- | --- |
+| Neues Teil in unter 30 s, ähnliches in unter 10 s | Ablauftest in `e2e/preview.spec.ts`: Zahnrad über Strg+K, Klasse und drei Maße in 9,6 s, Kopie mit anderer Zähnezahl in 2,3 s. Getippt wird mit 130 ms je Taste und 0,6 s Pause davor, Mausklicks laufen ohne Pause. Ein Mensch, der das Formular zum ersten Mal sieht, braucht länger |
+| Filterklick bis Anzeige p95 unter 100 ms, Vorschau mit 20.000 Teilen | `e2e/tempo.spec.ts`: 20.038 Teile, 60 Klicks mit je einer neuen Abfrage, vom Klick bis zum gemalten Bild. Mitte 20 ms, p95 27 ms, höchstens 34 ms |
+| Konflikt beim gleichzeitigen Ändern wird verständlich gelöst | `e2e/server.spec.ts` mit zwei angemeldeten Personen: wer später speichert, sieht beide Werte und den Namen der anderen Person und entscheidet. Verschiedene Angaben laufen ohne Rückfrage zusammen, geprüft über beide Zugänge in `e2e/contract/bauteilansicht.test.ts` |
+
+![Datenblatt](bilder/ap9-datenblatt.png)
+![Gleichzeitiges Ändern](bilder/ap9-konflikt.png)
+![Liste mit Filtern](bilder/ap9-liste.png)
+![Massenänderung](bilder/ap9-massenaenderung.png)
+
+## AP10 Ansicht Struktur
+
+| Abnahme | Nachweis |
+| --- | --- |
+| Klick im Baum bis zur Markierung in 3D unter 100 ms bei 10.000 Teilen | 4 ms, bis zum nächsten Bild höchstens 19 ms. Ohne das Zeichnen selbst, siehe unten |
+| Umgekehrt: Klick in 3D bis zur markierten Zeile | Mitte 13 ms, 95 % unter 20 ms. Ohne das Zeichnen selbst, siehe unten |
+| Stückliste mit 50.000 Zeilen in unter 1 s bedienbar | Mitte 371 ms, höchstens 410 ms vom Klick bis zur bedienbaren Liste. Alles aufklappen rund 10 ms |
+| Vom STEP bis zur bestätigten EBOM des SG-200 ohne Umweg | `e2e/server.spec.ts`: Datei ablegen, Ergebnis prüfen, übernehmen, der Abgleich öffnet sich, alle Vorschläge ansehen und übernehmen, „stimmen überein“. Derselbe Weg in der Vorschau mit `rolle.step` in `e2e/struktur.spec.ts` |
+| Baum, 3D und Angaben mit einer Auswahl | `e2e/struktur.spec.ts`, „Eine Auswahl gilt …“, in beide Richtungen und nach dem Neuladen |
+| EBOM in der Zeile, per Ziehen, mit der Tastatur und aus Excel | `e2e/struktur.spec.ts`, „EBOM in der Zeile …“. Lesen der eingefügten Zeilen: `apps/web/test/lines.test.ts` |
+| Design-BOM von Hand, Referenz | `e2e/struktur.spec.ts`, „Design-BOM von Hand …“ |
+| Abgleich mit Übernehmen, Begründen und Rückgängig | `e2e/struktur.spec.ts`, „Abgleich: …“, an den fünf eingebauten Abweichungen des SG-200 |
+| Ansichtsregel, Vergleich, Einfärben, Filter in 3D | `e2e/struktur.spec.ts`, „Ansichtsregel …“ |
+| Hochladen mit Fortschritt, unsichere Treffer | Seite „3D-Datei einlesen“, einzeln oder alle auf einmal |
+
+Gemessen mit `scripts/measure-structure.ts` im Chromium des Containers gegen den Server mit eingebetteter Datenbank. Dort zeichnet der Prozessor statt einer Grafikkarte, mit dem Zeichnen dauert ein Klick deshalb rund 320 ms. Der Viewer zeichnet die 10.000 Teile mit 8 Aufrufen. Wie schnell das auf einer echten Grafikkarte geht, zeigt erst die Messung auf dem Rechner des Auftraggebers.
+
+Bilder in hell und dunkel, jedes auf Barrierefreiheit geprüft: `struktur`, `einfuegen`, `design-bom`, `abgleich`, `vorschlaege`, `filter-farben`, `vergleich`, `einlesen` (in der CI unter „bilder“).

@@ -1,13 +1,13 @@
 // Bauteil und Revision von Hand ändern, Dokumente anhängen, Bauteile löschen.
 import type { Input, Output } from '@plm/contracts';
 import { canSee, demand } from '../access/actor.ts';
-import { computeAttrs, lookup, normalizeAttrs } from '../config/attributes.ts';
+import { computeAttrs, isPartValue, lookup, normalizeAttrs } from '../config/attributes.ts';
 import { ProblemError, type Field, type Text } from '../problem.ts';
 import { record } from '../record.ts';
 import type { Ctx } from '../runtime.ts';
 import { readPartDetail } from './read.ts';
 import { notMerged, openPart, openRevision, readRevisions, writeParts, writeRevisions, type PartData, type RevisionData, type RevisionEdit } from './store.ts';
-import { applyName, checkReferences, feedsFormula, isPartValue, planValues, splitAttrs } from './values.ts';
+import { applyName, checkReferences, feedsFormula, planValues, splitAttrs } from './values.ts';
 
 const stop = (errors: Field[], onlyLocked = false): void => { if (errors.length) throw new ProblemError(onlyLocked ? 'locked' : 'validation', { fields: errors }); };
 const invalid = (path: string, code: string, de: string, en: string) => new ProblemError('validation', { fields: [{ path, code, message: { de, en } }] });
