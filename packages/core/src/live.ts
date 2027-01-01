@@ -1,4 +1,4 @@
-import type { Config, LiveEvent } from '@plm/contracts';
+import type { Config, LiveEvent, NoticePayload } from '@plm/contracts';
 import { readJob } from './jobs/runner.ts';
 import type { Actor, Db } from './runtime.ts';
 
@@ -39,7 +39,7 @@ export async function watchDatabase(o: WatchOptions): Promise<() => Promise<void
     await on('plm_job', payload => { o.onJob(); inOrder(async () => { if (!o.hub.size()) return; const hit = await readJob(o.db, Number(payload)); if (hit) o.hub.send({ type: 'job', job: hit.job }, a => a.id === hit.createdBy || a.can('system.operate')); }); }),
     await on('plm_notification', payload => inOrder(async () => {
       if (!o.hub.size()) return;
-      const [n] = await o.db.query<{ id: number; user_id: number; kind: string; payload: unknown; created_at: string }>('select id, user_id, kind, payload, created_at from notification where id = $1', [Number(payload)]);
+      const [n] = await o.db.query<{ id: number; user_id: number; kind: string; payload: NoticePayload; created_at: string }>('select id, user_id, kind, payload, created_at from notification where id = $1', [Number(payload)]);
       if (n) o.hub.send({ type: 'notification', notification: { id: n.id, kind: n.kind, payload: n.payload, createdAt: n.created_at } }, a => a.id === n.user_id);
     })),
   ];

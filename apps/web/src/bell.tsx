@@ -6,9 +6,6 @@ import { showSince } from './format.ts';
 import { Link, useCall, useSession } from './session.tsx';
 
 type Item = Output<'notificationList'>[number];
-/** Inhalt einer Benachrichtigung. Wer sie anlegt, schreibt den Text in beiden Sprachen und nennt das Ziel. */
-export interface NoticePayload { text: { de: string; en?: string }; partId?: number; changeId?: number }
-const read = (payload: unknown): NoticePayload | null => { const p = payload as Partial<NoticePayload> | null; return typeof p?.text?.de === 'string' ? p as NoticePayload : null; };
 
 export function Bell() {
   const { client, t } = useSession(), queries = useQueryClient(), list = useCall('notification', 'notificationList', { limit: 50, body: {} }), unread = list.data?.filter(n => !n.readAt).length ?? 0, newest = list.data?.[0]?.id;
@@ -22,7 +19,7 @@ function Notices({ items, failed, seen, close }: { items: Item[] | undefined; fa
   useEffect(() => { if (started.current || !seen) return; started.current = true; setFresh(new Set(items?.filter(n => !n.readAt).map(n => n.id))); void seen().catch(() => {}); }, [items, seen]);
   return <div className="notices"><h2>{t('bell.title')}</h2>
     {!items ? failed ? <p className="dim">{t('bell.failed')}</p> : <Loading>{t('loading')}</Loading> : !items.length ? <p className="dim">{t('bell.none')}</p> : <ul>{items.map(n => {
-      const p = read(n.payload), text = p ? label(p.text) : n.kind, to = p?.partId ? ['bauteile', String(p.partId)] : p?.changeId ? ['aenderungen', String(p.changeId)] : undefined, isNew = fresh.has(n.id) || !n.readAt;
+      const p = n.payload, text = label(p.text), to = p.partId ? ['bauteile', String(p.partId)] : p.changeId ? ['aenderungen', String(p.changeId)] : undefined, isNew = fresh.has(n.id) || !n.readAt;
       const body = <><span className={isNew ? 'strong' : ''}>{text}{isNew && <span className="hide"> ({t('bell.new')})</span>}</span><small className="dim">{showSince(n.createdAt, locale)}</small></>;
       return <li key={n.id} className={isNew ? 'new' : ''}>{to ? <Link to={to} onClick={close}>{body}</Link> : <div>{body}</div>}</li>;
     })}</ul>}</div>;

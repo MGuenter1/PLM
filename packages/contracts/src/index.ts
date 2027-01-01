@@ -108,7 +108,7 @@ export const RevisionHead = T.Object({ id: Id, code: T.String(), seq: T.Integer(
 export const DesignLink = T.Object({ designId: Id, designRevisionId: Id, label: T.String({ description: 'z. B. B.3' }), kind: Enum('part', 'assembly'), role: Enum('primary', 'alternative', 'simplified') });
 export const Revision = T.Composite([RevisionHead, T.Object({ partId: Id, names: T.Record(T.String(), T.String()), attrs: Attrs, updatedAt: Instant, version: T.Integer(), missing: T.Array(MissingItem), designs: T.Array(DesignLink), attachments: T.Array(T.Object({ id: Id, kind: T.String(), title: T.String(), sha256: Sha256, name: T.String(), size: T.Integer() })), thumbnail: T.Optional(Sha256) })]);
 export type Revision = Static<typeof Revision>;
-export const Part = T.Object({ id: Id, number: T.String(), classKey: Key, baseUnit: T.String(), areaId: Id, usage: Enum('active', 'phase_out', 'blocked'), replacedBy: T.Optional(Id), predecessorId: T.Optional(Id), mergedInto: T.Optional(Id), attrs: Attrs, version: T.Integer(), latestRevisionId: Id, releasedRevisionId: T.Optional(Id), revisions: T.Array(RevisionHead), may: T.Array(Permission) });
+export const Part = T.Object({ id: Id, number: T.String(), classKey: Key, baseUnit: T.String(), areaId: Id, usage: Enum('active', 'phase_out', 'blocked'), replacedBy: T.Optional(Id), predecessorId: T.Optional(Id), mergedInto: T.Optional(Id), attrs: Attrs, version: T.Integer(), latestRevisionId: Id, releasedRevisionId: T.Optional(Id), revisions: T.Array(RevisionHead), may: T.Array(Permission), subscribed: T.Optional(T.Boolean({ description: 'diese Person bekommt Nachrichten zu dem Teil' })) });
 export type Part = Static<typeof Part>;
 export const PartDetail = T.Object({ part: Part, revision: Revision });
 /** Mit `copyFrom` gelten zuerst die Werte des Originals, `attrs` ändert sie: null lässt einen Wert weg. */
@@ -271,11 +271,31 @@ export const AlignmentException = T.Object({ version: T.Integer(), rowId: T.Stri
 export const ChangeState = Enum('draft', 'in_review', 'approved', 'implemented', 'rejected', 'cancelled');
 export const ChangeItem = T.Object({ part: PartRow, action: Enum('new', 'revise', 'replace', 'withdraw'), fromRevisionId: T.Optional(Id), toRevisionId: T.Optional(Id), note: T.Optional(T.String()), missing: T.Array(MissingItem) });
 export const Approval = T.Object({ id: Id, step: T.Integer(), roleKey: T.Optional(Key), assigneeId: T.Optional(Id), decision: T.Optional(Enum('approved', 'rejected')), decidedBy: T.Optional(Id), decidedAt: T.Optional(Instant), comment: T.Optional(T.String()) });
-export const Change = T.Object({ id: Id, number: T.String(), title: T.String(), description: T.String(), reasonKey: T.Optional(T.String()), state: ChangeState, areaId: Id, ownerId: Id, dueOn: T.Optional(Day), effectiveOn: T.Optional(Day), attrs: Attrs, items: T.Array(ChangeItem), approvals: T.Array(Approval), version: T.Integer(), createdAt: Instant });
-export const EditChange = T.Object({ version: T.Optional(T.Integer()), title: T.Optional(T.String()), description: T.Optional(T.String()), reasonKey: T.Optional(T.String()), areaId: T.Optional(Id), ownerId: T.Optional(Id), dueOn: T.Optional(Null(Day)), effectiveOn: T.Optional(Null(Day)), set: T.Optional(AttrPatch), addParts: T.Optional(T.Array(T.Object({ partId: Id, action: Enum('new', 'revise', 'replace', 'withdraw') }))), removeParts: T.Optional(T.Array(Id)) });
+/** Eine Änderung in der Liste. `toDecide`: wartet auf eine Entscheidung dieser Person. */
+export const ChangeRow = T.Object({ id: Id, number: T.String(), title: T.String(), reasonKey: T.Optional(T.String()), state: ChangeState, areaId: Id, ownerId: Id, dueOn: T.Optional(Day), effectiveOn: T.Optional(Day), parts: T.Integer(), toDecide: T.Boolean(), version: T.Integer(), createdAt: Instant });
+export type ChangeRow = Static<typeof ChangeRow>;
+/**
+ * draft → in_review → approved → implemented. Mit `approved` gibt das System alle Revisionen zusammen frei. `implemented` folgt sofort oder am Tag `effectiveOn`.
+ * Zurück an den Ersteller geht es mit `draft`, endgültig abgelehnt ist `rejected`, im Entwurf aufgegeben `cancelled`.
+ * `ownWork`: diese Person hat an der Änderung mitgearbeitet und darf sie deshalb nicht freigeben.
+ */
+export const Change = T.Object({ id: Id, number: T.String(), title: T.String(), description: T.String(), reasonKey: T.Optional(T.String()), state: ChangeState, areaId: Id, ownerId: Id, dueOn: T.Optional(Day), effectiveOn: T.Optional(Day), attrs: Attrs, items: T.Array(ChangeItem), approvals: T.Array(Approval), version: T.Integer(), createdAt: Instant, createdBy: Id, closedAt: T.Optional(Instant), may: T.Array(Permission), ownWork: T.Boolean() });
+export type Change = Static<typeof Change>;
+/** Was eine Änderung außerhalb ihrer selbst berührt: Baugruppen über den betroffenen Teilen. `via` nennt die Teile der Änderung, die darin stecken, höchstens 20. */
+export const ImpactRow = T.Object({ parent: PartRow, level: T.Integer({ description: 'kürzester Weg, 1 = direkt darüber' }), top: T.Boolean(), via: T.Array(Id), inChange: T.Boolean() });
+export type ImpactRow = Static<typeof ImpactRow>;
+/**
+ * `addParts` mit `new` oder `revise`: eine offene Revision kommt in die Änderung, ein freigegebenes Teil bekommt eine neue Revision. `replace` lässt das Teil mit der Freigabe auslaufen, `withdraw` zieht es zurück.
+ * `removeParts` nimmt Teile wieder heraus. Eine Revision, die erst durch diese Änderung entstand und unberührt ist, verschwindet dabei.
+ * Ohne `version` gilt die Änderung, auch wenn jemand anders sie inzwischen bearbeitet hat. Das ist nur für `addParts` erlaubt.
+ */
+export const EditChange = T.Object({ version: T.Optional(T.Integer()), title: T.Optional(T.String()), description: T.Optional(T.String()), reasonKey: T.Optional(Null(T.String())), areaId: T.Optional(Id), ownerId: T.Optional(Id), dueOn: T.Optional(Null(Day)), effectiveOn: T.Optional(Null(Day)), set: T.Optional(AttrPatch), addParts: T.Optional(T.Array(T.Object({ partId: Id, action: Enum('new', 'revise', 'replace', 'withdraw') }))), removeParts: T.Optional(T.Array(Id)) });
 export const SavedView = T.Object({ id: Id, name: T.String(), target: Enum('parts', 'structure'), definition: T.Unknown(), shared: Enum('private', 'area', 'all'), areaId: T.Optional(Id), ownerId: Id, version: T.Integer() });
 export const Comment = T.Object({ id: Id, partId: Id, revisionId: T.Optional(Id), parentId: T.Optional(Id), body: T.String(), anchor: T.Optional(T.Object({ designRevisionId: Id, path: T.Array(Uid), point: Vec3, camera: T.Unknown() })), authorId: Id, createdAt: Instant, resolvedAt: T.Optional(Instant) });
-export const Notification = T.Object({ id: Id, kind: T.String(), payload: T.Unknown(), createdAt: Instant, readAt: T.Optional(Instant) });
+/** Text in beiden Sprachen und das Ziel, zu dem sie führt */
+export const NoticePayload = T.Object({ text: Label, partId: T.Optional(Id), changeId: T.Optional(Id), commentId: T.Optional(Id) });
+export type NoticePayload = Static<typeof NoticePayload>;
+export const Notification = T.Object({ id: Id, kind: T.String(), payload: NoticePayload, createdAt: Instant, readAt: T.Optional(Instant) });
 export const TableImport = T.Object({ fileId: Id, target: Enum('parts', 'ebom'), revisionId: T.Optional(Id), areaId: T.Optional(Id), mapping: T.Optional(T.Record(T.String(), T.String())), dryRun: T.Boolean() });
 export const TableImportReport = T.Object({ columns: T.Array(T.Object({ header: T.String(), proposed: T.Optional(T.String()), samples: T.Array(T.String()) })), rows: T.Integer(), created: T.Integer(), updated: T.Integer(), unchanged: T.Integer(), errors: T.Array(T.Object({ row: T.Integer(), column: T.Optional(T.String()), message: Label })) });
 /** Name zu einer Nummer wie `createdBy`, für alle Angemeldeten */
@@ -376,18 +396,19 @@ export const routes = {
   features: route('GET /api/geometries/:id/features', 'read', { params: IdP, res: Features }),   // Pakete, Vorschaubilder, Dateien: GET /api/files/:sha256, unveränderlich
   designReserve: route('POST /api/designs/:id/reserve', 'design.edit', { params: IdP, body: T.Object({ reserve: T.Boolean() }), res: T.Object({ reservedBy: Null(Id) }) }),
   // AP12 Änderungen und Freigabe
-  changeList: route('GET /api/changes', 'read', { query: T.Object({ state: T.Optional(ChangeState), mine: T.Optional(T.Boolean()) }), res: T.Array(Change) }),
+  changeList: route('GET /api/changes', 'read', { query: T.Object({ state: T.Optional(ChangeState), open: T.Optional(T.Boolean({ description: 'true = noch nicht abgeschlossen, false = abgeschlossen' })), mine: T.Optional(T.Boolean()), text: T.Optional(T.String({ maxLength: 200 })), before: T.Optional(Id), limit: T.Optional(T.Integer({ minimum: 1, maximum: 200 })) }), res: T.Array(ChangeRow, { description: 'neueste zuerst' }) }),
   changeCreate: route('POST /api/changes', 'change.edit', { body: EditChange, res: Change }),
   changeGet: route('GET /api/changes/:id', 'read', { params: IdP, res: Change }),
   changePatch: route('PATCH /api/changes/:id', 'change.edit', { params: IdP, body: EditChange, res: Change }),
-  changeTransition: route('POST /api/changes/:id/transition', 'read', { params: IdP, body: T.Object({ version: T.Integer(), to: ChangeState, comment: T.Optional(T.String()), signature: T.Optional(T.Object({ token: T.String() })) }), res: Change }),
+  changeTransition: route('POST /api/changes/:id/transition', 'read', { params: IdP, body: T.Object({ version: T.Integer(), to: ChangeState, comment: T.Optional(T.String()), assigneeId: T.Optional(Id), signature: T.Optional(T.Object({ token: T.String() })) }, { description: '`assigneeId` nur mit `in_review`: wer entscheiden soll, leer = alle mit dem Recht' }), res: Change }),
+  changeImpact: route('GET /api/changes/:id/impact', 'read', { params: IdP, res: T.Object({ rows: T.Array(ImpactRow, { description: 'höchstens 2000' }), total: T.Integer() }) }),
   commentList: route('GET /api/parts/:id/comments', 'read', { params: IdP, res: T.Array(Comment) }),
   commentCreate: route('POST /api/parts/:id/comments', 'comment', { params: IdP, body: T.Pick(Comment, ['body', 'parentId', 'revisionId', 'anchor']), res: Comment }),
   commentResolve: route('POST /api/comments/:id/resolve', 'comment', { params: IdP, res: Comment }),
   notificationList: route('GET /api/notifications', 'read', { query: Page, res: T.Array(Notification) }),
   notificationRead: route('POST /api/notifications/read', 'read', { body: T.Object({ upTo: Id }) }),
   subscribe: route('PUT /api/parts/:id/subscription', 'read', { params: IdP, body: T.Object({ on: T.Boolean() }) }),
-  workList: route('GET /api/worklist', 'read', { res: T.Object({ open: T.Array(PartRow), toDecide: T.Array(T.Object({ approval: Approval, part: T.Optional(PartRow), changeId: T.Optional(Id) })), recent: T.Array(PartRow) }) }),
+  workList: route('GET /api/worklist', 'read', { res: T.Object({ open: T.Array(PartRow), toDecide: T.Array(T.Object({ approval: Approval, part: T.Optional(PartRow), change: T.Optional(ChangeRow) })), recent: T.Array(PartRow) }, { description: 'je höchstens 50: eigene offene Revisionen, offene Entscheidungen, zuletzt selbst Geändertes' }) }),
   // AP9 Oberfläche Bauteile
   viewList: route('GET /api/views', 'read', { query: T.Object({ target: Enum('parts', 'structure') }), res: T.Array(SavedView) }),
   viewSave: route('POST /api/views', 'read', { body: T.Object({ id: T.Optional(Id), version: T.Optional(T.Integer()), name: T.String(), target: Enum('parts', 'structure'), definition: T.Unknown(), shared: Enum('private', 'area', 'all'), areaId: T.Optional(Id) }), res: SavedView }),
