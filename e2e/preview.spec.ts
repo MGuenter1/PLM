@@ -255,7 +255,7 @@ test('Stückliste lässt sich aufklappen, Klassen lassen sich ansehen', async ({
   await shot(page, 'struktur');
   await page.getByRole('link', { name: 'Verwaltung' }).click();
   await page.getByRole('link', { name: /Zahnrad/ }).click();
-  await expect(page.getByRole('cell', { name: 'Zähnezahl' })).toBeVisible();
+  await expect(page.getByRole('gridcell', { name: 'Zähnezahl' })).toBeVisible();
   await shot(page, 'klassen');
 });
 
