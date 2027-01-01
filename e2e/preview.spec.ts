@@ -68,6 +68,7 @@ test('Datenblatt: ändern, zurücknehmen, kommentieren, Dokument anhängen, verg
   await expect(main.getByText('Keine Dokumente.')).toBeVisible();
   await page.getByRole('button', { name: 'Rückgängig' }).last().click();
   await expect(main.getByRole('link', { name: 'Zahnrad.pdf' })).toBeVisible();
+  await expect(main.getByText('Benennung: keine Angabe')).toHaveCount(0);   // der Verlauf nennt nur die Datei
   await expect(page.getByRole('button', { name: 'Zur Prüfung geben' })).toHaveCount(0);   // geprüft wird gemeinsam in der Änderung
   await expect(main.getByText('Diese Revision gehört zur Änderung Ä-0001')).toBeVisible();
   await page.getByRole('button', { name: 'Vergleichen' }).click();
@@ -359,9 +360,9 @@ test('3D-Dateien werden im Browser eingelesen und als Design-BOM übernommen', a
   for (const name of ['rolle.iges', 'halter.stl', 'rolle.glb', 'halter.3mf', 'halter.step']) {
     await page.locator('#upload').setInputFiles(`${folder}/${name}`);
     await expect(box.first().getByText(name)).toBeVisible();
-    await expect(box.first().getByText(/Gefunden: \d+ neu/)).toBeVisible({ timeout: 30_000 });
+    await expect(box.first().getByText(/Einbauorte: \d+ neu/)).toBeVisible({ timeout: 30_000 });
   }
-  await expect(box.first().getByText('Gefunden: 3 neu')).toBeVisible();
+  await expect(box.first().getByText('Einbauorte: 3 neu')).toBeVisible();
   await shot(page, 'einlesen');
   await box.first().getByRole('button', { name: 'Als Design-BOM übernehmen' }).click();
   await expect(box.first().getByText('Übernommen.')).toBeVisible();

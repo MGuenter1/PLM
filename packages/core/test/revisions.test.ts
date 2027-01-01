@@ -40,6 +40,18 @@ describe('Statuswechsel', () => {
     // Die Datenbank sperrt den Stand auch gegen Umwege
     await expect(line(b.revision.id, s.part['100310']!)).rejects.toThrow(/gesperrt/);
   });
+  it('sagt bei übernommenen Dokumenten, aus welcher Revision sie stammen', async () => {
+    const { part, revision } = await create(), up = await call('uploadStart', { body: { name: 'Zeichnung_A.pdf', size: 4 } });
+    if (!('chunkSize' in up)) throw new Error('Hochladen erwartet');
+    await s.app.writeChunk(up.id, 0, new TextEncoder().encode('%PDF'), { userId: s.user['dev:konstruktion'] });
+    const file = await call('uploadFinish', { upload: up.id, body: {} });
+    const [first] = (await call('attachmentAdd', { id: revision.id, body: { fileId: file.id, kind: 'drawing', title: '' } })).attachments;
+    expect(first).not.toHaveProperty('inherited');
+    await release(revision.id);
+    const b = await call('revisionCreate', { id: part.id, body: { fromRevisionId: revision.id, reason: 'Länger' } });
+    expect((await get(part.id, b.revision.id)).revision.attachments).toMatchObject([{ title: 'Zeichnung_A.pdf', inherited: 'A' }]);
+    expect((await get(part.id, revision.id)).revision.attachments[0]).not.toHaveProperty('inherited');
+  });
   it('verlangt Rechte, Begründung und einen vorgesehenen Übergang', async () => {
     const { revision } = await create();
     expect((await problem(move(revision.id, 'released', 'dev:freigabe'))).code).toBe('transition');
