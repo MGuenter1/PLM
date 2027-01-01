@@ -18,6 +18,7 @@ import { Link, problemOf, SessionProvider, translator, usePlace, useSession, use
 import { applyTheme, rememberedTheme } from './theme.ts';
 
 const Gallery = lazy(() => import('@plm/ui/gallery'));
+const NewPart = lazy(() => import('./features/parts/new.tsx').then(m => ({ default: m.NewPart })));
 const ComparePage = lazy(() => import('./features/parts/compare.tsx').then(m => ({ default: m.ComparePage })));
 
 export interface AppParts { client: Client; auth: Auth; router: Router; preview?: Preview }
@@ -56,6 +57,7 @@ function Pages() {
     case undefined: return <StartPage />;
     case 'bauteile':
       if (id === 'vergleich') { const [left, right, leftPart, rightPart] = ['links', 'rechts', 'von', 'nach'].map(k => Number(query[k])) as [number, number, number, number]; return left && right && leftPart && rightPart ? <Later><ComparePage {...{ left, right, leftPart, rightPart }} /></Later> : <Unknown />; }
+      if (id === 'neu') { const revision = Number(query['kopie']), part = Number(query['von']); return <Later><NewPart key={`${query['klasse'] ?? ''} ${revision}`} classKey={query['klasse']} copy={revision && part ? { part, revision } : undefined} /></Later>; }
       return id === undefined ? <PartList /> : <PartSheet key={id} id={number} revision={query['rev'] ? Number(query['rev']) : undefined} />;
     case 'struktur': return <TreePage key={id} id={id === undefined ? undefined : number} rule={query['ansicht'] ?? 'latest'} />;
     case 'verwaltung': return <ClassPage classKey={more && look.classes.has(more) ? more : 'bauteil'} />;

@@ -2,7 +2,7 @@ import { useState, type DragEvent } from 'react';
 import type { Output, PartsQuery } from '@plm/contracts';
 import { Badge, Icon, Meter, Notice, State } from '@plm/ui';
 import { showCount, showSize } from '../../format.ts';
-import { Link, problemOf, useCall, useSession, useTitle } from '../../session.tsx';
+import { editAreas, Link, problemOf, useCall, useSession, useTitle } from '../../session.tsx';
 import type { TextKey } from '../../texts/de.ts';
 import { filterText } from '../parts/list.tsx';
 import { ImportCard, READABLE } from './import.tsx';
@@ -42,7 +42,7 @@ export function StartPage() {
   useTitle(t('start.title'));
   return (
     <div className="start">
-      <div className="top"><h1>{t('start.title')}</h1>{preview && <p className="dim">{t(preview.kept ? 'preview.kept' : 'preview.lost')}</p>}</div>
+      <div className="top"><h1>{t('start.title')}</h1>{preview && <p className="dim">{t(preview.kept ? 'preview.kept' : 'preview.lost')}</p>}<span className="grow" />{editAreas({ config }).length > 0 && <Link className="button main" to={['bauteile', 'neu']}><Icon name="plus" />{t('new.title')}</Link>}</div>
       <ul className="tiles"><li><Link to={['bauteile']}><strong className="num">{all.data ? showCount(all.data.total, locale) : '…'}</strong><span>{t('start.parts')}</span></Link></li>
         {config.states.filter(s => counts.has(s.key)).sort((a, b) => a.sort - b.sort).map(s => <li key={s.key}><Link to={['bauteile']} query={{ filter: filterText([{ key: '$state', op: 'in', values: [s.key] }]) }}><strong className="num">{showCount(counts.get(s.key)!, locale)}</strong><State state={s.key}>{label(s.label)}</State></Link></li>)}</ul>
       <div className="boxes"><PartsBox title="start.missing" none="start.missingNone" filters={[{ key: '$missing', op: 'range', min: 1 }]} /><PartsBox title="start.review" none="start.reviewNone" filters={[{ key: '$state', op: 'in', values: ['in_review'] }]} /><UploadBox /></div>
