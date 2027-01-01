@@ -1,5 +1,5 @@
 /* Arbeitsplatz Struktur: drei Spalten, das 3D-Modell füllt die Mitte */
-.workside { display: flex; flex-direction: column; height: 100%; min-height: 420px; } .workside .tabpanel { flex: 1; min-height: 0; display: flex; flex-direction: column; } .workside .tabs { flex: none; padding-inline: 8px; overflow-x: auto; }
+.workside { display: flex; flex-direction: column; height: 100%; min-height: 420px; } .workside .tabpanel { flex: 1; min-height: 0; display: flex; flex-direction: column; } .workside .tabs { flex: none; padding-inline: 8px; overflow-x: auto; } .workside .tabs button { padding-inline: 8px; }
 .workhead { flex: none; display: grid; gap: 8px; padding: 14px 16px 10px; } .workhead h1 { font-size: 19px; } .ruleline > :first-child { flex: 0 1 190px; } .filterbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .filterbar > :first-child { flex: 1 1 150px; } .facets { width: min(320px, calc(100vw - 48px)); max-height: 55vh; overflow: auto; margin: -6px -14px; }
 .chooserfind { flex: 1; max-width: 420px; }
 .sidepane { flex: 1; min-height: 0; display: flex; flex-direction: column; } .sidepane > .table { flex: 1; } .sidepane > .empty, .sidepane > .loading { flex: 1; } .paneltools { flex: none; display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 5px 12px; } .paneltools.formgrid { padding: 12px 16px; }

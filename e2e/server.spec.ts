@@ -43,6 +43,10 @@ test('Vom STEP des SG-200 bis zur bestätigten EBOM ohne Umweg', async ({ page }
   await expect(page.getByText(/71 wiedererkannt, 0 unsicher/)).toBeVisible();   // die Teile des Getriebes gibt es schon, neu ist nur das Produkt
   await page.getByRole('button', { name: 'Übernehmen', exact: true }).click();
   // Der Abgleich öffnet sich von selbst: alle Vorschläge ansehen, übernehmen, fertig
+  const count = page.getByRole('tab', { name: /^Abgleich/ }).locator('.count');
+  await expect(count).toBeVisible({ timeout: 30_000 });
+  // Auch zweistellige Zahlen sind ganz zu lesen, und alle Reiter passen nebeneinander
+  expect(await count.evaluate(c => { const text = c.firstChild!, before = text.nodeValue, tabs = c.closest('.tabs')!; text.nodeValue = '29'; const over = [c.scrollWidth - c.clientWidth, tabs.scrollWidth - tabs.clientWidth]; text.nodeValue = before; return over; })).toEqual([0, 0]);
   await page.getByRole('button', { name: /^Alle \d+ prüfen/ }).click({ timeout: 30_000 });
   await page.getByRole('dialog').getByRole('button', { name: /^\d+ übernehmen/ }).click();
   await expect(page.getByText('Design-BOM und EBOM stimmen überein')).toBeVisible();
