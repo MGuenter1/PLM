@@ -1,0 +1,15 @@
+{
+  "name": "@plm/converter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/converter.ts" },
+  "scripts": { "start": "node src/main.ts" },
+  "dependencies": {
+    "@plm/contracts": "0.1.0",
+    "@plm/convert": "0.1.0",
+    "@plm/core": "0.1.0",
+    "@plm/db": "0.1.0",
+    "@plm/server": "0.1.0"
+  }
+}
