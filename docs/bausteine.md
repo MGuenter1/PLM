@@ -50,13 +50,16 @@ Jedes enthält dazu Pakete von Debian. Sicherheitsupdates dafür holt `./plm auf
 | fflate | 0.8.4 | MIT |
 | find-my-way | 9.11.0 | MIT |
 | ipaddr.js | 2.5.0 | MIT |
+| jose | 6.3.1 | MIT |
 | json-schema-ref-resolver | 3.0.1 | MIT |
 | json-schema-traverse | 1.1.0 | MIT |
 | ktx-parse | 1.1.0 | MIT |
 | light-my-request | 6.8.4 | BSD-3-Clause |
 | meshoptimizer | 1.3.0 | MIT |
+| oauth4webapi | 3.8.9 | MIT |
 | occt-import-js | 0.0.23 | LGPL-2.1 |
 | on-exit-leak-free | 2.1.2 | MIT |
+| openid-client | 6.9.1 | MIT |
 | pg | 8.23.1 | MIT |
 | pg-cloudflare | 1.4.1 | MIT |
 | pg-connection-string | 2.14.1 | MIT |

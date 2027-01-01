@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const parts = Number(process.argv[2] ?? 1000), withConverter = process.argv.includes('--mit-umwandler'), base = mkdtempSync(join(tmpdir(), 'plm-abnahme-')), repo = join(base, 'plm'), deploy = join(repo, 'deploy'), store = join(base, 'sicherung'), origin = 'https://localhost:18443';
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';   // selbst ausgestelltes Zertifikat auf diesem Rechner
 process.removeAllListeners('warning');
-const env = { ...process.env, PLM_PROJEKT: 'plm-abnahme', PLM_HTTPS_PORT: '18443', PLM_HTTP_PORT: '18080', PLM_DEV_LOGIN: '1', JA: '1', OHNE_NETZ: '1' };
+const env = { ...process.env, PLM_PROJEKT: 'plm-abnahme', PLM_HTTPS_PORT: '18443', PLM_HTTP_PORT: '18080', JA: '1', OHNE_NETZ: '1' };
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms)), results: [string, string][] = [], note = (what: string, value: string) => { results.push([what, value]); console.log(`== ${what}: ${value}`); };
 const check = (ok: boolean, what: string) => { if (!ok) throw new Error(`Nicht erfüllt: ${what}`); console.log(`   ✓ ${what}`); };
 const git = (...a: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=Abnahme', '-c', 'user.email=abnahme@example.invalid', ...a], { encoding: 'utf8' }).trim();
@@ -29,7 +29,8 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
   if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${text.slice(0, 300)}`);
   return (text ? JSON.parse(text) : undefined) as T;
 }
-async function login(): Promise<void> { const all = await api<{ id: number; name: string }[]>('GET', '/auth/users'); await api('POST', '/auth/login', { userId: all.find(u => u.name === 'Alex Berger')!.id }); }
+const email = 'administration@example.invalid', password = `Abnahme ${crypto.randomUUID()}`;
+async function login(): Promise<void> { cookie = ''; await api('POST', '/auth/login', { email, password }); }
 let areaId = 0;
 const create = async (name: string) => { const d = await api<{ part: { number: string } }>('POST', '/api/parts', { classKey: 'drehteil', areaId, name, attrs: {} }); return d.part.number; };
 const sql = (text: string) => docker('exec', 'plm-abnahme-db-1', 'psql', '-U', 'postgres', '-d', 'plm', '-Atc', `set search_path = plm, public; ${text}`).split('\n').slice(1).join('\n');
@@ -50,9 +51,15 @@ try {
   for (const f of ['deploy/compose.override.yaml', ...readdirSync('deploy/zertifikate').filter(f => f.endsWith('.crt')).map(f => `deploy/zertifikate/${f}`)]) if (existsSync(f)) copyFileSync(f, join(repo, f));
   git('add', '-A'); if (git('status', '--porcelain')) git('commit', '-qm', 'Stand zum Prüfen');
 
-  const first = must(plm('start', '--adresse', 'localhost', '--tls', 'intern', '--sicherung', store));
+  const begun = Date.now(), first = must(plm('start', '--adresse', 'localhost', '--tls', 'intern', '--sicherung', store));
   note('Einrichten und Starten mit einem Befehl', `${first.seconds.toFixed(0)} s samt Bauen`);
   check(!/KENNWORT|PLM_SECRET/.test(first.out), 'keine Kennwörter in der Ausgabe');
+  // Frischer Server bis zur Anmeldung, genau wie in der Anleitung
+  const account = must(plm('konto', email, 'Erste Person')), secret = new RegExp(`${origin}/einladung#(\\S+)`).exec(account.out)?.[1];
+  check(!!secret, 'Link für das erste Konto');
+  await api('POST', '/auth/password', { secret, password }); await login();
+  check((await api<{ me: { displayName: string } }>('GET', '/api/config')).me.displayName === 'Erste Person', 'angemeldet am leeren System');
+  note('Frischer Server bis zur ersten Anmeldung', `${((Date.now() - begun) / 1000).toFixed(0)} s, drei Befehle`);
   compose('run', '--rm', '-T', '-v', `${repo}/scripts:/plm/scripts:ro`, 'server', 'sh', '-c', `umask 007; node scripts/seed.ts ${parts} 2>/dev/null`);
   compose('restart', 'server'); must(plm('start'));
   await login();

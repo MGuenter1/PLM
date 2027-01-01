@@ -29,7 +29,7 @@ services:
     depends_on: { db: { condition: service_healthy } }
     environment:
       PLM_DATABASE_URL: postgres://plm:${PLM_DB_KENNWORT}@db:5432/plm
-      PLM_PUBLIC_URL: https://${PLM_ADRESSE}
+      PLM_PUBLIC_URL: "https://${PLM_ADRESSE}${PLM_HTTPS_PORT:+:${PLM_HTTPS_PORT}}"
       PLM_SECRET: ${PLM_SECRET}
       PLM_TRUST_PROXY: "1"
       PLM_BACKUP: "1"
@@ -39,6 +39,8 @@ services:
       PLM_OIDC_CLIENT_SECRET: ${PLM_OIDC_CLIENT_SECRET:-}
       PLM_OIDC_LABEL: ${PLM_OIDC_LABEL:-}
       PLM_OIDC_GROUPS: ${PLM_OIDC_GROUPS:-}
+      PLM_OIDC_GROUPS_CLAIM: ${PLM_OIDC_GROUPS_CLAIM:-}
+      PLM_OIDC_SCOPE: ${PLM_OIDC_SCOPE:-}
       PLM_LOCAL_LOGIN: ${PLM_LOCAL_LOGIN:-}
       TZ: ${TZ:-Europe/Berlin}
     volumes: [dateien:/daten]
