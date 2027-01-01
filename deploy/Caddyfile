@@ -1,6 +1,7 @@
 # HTTPS vor dem Server. PLM_TLS ist leer (Zertifikat kommt von selbst), „tls internal“ oder „tls /tls/plm.crt /tls/plm.key“.
 {
 	admin off
+	skip_install_trust
 	servers {
 		timeouts {
 			read_header 10s
