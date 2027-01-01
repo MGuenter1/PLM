@@ -47,6 +47,7 @@ export async function browserFiles(name: string | null, bundled: Bundled): Promi
       return response.body;
     },
     has: async sha256 => sha256 in urls,
+    async drop(sha256) { if (!memory.delete(sha256)) return; if (db) await wait(db.transaction('blobs', 'readwrite').objectStore('blobs').delete(sha256)); URL.revokeObjectURL(urls[sha256]!); delete urls[sha256]; },
     urls: () => urls,
     onNew: run => { listeners.add(run); },
   };

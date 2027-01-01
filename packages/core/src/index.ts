@@ -15,6 +15,7 @@ export { lintSnapshot, type Finding } from './config/lint.ts';
 export { recomputeParts } from './config/publish.ts';
 export { readSnapshot, writeSnapshot, resolveClasses, type Snapshot } from './config/snapshot.ts';
 export { addFile, formatOf, readFile, CHUNK_SIZE } from './files/uploads.ts';
+export { beat, leave, type Beat } from './system/processes.ts';
 export { createRunner, enqueue, readJob } from './jobs/runner.ts';
 export { checkPattern, formatNumber, nextNumbers, revisionCode } from './numbers.ts';
 export { readPartDetail } from './parts/read.ts';

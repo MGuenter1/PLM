@@ -71,6 +71,7 @@ test('Stückliste ausgeben, Menge ändern, einlesen, rückgängig', async ({ pag
   await page.getByRole('button', { name: 'Einlesen', exact: true }).click();
   await expect(page.getByText('stueckliste.csv eingelesen')).toBeVisible();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(page.getByText(/^Zurückgenommen: /)).toBeVisible();
   await csv(page, 'stueckliste.csv', table.map((r, i) => r.map((c, k) => `"${i === line && k === at ? before : c}"`).join(';')));
   await expect(page.getByText('Keine Änderung. Die Datei entspricht dem Stand im System.')).toBeVisible();
 });
