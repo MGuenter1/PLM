@@ -1,5 +1,5 @@
 // EBOM: Baum mit Mengen. Bearbeiten in der Zeile, mit der Maus ziehen oder mit Alt und Pfeiltasten, aus Excel einfügen.
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import type { EbomLine, PartRow } from '@plm/contracts';
 import { displayValue } from '@plm/core/naming';
 import { Button, Dialog, Empty, IconButton, Menu, Notice, NumberInput, Table, type Column, type Zone } from '@plm/ui';
@@ -7,6 +7,7 @@ import { useCall, useSession } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
 import type { Rows } from './forest.ts';
 import { reorder } from './lines.ts';
+import { ComingExport } from './export.ts';
 import { PasteDialog } from './paste.tsx';
 import { PartPicker } from './pickers.tsx';
 import { TotalsDialog } from './totals.tsx';
@@ -18,8 +19,8 @@ import { useWorkspace, type Assembly } from './workspace.ts';
 export function useLines(assembly: Assembly | undefined, rule: string) { return useCall('part', 'ebomLines', { id: assembly?.revisionId ?? 0, rule, body: {} }, { enabled: assembly !== undefined }); }
 
 export function EbomPane({ rows, tree: folding }: { rows: Rows; tree: Tree }) {
-  const { client, config, locale, t } = useSession(), w = useWords(), ws = useWorkspace(), { tree, selection, edits, alignment } = ws, { nodes: N, parts: P } = tree;
-  const [editing, setEditing] = useState<number | null>(null), [dialog, setDialog] = useState<'add' | 'paste' | 'totals' | null>(null), [pasted, setPasted] = useState('');
+  const { client, config, locale, router, t } = useSession(), w = useWords(), ws = useWorkspace(), { tree, selection, edits, alignment } = ws, { nodes: N, parts: P } = tree;
+  const [editing, setEditing] = useState<number | null>(null), [dialog, setDialog] = useState<'add' | 'paste' | 'totals' | 'export' | null>(null), [pasted, setPasted] = useState('');
   const hidden = useMemo(() => new Set(P.hidden), [P]), name = useCallback((n: number) => hidden.has(N.part[n]!) ? t('parts.hidden') : P.name[N.part[n]!]!, [hidden, N, P, t]);
   // Wohin Neues kommt: in die gewählte Baugruppe, sonst dorthin, wo die gewählte Zeile steht
   const isAssembly = (n: number) => n >= 0 && N.parent[n + 1] === n, target = ws.assembly(selection.ebom < 0 ? -1 : isAssembly(selection.ebom) ? selection.ebom : N.parent[selection.ebom]!);
@@ -83,7 +84,8 @@ export function EbomPane({ rows, tree: folding }: { rows: Rows; tree: Tree }) {
       <Menu small end items={[
         { key: 'paste', label: w('ebom.paste'), icon: 'copy', disabled: !target.open, run: () => { setPasted(''); setDialog('paste'); } },
         { key: 'renumber', label: w('ebom.renumber', { name: target.name }), icon: 'columns', disabled: !target.open, run: () => void freshLines(target).then(({ version }) => edits.ebom(w('ebom.renumbered'), [{ revisionId: target.revisionId, version, ops: [{ op: 'renumber', start: 10, step: 10 }] }]), edits.failed) },
-        null, { key: 'totals', label: w('totals.title'), icon: 'info', run: () => setDialog('totals') }]} />
+        { key: 'import', label: w('io.import'), icon: 'upload', disabled: !target.open, run: () => router.go({ path: ['struktur', 'einlesen'], query: { teil: String(target.partId), rev: String(target.revisionId) } }) },
+        null, { key: 'export', label: w('io.export'), icon: 'download', disabled: !N.part.length, run: () => setDialog('export') }, { key: 'totals', label: w('totals.title'), icon: 'info', run: () => setDialog('totals') }]} />
     </div>
     {N.part.length === 0 ? <Empty icon="section" title={t('tree.none')}>{proposals && target.open ? <><p>{w('ebom.deriveHint')}</p><Button kind="main" onClick={() => ws.openTab('abgleich')}>{w('ebom.derive')}</Button></> : target.open && <p>{w('ebom.emptyHint')}</p>}</Empty>
       : rows.count === 0 ? <Empty icon="find" title={w('filter.none')} />
@@ -91,6 +93,7 @@ export function EbomPane({ rows, tree: folding }: { rows: Rows; tree: Tree }) {
           tree={{ column: 'name', level: i => rows.level[i]!, open: i => rows.fold[i] ? rows.fold[i] === 2 : undefined, toggle: i => folding.toggle(rows.node[i]!) }} move={{ can, over, drop: (a, b, zone) => void move(rows.node[a]!, rows.node[b]!, zone) }} />}
     {dialog === 'add' && <AddDialog assembly={target} close={() => setDialog(null)} />}
     {dialog === 'paste' && <PasteDialog assembly={target} text={pasted} close={() => setDialog(null)} />}
+    {dialog === 'export' && <Suspense fallback={null}><ComingExport kind="ebom" name={target.name} what={{ kind: 'ebom', revisionId: target.revisionId, rule: ws.rule }} close={() => setDialog(null)} /></Suspense>}
     {dialog === 'totals' && <TotalsDialog close={() => setDialog(null)} />}
   </div>;
 }

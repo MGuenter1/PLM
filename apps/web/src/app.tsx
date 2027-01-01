@@ -15,6 +15,7 @@ import { Link, problemOf, SessionProvider, translator, usePlace, useSession, use
 
 import { applyTheme, rememberedTheme } from './theme.ts';
 
+const TablePage = lazy(() => import('./features/io/import.tsx')), InterfacePage = lazy(() => import('./features/io/interface.tsx'));
 const Gallery = lazy(() => import('@plm/ui/gallery'));
 const NewPart = lazy(() => import('./features/parts/new.tsx').then(m => ({ default: m.NewPart })));
 const ChangeList = lazy(() => import('./features/changes/list.tsx').then(m => ({ default: m.ChangeList })));
@@ -59,11 +60,15 @@ function Pages() {
     case undefined: return <StartPage />;
     case 'bauteile':
       if (id === 'vergleich') { const [left, right, leftPart, rightPart] = ['links', 'rechts', 'von', 'nach'].map(k => Number(query[k])) as [number, number, number, number]; return left && right && leftPart && rightPart ? <Later><ComparePage {...{ left, right, leftPart, rightPart }} /></Later> : <Unknown />; }
+      if (id === 'einlesen') return <Later><TablePage key="bauteile" /></Later>;
       if (id === 'neu') { const revision = Number(query['kopie']), part = Number(query['von']); return <Later><NewPart key={`${query['klasse'] ?? ''} ${revision}`} classKey={query['klasse']} copy={revision && part ? { part, revision } : undefined} /></Later>; }
       return id === undefined ? <PartList /> : <PartSheet key={id} id={number} revision={query['rev'] ? Number(query['rev']) : undefined} field={query['feld']} />;
-    case 'struktur': return <Later>{id === 'import' ? <ImportPage key={more} id={Number(more)} partId={query['teil'] ? Number(query['teil']) : undefined} /> : <StructurePage key={id} id={id === undefined ? undefined : number} rule={query['ansicht'] ?? 'latest'} />}</Later>;
+    case 'struktur':
+      if (id === 'einlesen' && Number(query['teil'])) return <Later><TablePage key={query['teil']} partId={Number(query['teil'])} revision={Number(query['rev']) || undefined} /></Later>;
+      return <Later>{id === 'import' ? <ImportPage key={more} id={Number(more)} partId={query['teil'] ? Number(query['teil']) : undefined} /> : <StructurePage key={id} id={id === undefined ? undefined : number} rule={query['ansicht'] ?? 'latest'} />}</Later>;
     case 'verwaltung': return <Later><AdminPage /></Later>;
     case 'aenderungen': return <Later>{id === undefined ? <ChangeList /> : <ChangePage key={id} id={number} />}</Later>;
+    case 'schnittstelle': return <Later><InterfacePage base={['schnittstelle']} /></Later>;
     case 'bausteine': return <Later><Gallery /></Later>;
     default: return <Unknown />;
   }

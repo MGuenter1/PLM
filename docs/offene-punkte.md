@@ -6,7 +6,6 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | --- | --- | --- |
 | `uploadStart` sagt mit der Prüfsumme, ob ein Inhalt schon da ist. Wer die Prüfsumme kennt, kann das auch bei Dateien erfahren, die er nicht öffnen darf. | AP1 | AP14 |
 | Live-Meldungen nennen geänderte Teile nur mit ihrer Nummer im System und gehen an alle Angemeldeten, auch bei gesperrten Bereichen. | AP1 | AP14 |
-| In einem Artifact lässt sich nichts herunterladen. Ausgaben brauchen dort einen anderen Weg, zum Beispiel Kopieren oder eine Ansicht zum Drucken. | AP1 | AP13 |
 | Ob der Viewer auf dem Rechner des Auftraggebers mit 10.000 Teilen 60 Bilder je Sekunde erreicht, zeigt erst dessen Messung auf der 3D-Testseite. Im Container fehlt die Grafikkarte. | AP8 | AP8 |
 | Nach dem Veröffentlichen baut jeder Server den Filterindex neu auf, bei 100.000 Teilen rund 3 s. So lange wartet, wer gerade speichert. | AP3 | AP5 |
 | Der Server schickt JSON ungepackt. Eine EBOM mit 51.000 Positionen sind 3,4 MB, gepackt wäre es ein Bruchteil. | AP5 | AP16 |
@@ -24,7 +23,6 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Die Abschottung des Umwandlers sperrt Netz und fremde Prozesse und begrenzt Speicher und Zeit, aber nicht das Lesen anderer Dateien. Sie gilt nur unter Linux mit Python. Im Betrieb gehört der Dienst in einen eigenen Container mit eigenem Benutzer. | AP7 | AP16 |
 | Nur mit selbst erzeugten Dateien geprüft. Eine echte Baugruppe aus einem CAD-System des Auftraggebers fehlt noch. | AP7 | AP17 |
 | Die englische Benennung einer Revision (`names.en`) entsteht nur aus der Regel der Klasse. Im Datenblatt lässt sie sich noch nicht von Hand ändern. | AP9 | AP17 |
-| Die Liste hat noch keinen Knopf für Excel. Filter und Spalten stehen in der Adresse und lassen sich dafür übernehmen. | AP9 | AP13 |
 | Die Vorschau im Browser kennt beim STEP nur Netze an ihrem Ort, keine eigene Lage der Teile. Liest man dort eine Datei zu Modellen ein, die nicht aus der Vorschau stammen, gelten mehrfach verbaute Teile als unsicher. „Alle sind dieselben“ bestätigt sie auf einmal. Der Server erkennt sie von selbst. | AP10 | AP17 |
 | Ob der Klick zwischen Baum und 3D-Modell auf dem Rechner des Auftraggebers unter 100 ms bleibt, hängt vom Zeichnen auf dessen Grafikkarte ab. Ohne Zeichnen sind es bis zu 20 ms, der Container hat keine Grafikkarte. | AP10 | AP17 |
 | Neue Personen bekommen `email:<Adresse>` als Kennung (`subject`) und können sich so noch nicht anmelden. AP14 verbindet sie bei der ersten Anmeldung mit dem Firmenkonto. Personen, Rollen und Bereiche verwaltet `access/manage.ts`, jede Änderung steht im Protokoll. | AP11 | AP14 |
@@ -34,3 +32,10 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Status und Übergänge lassen sich in der Verwaltung nicht ändern, nur über das Einlesen einer Konfiguration. Ein Fehler dort hielte jede Freigabe auf, deshalb braucht es erst eigene Prüfungen in `lint.ts`. | AP11 | AP17 |
 | Der Verlauf nennt je Stand Datum, Person und Notiz. Was sich zwischen zwei Ständen geändert hat, zeigt erst der Entwurf nach dem Zurückholen. | AP11 | AP17 |
 | Ob jemand ohne Vorkenntnisse ein Attribut mit Liste, Pflicht und Bedingung in unter 2 Minuten anlegt, ist noch nicht mit einer echten Person gemessen. | AP11 | AP17 |
+| PDF kennt nur westeuropäische Zeichen, andere werden ersetzt. | AP13 | später |
+| Ein Import, der neue Teile anlegt, lässt sich nicht als Ganzes zurücknehmen. | AP13 | AP17 |
+| Aus einer Excel-Datei wird nur das erste Blatt gelesen, das alte Format .xls gar nicht. | AP13 | später |
+| Ausgegebene Dateien bleiben im Dateispeicher liegen und werden nie aufgeräumt. | AP13 | AP15 |
+| Die Schlüssel der Webhooks stehen lesbar in der Datenbank, weil der Server damit unterschreibt. Verschlüsseln braucht einen Schlüssel außerhalb der Datenbank. | AP13 | AP14 |
+| Programme können sich noch nicht mit einem eigenen Zugang anmelden (`token*`). Die Seite „Schnittstelle“ sagt das, den Satz dann ändern (`api.basic5`). | AP13 | AP14 |
+| Erklärungen einzelner Felder in der Beschreibung der Schnittstelle gibt es nur auf Deutsch. | AP13 | AP17 |

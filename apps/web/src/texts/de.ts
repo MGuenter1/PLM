@@ -1,4 +1,5 @@
 export const de = {
+  'io.import': 'Einlesen', 'io.export': 'Ausgeben', 'io.importParts': 'Bauteile einlesen', 'io.interface': 'Schnittstelle für Programme',
   'nav.start': 'Start', 'nav.parts': 'Bauteile', 'nav.structure': 'Struktur', 'nav.changes': 'Änderungen', 'nav.admin': 'Verwaltung', 'nav.skip': 'Zum Inhalt springen',
   'search.placeholder': 'Teil, Baugruppe oder Befehl', 'search.label': 'Suchen',
   'nav.label': 'Bereiche', 'search.parts': 'Bauteile', 'search.structure': 'Struktur öffnen', 'search.commands': 'Befehle', 'search.all': 'Alle Treffer zu „{text}“ in der Liste zeigen', 'search.results': 'Treffer', 'search.none': 'Kein Bauteil zu „{text}“', 'search.keys': 'Pfeiltasten wählen, Eingabe öffnet, Esc schließt', 'search.key': 'Strg K', 'command.go': 'gehe zu',

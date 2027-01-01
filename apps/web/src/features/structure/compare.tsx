@@ -1,8 +1,9 @@
 // Vergleich mit einer anderen Revision oder Baseline: dieselben Farben in der Liste und im 3D-Modell
-import { useMemo } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import type { CompareItem, CompareRow, Output } from '@plm/contracts';
 import { displayValue } from '@plm/core/naming';
-import { Empty, Select, Switch, Table, type Column } from '@plm/ui';
+import { Button, Empty, Select, Switch, Table, type Column } from '@plm/ui';
+import { ComingExport } from './export.ts';
 import { useCall, usePlace, useSession } from '../../session.tsx';
 import { Waiting } from '../problem.tsx';
 import { useWords } from './words.ts';
@@ -20,7 +21,7 @@ export function useOther(text: string | undefined, detail: Output<'partGet'> | u
 }
 
 export function ComparePane({ text, other, options }: { text: string | undefined } & ReturnType<typeof useOther>) {
-  const { config, locale, router, t } = useSession(), { query, path } = usePlace(router), w = useWords(), { detail, rule, selection, select, scene } = useWorkspace(), multiLevel = query['ebenen'] !== '1';
+  const { config, locale, router, t } = useSession(), { query, path } = usePlace(router), w = useWords(), { detail, rule, selection, select, scene } = useWorkspace(), multiLevel = query['ebenen'] !== '1', [exporting, setExporting] = useState(false);
   const found = useCall('part', 'bomCompare', { body: { left: { kind: 'ebom', revisionId: other?.revisionId ?? 1, rule: other?.rule ?? 'latest' }, right: { kind: 'ebom', revisionId: detail.revision.id, rule }, multiLevel } }, { enabled: other !== undefined }), rows = useMemo(() => (found.data?.rows ?? []).filter(r => r.change !== 'same'), [found.data]);
   const go = (next: Record<string, string>) => router.go({ path, query: { ...query, ...next } }, true), side = (r: CompareRow) => (r.right ?? r.left)!, n = (i: CompareItem | undefined) => !i ? '–' : i.quantity === null ? w('ebom.asRequired') : displayValue(config, undefined, i.quantity, locale);
   const columns = useMemo((): Column<CompareRow>[] => [
@@ -28,13 +29,14 @@ export function ComparePane({ text, other, options }: { text: string | undefined
     { key: 'count', title: w('compare.before'), width: 130, end: true, render: r => <span className="two"><span className="strong">{r.left?.quantity === r.right?.quantity && r.left && r.right ? n(r.right) : `${n(r.left)} → ${n(r.right)}`}</span><small className="dim cut">{r.fields.slice(0, 2).map(f => f === 'revision' ? `${r.left?.part?.revision ?? '?'} → ${r.right?.part?.revision ?? '?'}` : f in FIELDS ? w(FIELDS[f as keyof typeof FIELDS]) : f).join(', ')}</small></span> },
   ], [w, t, config, locale]);
   return <div className="sidepane">
-    <div className="paneltools formgrid"><Select label={w('compare.with')} placeholder={w('compare.choose')} options={options} value={text ?? null} onChange={v => go({ mit: v ?? '' })} /><Switch checked={multiLevel} onChange={on => go({ ebenen: on ? '' : '1' })}>{w('compare.levels')}</Switch></div>
+    <div className="paneltools formgrid"><Select label={w('compare.with')} placeholder={w('compare.choose')} options={options} value={text ?? null} onChange={v => go({ mit: v ?? '' })} /><Switch checked={multiLevel} onChange={on => go({ ebenen: on ? '' : '1' })}>{w('compare.levels')}</Switch>{other && rows.length > 0 && <Button small icon="download" onClick={() => setExporting(true)}>{w('io.exportCompare')}</Button>}</div>
     {!text || !options.length ? <Empty icon="compare" title={w(options.length ? 'compare.choose' : 'compare.nothing')} /> : !other || !found.data ? <Waiting error={found.error} retry={found.refetch} /> : rows.length === 0 ? <Empty icon="check" title={w('compare.same')} />
       : <Table label={w('tab.vergleich')} count={rows.length} row={i => rows[i]} rowKey={i => i} rowHeight={58} columns={columns} active={selection.compare ?? -1} onActive={i => {
         // Entfallenes gibt es im gezeigten Modell nicht mehr, dort bleibt dann nur die Farbe aus dem Vergleich
         const r = rows[i]!.right, nodes = r && scene ? scene.nodes.partId.flatMap((p, x) => p === r.part?.id && p !== undefined ? [x] : []) : [];
         select({ ebom: -1, scene: nodes, compare: i });
       }} />}
+    {exporting && other && <Suspense fallback={null}><ComingExport kind="compare" what={{ kind: 'compare', multiLevel, compare: { left: { kind: 'ebom', revisionId: other.revisionId, rule: other.rule }, right: { kind: 'ebom', revisionId: detail.revision.id, rule } } }} close={() => setExporting(false)} /></Suspense>}
     <p className="strip">{w('compare.legend')}</p>
   </div>;
 }

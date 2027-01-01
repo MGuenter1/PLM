@@ -1,6 +1,7 @@
 import type { TextKey } from './de.ts';
 
 export const en: Record<TextKey, string> = {
+  'io.import': 'Import', 'io.export': 'Export', 'io.importParts': 'Import parts', 'io.interface': 'Interface for programs',
   'nav.start': 'Home', 'nav.parts': 'Parts', 'nav.structure': 'Structure', 'nav.changes': 'Changes', 'nav.admin': 'Administration', 'nav.skip': 'Skip to content',
   'search.placeholder': 'Part, assembly or command', 'search.label': 'Search',
   'nav.label': 'Areas', 'search.parts': 'Parts', 'search.structure': 'Open structure', 'search.commands': 'Commands', 'search.all': 'Show all matches for “{text}” in the list', 'search.results': 'Matches', 'search.none': 'No part matches “{text}”', 'search.keys': 'Arrow keys select, Enter opens, Esc closes', 'search.key': 'Ctrl K', 'command.go': 'go to',
