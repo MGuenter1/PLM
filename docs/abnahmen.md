@@ -219,3 +219,21 @@ Im Browser geprüft sind außerdem der Weg aus der Bauteilliste in eine Änderun
 ![Protokoll mit geprüftem Siegel](bilder/ap14-protokoll.png)
 
 ![Link für eine neue Person](bilder/ap14-link.png)
+## AP15 Betrieb und Auslieferung, 01.01.2027
+
+Belegt mit `scripts/abnahme-betrieb.ts` am echten System in Docker. Die CI wiederholt den Ablauf bei jeder Änderung mit 1.000 Bauteilen und einer STEP-Datei. Die Zahlen hier stammen aus einem Lauf mit 100.000 Bauteilen (Datenbank 256 MB) auf 4 Kernen.
+
+| Abnahme | Beleg |
+| --- | --- |
+| Frischer Server bis zur Anmeldung nach Anleitung | `./plm start` richtet mit einem Befehl alles ein, auf einem leeren Rechner der CI in 113 s samt Herunterladen und Bauen. Dann `./plm konto`, Kennwort über den Link festlegen, anmelden: 1 s später am leeren System angemeldet |
+| Wiederherstellung auf einen Zeitpunkt vorgeführt | Ein Teil vor und eines nach dem gewählten Zeitpunkt angelegt: danach ist das erste da und das zweite weg. 15 s nicht erreichbar |
+| Datenverlust höchstens 5 Minuten | Datenbank während laufender Eingaben hart beendet, alle Daten und Dateien gelöscht: 0 von 98 Änderungen der letzten 12 s verloren, die jüngste war 0,2 s alt. Hochgeladene Dateien gehen alle 30 s mit |
+| Dauer gemessen | Nach dem Totalausfall antwortet das System 15 s nach dem Befehl wieder. Das Ziel aus dem Konzept ist eine Stunde. Mit einer größeren Datenbank und langsamerem Datenträger dauert es entsprechend länger |
+| Monatliche Probe | Läuft von selbst, holt zurück, sucht mit `pg_amcheck` nach Schäden und rechnet Dateien nach: 1,9 s |
+| Aktualisierung mit Rückweg | Neue Version mit Umbau der Datenbank: 9 s nicht erreichbar. `./plm zurueck` stellt Version und Datenbank wieder her. Eine Version, die nicht startet, geht von selbst zurück |
+| Überwachung | Seite „System“ mit Sicherung, Diensten und Störungen, Benachrichtigung bei dringenden: `packages/core/test/betrieb.test.ts` |
+| Liste der Bausteine Dritter mit Schwachstellenprüfung | [bausteine.md](bausteine.md), in der CI bei jeder Änderung und jeden Montag. Debian-Pakete der Grundabbilder sind nicht dabei |
+
+Sicherung und Daten lagen bei diesen Läufen auf demselben Datenträger. Ein Netzlaufwerk ist noch nicht gemessen.
+
+![Zustand des Systems im Betrieb](bilder/ap15-system.png)

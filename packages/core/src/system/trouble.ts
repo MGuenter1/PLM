@@ -5,6 +5,7 @@ import type { Db, FileStore } from '../runtime.ts';
 const MINUTE = 60_000, DAY = 86_400_000;
 /** Ab hier gilt die Sicherung als stehen geblieben. Zugesagt sind höchstens 5 Minuten Datenverlust, gemeldet wird also vorher. */
 export const LATE_MS = 4 * MINUTE;
+const SETUP_MS = 30 * MINUTE;
 const LOW_SPACE = 5e9, BASE_DAYS = 2, TEST_DAYS = 40;
 
 export interface BackupRow { secured_at: string | null; base_at: string | null; restorable_from: string | null; free_bytes: number | null; error: { de: string; en?: string } | null }
@@ -20,7 +21,9 @@ export async function findTrouble({ db, files }: { db: Db; files: FileStore }, n
   const out: SystemWarning[] = [], add = (code: string, de: string, en: string, urgent = true) => { out.push({ code, text: { de, en }, urgent }); }, age = (at: string | null | undefined) => at ? now.getTime() - Date.parse(at) : Infinity;
   const { state, test } = await readBackup(db);
   if (state) {
-    if (age(state.secured_at) > LATE_MS) add('backup.late', `Die Sicherung steht still${state.secured_at ? '' : ' oder wird gerade eingerichtet'}.${state.error ? ` ${state.error.de}` : ''}`, `The backup has stopped${state.secured_at ? '' : ' or is being set up'}.${state.error ? ` ${state.error.en ?? state.error.de}` : ''}`);
+    // Die allererste Vollsicherung darf dauern
+    const starting = !state.secured_at && !state.error && !!backupSince && age(backupSince.toISOString()) < SETUP_MS;
+    if (!starting && age(state.secured_at) > LATE_MS) add('backup.late', `Die Sicherung steht still.${state.error ? ` ${state.error.de}` : ''}`, `The backup has stopped.${state.error ? ` ${state.error.en ?? state.error.de}` : ''}`);
     else if (state.error) add('backup.error', state.error.de, state.error.en ?? state.error.de);
     if (state.base_at && age(state.base_at) > BASE_DAYS * DAY) add('backup.base', `Seit mehr als ${BASE_DAYS} Tagen gibt es keine neue Vollsicherung.`, `There has been no new full backup for more than ${BASE_DAYS} days.`);
     if (state.free_bytes !== null && state.free_bytes < LOW_SPACE) add('backup.space', 'Der Speicherplatz für die Sicherung wird knapp.', 'Storage for the backup is running low.');

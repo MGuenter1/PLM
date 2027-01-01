@@ -33,7 +33,8 @@ Gilt für jedes Arbeitspaket. Bei Widerspruch gewinnt: das Wort des Auftraggeber
 | `apps/converter` | Python-Dienst mit OpenCASCADE | AP7 |
 | `apps/preview` | Vorschau: dieselbe Oberfläche, Logik und PGlite im Browser | AP1 |
 | `e2e` | Playwright-Abläufe, Lasttest, Zielwerte | AP16, jedes Paket liefert eigene Abläufe zu |
-| `deploy` | Docker Compose, Sicherung, Anleitung | AP15 |
+| `apps/backup` | Sicherung, Wiederherstellung, Probe | AP15 |
+| `deploy` | Docker Compose und `plm`, das Skript zum Bedienen. Anleitung in `docs/betrieb.md` | AP15 |
 | `docs` | dieser Ordner, Entscheidungen, Mängelliste | alle |
 
 Ein Paket ändert fremde Ordner nur, wenn es ohne nicht geht, und dann in einer eigenen kleinen PR.

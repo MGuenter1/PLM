@@ -22,6 +22,7 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Die Vorschau im Browser kennt beim STEP nur Netze an ihrem Ort, keine eigene Lage der Teile. Liest man dort eine Datei zu Modellen ein, die nicht aus der Vorschau stammen, gelten mehrfach verbaute Teile als unsicher. „Alle sind dieselben“ bestätigt sie auf einmal. Der Server erkennt sie von selbst. | AP10 | AP17 |
 | Ob der Klick zwischen Baum und 3D-Modell auf dem Rechner des Auftraggebers unter 100 ms bleibt, hängt vom Zeichnen auf dessen Grafikkarte ab. Ohne Zeichnen sind es bis zu 20 ms, der Container hat keine Grafikkarte. | AP10 | AP17 |
 | `systemStatus` nennt Indizes, Aufträge, Speicher und Aufrufe des Prozesses, der antwortet. Sicherung, Wiederherstellungsprobe und die Sicht über mehrere Server fehlen noch. | AP11 | AP15 |
+| Neue Personen bekommen `email:<Adresse>` als Kennung (`subject`) und können sich so noch nicht anmelden. AP14 verbindet sie bei der ersten Anmeldung mit dem Firmenkonto. Personen, Rollen und Bereiche verwaltet `access/manage.ts`, jede Änderung steht im Protokoll. | AP11 | AP14 |
 | Wer den Prüfauftrag bekommt, wird gesucht, aber die Auswahl zeigt alle Personen. Wer nicht freigeben darf oder selbst mitgearbeitet hat, wird erst beim Absenden mit Begründung abgelehnt. | AP12 | AP17 |
 | Erinnerungen laufen beim Start und danach alle 24 Stunden, nicht zu einer festen Uhrzeit. In der Vorschau nur beim Öffnen. E-Mail gibt es nicht. | AP12 | AP16 |
 | Status und Übergänge lassen sich in der Verwaltung nicht ändern, nur über das Einlesen einer Konfiguration. Ein Fehler dort hielte jede Freigabe auf, deshalb braucht es erst eigene Prüfungen in `lint.ts`. | AP11 | AP17 |
@@ -38,3 +39,10 @@ Jedes Arbeitspaket trägt hier ein, was es bewusst offen lässt. Erledigtes wird
 | Unvermeidbare Hinweise auf gesperrte Teile: Lücken in fortlaufenden Nummern, „Nummer schon vergeben“ beim Anlegen, der Zähler `indexVersion`, die Anzahl betroffener Werte im Probelauf der Konfiguration. Kein Hinweis nennt Nummer, Name oder Bild. | AP14 | – |
 | In Struktur und Verwendung steht ein gesperrtes Teil als Platzhalter „nicht einsehbar“ mit Position und Menge, damit Stücklisten nicht unbemerkt unvollständig sind. | AP14 | AP17 |
 | Wer ein Leserecht verliert, hat schon geladene Anzeigepakete womöglich noch im Zwischenspeicher des Browsers. Gefilterte Pakete speichert der Browser nicht. | AP14 | – |
+| Die Schlüssel der Webhooks stehen lesbar in der Datenbank, weil der Server damit unterschreibt. Verschlüsseln braucht einen Schlüssel außerhalb der Datenbank. | AP13 | AP14 |
+| Programme können sich noch nicht mit einem eigenen Zugang anmelden (`token*`). Die Seite „Schnittstelle“ sagt das, den Satz dann ändern (`api.basic5`). | AP13 | AP14 |
+| Erklärungen einzelner Felder in der Beschreibung der Schnittstelle gibt es nur auf Deutsch. | AP13 | AP17 |
+| Die Debian-Pakete in den Grundabbildern prüft die CI nicht auf Schwachstellen. `./plm auffrischen` holt die Updates, daran erinnert noch niemand. | AP15 | AP17 |
+| Die Sicherung liegt lesbar in ihrem Ordner. Verschlüsseln muss der Datenträger, eine zweite Kopie an einem anderen Ort richtet der Betreiber selbst ein. | AP15 | AP17 |
+| Der Umzug auf eine neue Hauptversion von PostgreSQL hat noch kein Skript. | AP15 | später |
+| `deploy/plm` ist auf einem Rechner mit Ubuntu geprüft, nicht mit einem Netzlaufwerk als Ordner der Sicherung und nicht mit einem echten Let's-Encrypt-Zertifikat. | AP15 | AP17 |

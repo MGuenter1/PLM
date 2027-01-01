@@ -17,6 +17,8 @@ export interface AccountOptions {
   /** Anmeldung mit E-Mail-Adresse und Kennwort, sonst nur mit dem Firmenkonto */
   local?: boolean;
   company?: Company | undefined; groupRoles?: GroupRoles;
+  /** Nach der Anmeldung mit dem Firmenkonto: Person und Rollen gelten sofort */
+  onPerson: () => Promise<void>;
   log?: (text: string, detail?: unknown) => void;
 }
 
@@ -33,7 +35,7 @@ const page = (title: string, text: string) => `<!doctype html><html lang="de"><m
 const DONE_PAGE = `${page('Bestätigt', 'Dieses Fenster kann geschlossen werden.')}<script>${DONE_SCRIPT}</script>`;
 const DONE_RULES = `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${createHash('sha256').update(DONE_SCRIPT).digest('base64')}'; frame-ancestors 'none'`;
 
-export async function accountAuth({ db, secret, publicUrl, local = true, company, groupRoles = {}, log = () => {} }: AccountOptions): Promise<Auth> {
+export async function accountAuth({ db, secret, publicUrl, local = true, company, groupRoles = {}, onPerson, log = () => {} }: AccountOptions): Promise<Auth> {
   const secure = publicUrl.startsWith('https:'), COOKIE = secure ? '__Host-plm' : 'plm_session', FLOW = secure ? '__Host-plm-weg' : 'plm_weg', NOTE = secure ? '__Host-plm-hinweis' : 'plm_hinweis', signer = createSigner(`${secret}|oidc`);
   const cookie = (name: string, value: string, seconds: number) => `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secure ? '; Secure' : ''}`;
   // Falsche Kennwörter zählen je Adresse und Konto zusammen, dazu großzügiger für jedes allein: so sperrt ein Fremder niemanden schnell aus.
@@ -177,7 +179,9 @@ export async function accountAuth({ db, secret, publicUrl, local = true, company
             const token = await createProof(db, known.userId, 'oidc');
             return await reply.header('set-cookie', cookie(FLOW, '', 0)).redirect(`/auth/fertig#${token}`);
           }
-          await begin(reply, await personFor(db, who, groupRoles, log), 'oidc');
+          const userId = await personFor(db, who, groupRoles, log);
+          await onPerson();
+          await begin(reply, userId, 'oidc');
           return await reply.header('set-cookie', cookie(FLOW, '', 0)).redirect(flow.to);
         } catch (error) { return back(reply, error, confirm); }
       });

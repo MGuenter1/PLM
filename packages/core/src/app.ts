@@ -62,6 +62,8 @@ export interface App {
   context(userId: number): Omit<Ctx, 'requestId'>;
   subscribe(userId: number, send: (event: LiveEvent) => void): () => void;
   enqueue: (kind: string, payload: unknown, o?: Parameters<typeof enqueue>[3]) => ReturnType<typeof enqueue>;
+  /** Liest Personen und Rollen neu, nach einer Änderung außerhalb der Routen. Die Meldung der Datenbank käme eine Spur zu spät. */
+  reloadAccess(): Promise<void>;
   /** Vergleicht die Indizes dieses Prozesses mit der Datenbank, nachts aufzurufen */
   checkIndexes(): Promise<IndexCheck>;
   /** Baut die Indizes dieses Prozesses neu auf. Danach enthalten sie alles, was vorher gespeichert war. */
@@ -96,6 +98,10 @@ export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = n
   let loading: Promise<void> = Promise.resolve();
   const reloadConfig = () => { const mine = loading.then(async () => { await loadConfig(); compose(); }); loading = mine.catch(() => {}); return mine; };
 
+  // Nacheinander, damit ein älterer Stand nie einen neueren überschreibt
+  let reading: Promise<void> = Promise.resolve();
+  const reloadAccess = () => { const mine = reading.then(async () => { access = await loadAccess(db); compose(); }); reading = mine.catch(() => {}); return mine; };
+
   const hub = createHub(), fail = (what: string) => (error: unknown) => log('error', what, error);
   const indexes = createIndexes({ db, config: () => bare, onError: fail('Index') }), { parts, structure, refresh } = indexes;
   const runner = createRunner({ db, files, uploads, jobs: { ...coreJobs, 'io.export': exportJob(userId => context(userId)), ...webhookJobs(sendWebhook, vault), 'audit.seal': sealJob(vault, text => log('info', text)), ...jobs }, parallel: parallelJobs, onError: (error, job) => {
@@ -108,8 +114,8 @@ export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = n
     db, hub, config: () => release, onError: fail('Meldung der Datenbank'), onJob: () => { if (parallelJobs > 0) runner.wake(); },
     onParts: async ids => { const before = indexes.areasOf(ids); await refresh(ids); const after = indexes.areasOf(ids); return { version: parts.version, areas: id => [before.get(id), after.get(id)].filter(a => a !== undefined) }; },
     onConfig: async () => { await reloadConfig(); return { ready: indexes.rebuild() }; },
-    onAccess: async () => { access = await loadAccess(db); compose(); },
-    onResync: async () => { await reloadConfig(); access = await loadAccess(db); compose(); if (parallelJobs > 0) runner.wake(); return { ready: indexes.rebuild() }; },
+    onAccess: reloadAccess,
+    onResync: async () => { await reloadConfig(); await reloadAccess(); if (parallelJobs > 0) runner.wake(); return { ready: indexes.rebuild() }; },
   });
   await indexes.rebuild();
   if (parallelJobs > 0) runner.wake();
@@ -135,7 +141,7 @@ export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = n
       catch (error) { if (!(error instanceof StaleConfig) || round >= 5) throw error; await reloadConfig(); }   // die Meldung der Datenbank ist noch unterwegs
     }
     if (name === 'draftPublish') await reloadConfig();
-    if (own.has(name)) { access = await loadAccess(db); compose(); }
+    if (own.has(name)) await reloadAccess();
     return out;
   };
   return {
@@ -145,6 +151,7 @@ export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = n
     context,
     subscribe: (userId, send) => { context(userId); return hub.subscribe({ actor: () => access.actor(userId).actor, send }); },
     enqueue: (kind, payload, o) => enqueue(db, kind, payload, o),
+    reloadAccess,
     checkIndexes: () => indexes.check(),
     rebuildIndexes: () => indexes.rebuild(),
     async watch(name, memoryBytes) {
