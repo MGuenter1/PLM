@@ -458,7 +458,7 @@ export const routes = {
   userList: route('GET /api/admin/users', 'user.manage', { res: T.Array(User) }),
   userCreate: route('POST /api/admin/users', 'user.manage', { body: T.Object({ displayName: T.String(), email: T.String(), roles: T.Array(T.Object({ roleKey: Key, areaId: Null(Id) })) }), res: User }),
   userSave: route('PUT /api/admin/users/:id', 'user.manage', { params: IdP, body: T.Object({ active: T.Boolean(), roles: T.Array(T.Object({ roleKey: Key, areaId: Null(Id) })) }), res: User }),
-  userInvite: route('POST /api/admin/users/:id/invite', 'user.manage', { params: IdP, res: T.Object({ secret: T.String({ description: 'nur in dieser einen Antwort enthalten, gehört in die Adresse /einladung#<secret>' }), expiresAt: Instant }) }),
+  userInvite: route('POST /api/admin/users/:id/invite', 'user.manage', { params: IdP, res: T.Object({ secret: T.Optional(T.String({ description: 'nur in dieser einen Antwort enthalten, gehört in die Adresse /einladung#<secret>' })), expiresAt: Instant }) }),
   roleSave: route('PUT /api/admin/roles/:key', 'user.manage', { params: T.Object({ key: Key }), body: Role, res: Role }),
   areaSave: route('POST /api/admin/areas', 'user.manage', { body: T.Composite([T.Partial(T.Pick(Area, ['id'])), T.Omit(Area, ['id'])]), res: Area }),
   tokenList: route('GET /api/admin/tokens', 'user.manage', { res: T.Array(ApiToken) }),
