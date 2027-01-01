@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Input } from '@plm/contracts';
+import type { Input, RouteName } from '@plm/contracts';
 import { ensureAdmin } from '@plm/core';
 import { buildServer } from '@plm/server';
 import { accountAuth, safePath } from '@plm/server/accounts';
@@ -110,6 +110,16 @@ describe('Freigabe mit erneuter Anmeldung', () => {
     expect(done.json()).toMatchObject({ revision: { state: 'released' } });
     expect(JSON.stringify(await s.db.query('select signature from approval where decided_by = $1', [a.id]))).toContain('"method":"password"');
     expect((await s.db.query('select 1 from sign_proof where user_id = $1 and used_at is null', [a.id])).length).toBe(0);
+  });
+  it('gilt für alles, was eine Änderung zugleich freigibt und zurückzieht', async () => {
+    const a = await admin('aenderung@firma.example'), own = <N extends RouteName>(name: N, input: Input<N>) => s.app.call(name, input, { userId: s.user['dev:alle'] }), [area] = await s.db.query<{ id: number }>("select id from area where key = 'getriebe'");
+    await s.db.query("insert into role_assignment (user_id, role_key) values ($1, 'approver') on conflict do nothing", [a.id]);
+    const make = async (name: string) => (await own('partCreate', { body: { classKey: 'drehteil', areaId: area!.id, name, attrs: { durchmesser: 20, laenge: 90, werkstoff: 'c45_c', masse: 0.25 } } })).part.id, fresh = await make('Änderungswelle neu'), [old] = await s.db.query<{ id: number }>("select id from part where number = '100413'");
+    const draft = await own('changeCreate', { body: { title: 'Wellen', areaId: area!.id, addParts: [{ partId: fresh, action: 'new' }, { partId: old!.id, action: 'withdraw' }] } }), ready = await own('changeTransition', { id: draft.id, body: { version: draft.version, to: 'in_review' } });
+    const release = (signature?: { token: string }) => server.inject({ method: 'POST', url: `/api/changes/${ready.id}/transition`, headers: { cookie: a.cookie, 'x-request-id': randomUUID() }, payload: { version: ready.version, to: 'approved', ...(signature && { signature }) } });
+    expect((await release()).json()).toMatchObject({ fields: [{ path: 'signature', code: 'required' }] });
+    const token = (await post('/auth/confirm', { password: GOOD }, a.cookie)).json() as { token: string };
+    expect((await release(token)).json()).toMatchObject({ state: 'implemented' });
   });
 });
 
