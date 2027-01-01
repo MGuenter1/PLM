@@ -22,6 +22,8 @@ import { handlers as parts } from './parts/index.ts';
 import { ProblemError, StaleConfig, toProblemError } from './problem.ts';
 import type { Ctx, Db, FileStore, Handlers, JobHandlers, UploadStore, WebhookSender } from './runtime.ts';
 import { callStats, handlers as system } from './system/index.ts';
+import { beat, leave } from './system/processes.ts';
+import { findTrouble, tellTrouble } from './system/trouble.ts';
 import { handlers as views } from './views/index.ts';
 
 /** Alle Umsetzungen der Routen. Jedes Paket trägt nur in seinem eigenen Ordner ein. */
@@ -39,6 +41,8 @@ export interface AppOptions {
   checkOutput?: boolean;
   /** Fassung, die der Zustand des Systems nennt */
   version?: string;
+  /** Im Betrieb: eine fehlende Sicherung ist eine Störung */
+  expectBackup?: boolean;
   log?: (level: 'info' | 'error', text: string, detail?: unknown) => void;
   onCall?: (call: CallRecord) => void;
 }
@@ -56,6 +60,8 @@ export interface App {
   checkIndexes(): Promise<IndexCheck>;
   /** Baut die Indizes dieses Prozesses neu auf. Danach enthalten sie alles, was vorher gespeichert war. */
   rebuildIndexes(): Promise<void>;
+  /** Einmal in der Minute aufzurufen: Lebenszeichen dieses Servers, neue Störungen melden */
+  watch(name: string, memoryBytes: number): Promise<void>;
   stop(): Promise<void>;
 }
 /** Ansichtsregeln `baseline:N` irgendwo in der Eingabe. Ihre Einträge müssen im Speicher sein, bevor ein Handler den Strukturindex fragt. */
@@ -65,7 +71,7 @@ function baselineRules(value: unknown, depth = 0): string[] {
 }
 
 /** Setzt das System zusammen. Server, Vorschau und Tests starten genau hier und unterscheiden sich nur in Datenbank und Dateispeicher. */
-export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = noSender, parallelJobs = 1, checkOutput = false, version = '0.1.0', log = () => {}, onCall }: AppOptions): Promise<App> {
+export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = noSender, parallelJobs = 1, checkOutput = false, version = '0.1.0', expectBackup = false, log = () => {}, onCall }: AppOptions): Promise<App> {
   let snapshot: Snapshot, release: number, access: Access, bare: Config;
   // Alles aus einem Guss: während des Lesens kann ein neuer Stand veröffentlicht werden
   const loadConfig = async () => {
@@ -101,7 +107,8 @@ export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = n
   await indexes.rebuild();
   if (parallelJobs > 0) runner.wake();
 
-  const stats = callStats(), process = { version, startedAt: new Date().toISOString(), calls: stats.list };
+  const stats = callStats(), started = new Date(), id = crypto.randomUUID(), process = { version, startedAt: started.toISOString(), calls: stats.list, ...(expectBackup && { backupSince: started }) };
+  let watched = false;
   const dispatch = createDispatch({ handlers: allHandlers, checkOutput, onCommitted: refresh, onCall: call => {
     onCall?.(call);
     stats.add(call);
@@ -133,6 +140,11 @@ export async function createApp({ db, files, uploads, jobs = {}, sendWebhook = n
     enqueue: (kind, payload, o) => enqueue(db, kind, payload, o),
     checkIndexes: () => indexes.check(),
     rebuildIndexes: () => indexes.rebuild(),
-    async stop() { indexes.stop(); await unwatch(); await runner.stop(); },
+    async watch(name, memoryBytes) {
+      watched = true;
+      await beat(db, { id, kind: 'server', name, version, startedAt: process.startedAt, memoryBytes: Math.round(memoryBytes), ...stats.sum() });
+      await tellTrouble(db, await findTrouble({ db, files }, new Date(), process.backupSince));
+    },
+    async stop() { indexes.stop(); if (watched) await leave(db, id).catch(() => {}); await unwatch(); await runner.stop(); },
   };
 }

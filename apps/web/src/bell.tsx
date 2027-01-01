@@ -19,7 +19,7 @@ function Notices({ items, failed, seen, close }: { items: Item[] | undefined; fa
   useEffect(() => { if (started.current || !seen) return; started.current = true; setFresh(new Set(items?.filter(n => !n.readAt).map(n => n.id))); void seen().catch(() => {}); }, [items, seen]);
   return <div className="notices"><h2>{t('bell.title')}</h2>
     {!items ? failed ? <p className="dim">{t('bell.failed')}</p> : <Loading>{t('loading')}</Loading> : !items.length ? <p className="dim">{t('bell.none')}</p> : <ul>{items.map(n => {
-      const p = n.payload, text = label(p.text), to = p.partId ? ['bauteile', String(p.partId)] : p.changeId ? ['aenderungen', String(p.changeId)] : undefined, isNew = fresh.has(n.id) || !n.readAt;
+      const p = n.payload, text = label(p.text), to = p.partId ? ['bauteile', String(p.partId)] : p.changeId ? ['aenderungen', String(p.changeId)] : n.kind === 'system' ? ['verwaltung', 'system'] : undefined, isNew = fresh.has(n.id) || !n.readAt;
       const body = <><span className={isNew ? 'strong' : ''}>{text}{isNew && <span className="hide"> ({t('bell.new')})</span>}</span><small className="dim">{showSince(n.createdAt, locale)}</small></>;
       return <li key={n.id} className={isNew ? 'new' : ''}>{to ? <Link to={to} onClick={close}>{body}</Link> : <div>{body}</div>}</li>;
     })}</ul>}</div>;

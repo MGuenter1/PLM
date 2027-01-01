@@ -45,6 +45,7 @@ describe.each(adapters)('Verwaltung %s', (_, open) => {
     expect(status.indexes.map(i => i.name)).toEqual(['parts', 'structure']);
     expect(status.calls.find(c => c.route === 'configGet')!.count).toBeGreaterThan(0);
     expect(status.storage.usedBytes).toBeGreaterThan(0);
+    expect([status.warnings, status.processes, status.backup]).toEqual([[], [], undefined]);
     expect(await problem((await s.as(s.system.user['dev:leser'])).call('systemStatus', { body: {} }))).toMatchObject({ code: 'forbidden' });
   });
 });

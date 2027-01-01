@@ -18,6 +18,7 @@ export function memoryFiles(): FileStore & { size(): number } {
     async put(data) { const parts: Uint8Array[] = []; if (data instanceof Uint8Array) parts.push(data); else for await (const part of data) parts.push(part); const bytes = new Uint8Array(Buffer.concat(parts)), sha256 = createHash('sha256').update(bytes).digest('hex'); all.set(sha256, bytes); return { sha256, size: bytes.byteLength }; },
     async get(sha256) { const bytes = all.get(sha256) ?? (bundled.has(sha256) ? await assets.read(bundled.get(sha256)!) : undefined); if (!bytes) throw new ProblemError('not_found'); return new Blob([bytes as Uint8Array<ArrayBuffer>]).stream(); },
     has: async sha256 => all.has(sha256) || bundled.has(sha256),
+    async drop(sha256) { all.delete(sha256); },
     size: () => all.size,
   };
 }
