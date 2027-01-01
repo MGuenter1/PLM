@@ -337,10 +337,20 @@ export const Webhook = T.Object({ id: Id, url: T.String(), events: T.Array(Webho
 export type Webhook = Static<typeof Webhook>;
 export const ApiToken = T.Object({ id: Id, name: T.String(), userId: Id, expiresAt: T.Optional(Instant), lastUsedAt: T.Optional(Instant), createdAt: Instant });
 const Secret = T.Optional(T.String({ description: 'nur in dieser einen Antwort enthalten' }));
+/** Störung im Betrieb. `urgent` geht auch als Benachrichtigung an alle mit `system.operate`. */
+export const SystemWarning = T.Object({ code: T.String(), text: Label, urgent: T.Boolean() });
+export type SystemWarning = Static<typeof SystemWarning>;
+/** `securedAt`: bis zu diesem Zeitpunkt ist alles gesichert. `restorableFrom`: frühester Zeitpunkt, der sich zurückholen lässt. */
+const Backup = T.Object({
+  securedAt: T.Optional(Instant), baseAt: T.Optional(Instant), restorableFrom: T.Optional(Instant), freeBytes: T.Optional(T.Integer()),
+  test: T.Optional(T.Object({ at: Instant, ok: T.Boolean(), seconds: T.Number(), lossSeconds: T.Optional(T.Number()), note: T.Optional(Label) })),
+});
 export const SystemStatus = T.Object({
   version: T.String(), startedAt: Instant, indexes: T.Array(T.Object({ name: T.String(), version: T.Integer(), rows: T.Integer(), checkedAt: T.Optional(Instant), checkOk: T.Optional(T.Boolean()) })),
   jobs: T.Object({ waiting: T.Integer(), running: T.Integer(), failed: T.Integer() }), storage: T.Object({ usedBytes: T.Integer(), freeBytes: Null(T.Integer()) }),
-  calls: T.Array(T.Object({ route: T.String(), count: T.Integer(), errors: T.Integer(), p95Ms: T.Number() })), backupAt: T.Optional(Instant), restoreTestAt: T.Optional(Instant),
+  calls: T.Array(T.Object({ route: T.String(), count: T.Integer(), errors: T.Integer(), p95Ms: T.Number() })), backup: T.Optional(Backup), warnings: T.Array(SystemWarning),
+  /** Alle Server und Umwandler, die sich melden. `calls` oben gilt nur für den Server, der antwortet. */
+  processes: T.Array(T.Object({ kind: T.Union([T.Literal('server'), T.Literal('converter')]), name: T.String(), version: T.String(), startedAt: Instant, seenAt: Instant, calls: T.Integer(), errors: T.Integer(), p95Ms: T.Number(), memoryBytes: T.Integer() })),
 });
 /** Meldungen über GET /api/events (Server-Sent Events) */
 export const LiveEvent = T.Union([

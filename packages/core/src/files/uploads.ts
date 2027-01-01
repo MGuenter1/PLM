@@ -2,8 +2,8 @@ import type { Static } from '@sinclair/typebox';
 import type { FileInfo } from '@plm/contracts';
 import { dropProposals } from '../design/import.ts';
 import { ProblemError } from '../problem.ts';
-import { record } from '../record.ts';
-import type { Ctx, Db, Handlers, JobHandler, UploadStore } from '../runtime.ts';
+import { record, recordAll } from '../record.ts';
+import type { Ctx, Db, Handlers, JobCtx, JobHandler, UploadStore } from '../runtime.ts';
 
 type Info = Static<typeof FileInfo>;
 interface UploadRow { id: string; name: string; size: number; sha256: string | null; chunk_size: number; created_by: number; file_id: number | null }
@@ -99,7 +99,23 @@ export const handlers: Handlers = {
   },
 };
 
-/** Beispielauftrag und zugleich nützlich: räumt abgebrochenes Hochladen, alte Kennungen und erledigte Aufträge weg. */
+const EXPORT_DAYS = 7;
+/** Ausgegebene Dateien holt man gleich ab. Nach einer Woche verschwinden sie, außer jemand hat sie an ein Bauteil gehängt. */
+async function dropExports({ db, files, now }: Pick<JobCtx, 'db' | 'files' | 'now'>): Promise<number> {
+  const at = now.toISOString(), gone = await db.tx(async tx => {
+    const old = await tx.query<{ id: number; sha256: string; name: string }>(`delete from file f where f.source_system = 'export' and f.uploaded_at < $1::timestamptz - make_interval(days => $2::int)
+      and not exists (select 1 from attachment a where a.file_id = f.id) and not exists (select 1 from design_revision d where d.file_id = f.id) and not exists (select 1 from upload u where u.file_id = f.id) returning id, sha256, name`, [at, EXPORT_DAYS]);
+    const requestId = crypto.randomUUID();
+    await recordAll(tx, old.map(f => ({ actorId: null, requestId, objectType: 'file', objectId: f.id, action: 'deleted', before: { name: f.name, sha256: f.sha256 } })));
+    return old;
+  });
+  // Erst die Zeile, dann die Datei: bricht es dazwischen ab, liegt höchstens eine Datei zu viel da
+  const free = await db.query<{ sha256: string }>(`delete from blob b where b.sha256 = any($1::text[]) and not exists (select 1 from file f where f.sha256 = b.sha256) and not exists (select 1 from geometry g where g.thumbnail_sha256 = b.sha256) and not exists (select 1 from design_revision d where d.thumbnail_sha256 = b.sha256) returning sha256`, [gone.map(f => f.sha256)]);
+  for (const { sha256 } of free) await files.drop?.(sha256, new Date(now.getTime() - 86_400_000));
+  return gone.length;
+}
+
+/** Räumt ausgegebene Dateien,  abgebrochenes Hochladen, alte Kennungen und erledigte Aufträge weg. */
 export const cleanup: JobHandler = async (job, payload) => {
   const { days = 2 } = (payload ?? {}) as { days?: number };
   const now = job.now.toISOString();
@@ -117,5 +133,6 @@ export const cleanup: JobHandler = async (job, payload) => {
   // Ein Webhook, den niemand mehr einschaltet, soll nicht ewig Meldungen sammeln
   await count("delete from webhook_delivery where created_at < $1::timestamptz - interval '30 days'");
   const imports = await dropProposals(job.db, { before: new Date(job.now.getTime() - 30 * 86_400_000).toISOString() });
-  return { uploads: old.length, requests, jobs, bulk, imports };
+  const exports = await dropExports(job);
+  return { exports, uploads: old.length, requests, jobs, bulk, imports };
 };

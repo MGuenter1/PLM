@@ -39,6 +39,7 @@ export function diskFiles(root: string): FileStore {
       return Readable.toWeb(createReadStream(path, { highWaterMark: 256 * 1024 })) as ReadableStream<Uint8Array>;
     },
     has: sha256 => access(pathOf(sha256)).then(() => true, () => false),
+    async drop(sha256, before) { const path = pathOf(sha256), info = await stat(path).catch(() => null); if (info && info.mtime < before) await rm(path, { force: true }); },
     async free() { const s = await statfs(root); return s.bavail * s.bsize; },
   };
 }
